@@ -1,15 +1,15 @@
 // bench_test.go 多格式真实样本批量评测（TASK-112 评测基准）：
-// 对 eval-samples 样本库（pdf/md/docx/xlsx）批量执行 docling 解析，
+// 对 eval-samples 样本库（pdf/md/docx/xlsx）批量执行 cooldoc 解析，
 // 产出逐文档与汇总指标（解析成功率/乱码率分布/label 分布/表格产出/耗时），
-// 用于质量优化前后对比与 Docling 复刻效果的量化验证。
+// 用于质量优化前后对比解析效果的量化验证。
 //
 // 运行方式（样本库不进 git，位于 .temp/eval-samples/）：
 //
 //	DOCPARSE_EVAL_SAMPLE_DIR=/home/ubuntu/saas/.temp/eval-samples \
-//	  go test ./docling/ -run TestBenchmarkSamples -count=1 -v
+//	  go test . -run TestBenchmarkSamples -count=1 -v
 //
 // 未设置环境变量时跳过（默认单测不依赖本地样本库）。
-package docling
+package cooldoc
 
 import (
 	"encoding/base64"
@@ -50,52 +50,44 @@ type benchDocStats struct {
 }
 
 // collectBenchDocumentStats 从解析结果收集与格式无关的质量指标。
-func collectBenchDocumentStats(stats *benchDocStats, doc *DoclingDocument) {
+func collectBenchDocumentStats(stats *benchDocStats, doc *Document) {
 	if stats == nil || doc == nil {
 		return
 	}
 	stats.OK = true
-	stats.Texts = len(doc.Texts)
-	stats.Tables = len(doc.Tables)
-	stats.Pictures = len(doc.Pictures)
 	stats.Pages = len(doc.Pages)
 	stats.Labels = map[string]int{}
-	for _, item := range doc.Texts {
-		stats.Labels[string(item.Label)]++
-		if item.Label == LabelFormula {
+	for _, b := range doc.Blocks {
+		stats.Labels[string(b.Type)]++
+		switch b.Type {
+		case BlockImage, BlockChart:
+			stats.Pictures++
+			if b.URI != "" {
+				stats.PicturesWithURI++
+				stats.PictureBytes += benchDataURIBytes(b.URI)
+			}
+			for _, r := range b.Regions {
+				if box := r.Box; box != nil {
+					stats.MaxPictureCoverage = max(stats.MaxPictureCoverage, float64((box[2]-box[0])*(box[3]-box[1])))
+				}
+			}
+		case BlockTable:
+			stats.Tables++
+		default:
+			stats.Texts++
+		}
+		if b.Type == BlockFormula {
 			stats.Formulas++
-			stats.FormulaChars += len([]rune(strings.TrimSpace(item.Text)))
+			stats.FormulaChars += len([]rune(strings.TrimSpace(b.Text)))
 		}
-	}
-	for _, table := range doc.Tables {
-		if table.Data == nil {
-			continue
-		}
-		stats.TableCells += len(table.Data.TableCells)
-		for _, cell := range table.Data.TableCells {
-			if cell.RowSpan > 1 || cell.ColSpan > 1 {
-				stats.MergedTableCells++
+		if t := b.Table; t != nil {
+			stats.MergedTableCells += len(t.Merges)
+			for _, row := range t.Rows {
+				stats.TableCells += len(row)
 			}
-			if cell.Ref != nil && cell.Ref.Kind == refTexts && cell.Ref.Idx >= 0 &&
-				cell.Ref.Idx < int64(len(doc.Texts)) && len(doc.Texts[cell.Ref.Idx].Meta[xlsxFormulaMetaKey]) > 0 {
-				stats.FormulaCells++
-			}
-		}
-		if table.Data.NumRows > stats.TableRows {
-			stats.TableRows = table.Data.NumRows
-			stats.TableCols = table.Data.NumCols
-		}
-	}
-	for _, picture := range doc.Pictures {
-		if picture.Image == nil || strings.TrimSpace(picture.Image.URI) == "" {
-			continue
-		}
-		stats.PicturesWithURI++
-		stats.PictureBytes += benchDataURIBytes(picture.Image.URI)
-		for _, prov := range picture.Prov {
-			coverage := benchPictureCoverage(doc, prov)
-			if coverage > stats.MaxPictureCoverage {
-				stats.MaxPictureCoverage = coverage
+			if int64(len(t.Rows)) > stats.TableRows {
+				stats.TableRows = int64(len(t.Rows))
+				stats.TableCols = int64(len(t.Rows[0]))
 			}
 		}
 	}
@@ -112,27 +104,6 @@ func benchDataURIBytes(uri string) int64 {
 		return 0
 	}
 	return int64(len(data))
-}
-
-// benchPictureCoverage 计算单个图片来源框占对应页面的面积比例。
-func benchPictureCoverage(doc *DoclingDocument, prov ProvenanceItem) float64 {
-	if doc == nil || prov.BBox == nil {
-		return 0
-	}
-	page, ok := doc.Pages[fmt.Sprintf("%d", prov.PageNo)]
-	if !ok || page.Size == nil || page.Size.Width <= 0 || page.Size.Height <= 0 {
-		return 0
-	}
-	width := prov.BBox.R - prov.BBox.L
-	height := prov.BBox.T - prov.BBox.B
-	if width <= 0 || height <= 0 {
-		return 0
-	}
-	coverage := width * height / (page.Size.Width * page.Size.Height)
-	if coverage > 1 {
-		return 1
-	}
-	return coverage
 }
 
 // TestBenchmarkSamples 批量评测样本库并输出汇总 JSON 报告。
@@ -226,31 +197,28 @@ func TestBenchmarkSamples(t *testing.T) {
 
 // TestCollectBenchDocumentStats 验证公式、合并单元格和图片资产指标可重复计算。
 func TestCollectBenchDocumentStats(t *testing.T) {
-	doc := NewDoclingDocument("bench")
+	doc := newLayout("bench")
 	doc.AddPage(1, 100, 200)
 	doc.AddFormula(`x^{2}`, nil, nil)
-	doc.AddTable([]DoclingTableCell{{
+	doc.AddTable([]TableCell{{
 		Text: "标题", RowSpan: 1, ColSpan: 2,
 		StartRowOffsetIdx: 0, EndRowOffsetIdx: 1,
 		StartColOffsetIdx: 0, EndColOffsetIdx: 2,
 	}}, 2, 2, nil, nil)
-	formulaRef := doc.AddText(LabelText, "3", nil, nil)
-	setXLSXFormulaMeta(&doc.Texts[formulaRef.Idx], "SUM(A1:A2)")
-	doc.Tables[0].Data.TableCells[0].Ref = &formulaRef
 	doc.AddPicture(&ImageRef{
 		Mimetype: "image/png", Dpi: 72, Size: &ImageSize{Width: 10, Height: 10},
 		URI: "data:image/png;base64,AQID",
-	}, []ProvenanceItem{{
+	}, []sourcePosition{{
 		PageNo: 1,
-		BBox:   &DoclingBBox{L: 0, B: 0, R: 50, T: 100, CoordOrigin: CoordOriginBottomLeft},
+		BBox:   &SourceBox{L: 0, B: 0, R: 50, T: 100, CoordOrigin: CoordOriginBottomLeft},
 	}}, nil)
 
 	stats := benchDocStats{}
-	collectBenchDocumentStats(&stats, doc)
+	collectBenchDocumentStats(&stats, doc.document())
 	if !stats.OK || stats.Formulas != 1 || stats.FormulaChars != 5 {
 		t.Fatalf("formula stats = %+v", stats)
 	}
-	if stats.TableCells != 1 || stats.MergedTableCells != 1 || stats.FormulaCells != 1 || stats.TableRows != 2 || stats.TableCols != 2 {
+	if stats.TableCells != 4 || stats.MergedTableCells != 1 || stats.TableRows != 2 || stats.TableCols != 2 {
 		t.Fatalf("table stats = %+v", stats)
 	}
 	if stats.Pictures != 1 || stats.PicturesWithURI != 1 || stats.PictureBytes != 3 || stats.MaxPictureCoverage != 0.25 {

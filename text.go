@@ -1,16 +1,16 @@
-package docling
+package cooldoc
 
 import "strings"
 
-// ParseText 解析纯文本为单 text 元素的 DoclingDocument（不做结构识别），
-// 复刻 Docling 纯文本行为：整文件一个 TEXT 元素、无层级、无 prov。
-// 输入为空白时返回元素为空的文档（不视为错误），由调用方决定回退或报错。
-func ParseText(data []byte) (*DoclingDocument, error) {
-	text := sanitizeText(strings.TrimSpace(strings.TrimPrefix(string(data), "\uFEFF")))
-	doc := NewDoclingDocument("text")
-	if text == "" {
-		return doc, nil
+func plainText(data []byte) string {
+	return sanitizeText(strings.TrimSpace(strings.TrimPrefix(string(data), "\uFEFF")))
+}
+
+// ParseText 保留整段文本，空输入返回零个块。
+func ParseText(data []byte) (*Document, error) {
+	doc := NewDocument()
+	if text := plainText(data); text != "" {
+		doc.add(Block{Type: BlockText, Text: text})
 	}
-	doc.AddText(LabelText, text, nil, nil)
 	return doc, nil
 }

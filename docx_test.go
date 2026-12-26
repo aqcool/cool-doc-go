@@ -1,4 +1,4 @@
-package docling
+package cooldoc
 
 import (
 	"archive/zip"
@@ -82,7 +82,7 @@ func wordNumberingXMLRoot(numDefs string) string {
 }
 
 // TestParseDocxFootnotesLinksBodyReference 验证 DOCX 脚注和尾注正文转为官方
-// footnote TextItem，并从引用所在正文建立 footnotes 与 parent 双向关系。
+// footnote textNode，并从引用所在正文建立 footnotes 与 parent 双向关系。
 func TestParseDocxFootnotesLinksBodyReference(t *testing.T) {
 	documentXML := buildStructuredDocxXML(
 		`<w:p><w:r><w:t>正文</w:t></w:r><w:r><w:footnoteReference w:id="1"/><w:endnoteReference w:id="2"/></w:r></w:p>`,
@@ -101,7 +101,7 @@ func TestParseDocxFootnotesLinksBodyReference(t *testing.T) {
 	writeZipEntryForTest(t, writer, "word/endnotes.xml", endnotesXML)
 	closeZipWriterForTest(t, writer)
 
-	doc, err := ParseDocx(buffer.Bytes())
+	doc, err := buildDocx(buffer.Bytes())
 	if err != nil {
 		t.Fatalf("parse footnote docx: %v", err)
 	}
@@ -110,14 +110,14 @@ func TestParseDocxFootnotesLinksBodyReference(t *testing.T) {
 	}
 	footnoteRef := doc.Texts[0].Footnotes[0]
 	if footnoteRef.Idx != 1 || doc.Texts[1].Label != LabelFootnote ||
-		doc.Texts[1].Text != `脚注内容 {x}^{2}` || doc.Texts[1].Parent == nil || *doc.Texts[1].Parent != (RefItem{Kind: refTexts, Idx: 0}) {
+		doc.Texts[1].Text != `脚注内容 {x}^{2}` || doc.Texts[1].Parent == nil || *doc.Texts[1].Parent != (nodeRef{Kind: refTexts, Idx: 0}) {
 		t.Fatalf("footnote item=%+v", doc.Texts[1])
 	}
 	if doc.Texts[2].Label != LabelFootnote || doc.Texts[2].Text != "尾注内容" ||
 		doc.Texts[2].Parent == nil || doc.Texts[0].Footnotes[1].Idx != 2 {
 		t.Fatalf("endnote item=%+v", doc.Texts[2])
 	}
-	validateDocumentWithDoclingCore110ForTest(t, "docx-footnote", doc)
+	checkLayoutRoundTrip(t, "docx-footnote", doc)
 }
 
 // TestParseDocxPreservesTrackedChangesAndFields 验证接受视图保留插入和域结果、
@@ -137,7 +137,7 @@ func TestParseDocxPreservesTrackedChangesAndFields(t *testing.T) {
 		`<w:fldSimple w:instr=" DATE "><w:r><w:t>日期</w:t></w:r></w:fldSimple></w:p></w:tc>` +
 		`<w:tc><w:p><w:r><w:t>值</w:t></w:r></w:p></w:tc>` +
 		`</w:tr></w:tbl>`
-	doc, err := ParseDocx(mustZipDocx(t, buildStructuredDocxXML(body)))
+	doc, err := buildDocx(mustZipDocx(t, buildStructuredDocxXML(body)))
 	if err != nil {
 		t.Fatalf("parse revisions docx: %v", err)
 	}
@@ -145,25 +145,25 @@ func TestParseDocxPreservesTrackedChangesAndFields(t *testing.T) {
 		doc.Texts[1].ContentLayer != LayerNotes {
 		t.Fatalf("revision visible view=%+v", doc.Texts)
 	}
-	var revisions []wordRevision
-	if err := json.Unmarshal(doc.Texts[0].Meta[wordRevisionsMetaKey], &revisions); err != nil || len(revisions) != 2 ||
+	revisions := doc.Texts[0].word.revisions
+	if len(revisions) != 2 ||
 		revisions[0].Kind != "insert" || revisions[0].Text != "新内容" || revisions[1].Kind != "delete" || revisions[1].Text != "旧内容" {
-		t.Fatalf("revision metadata=%+v err=%v", revisions, err)
+		t.Fatalf("revision metadata=%+v", revisions)
 	}
-	var fields []string
-	if err := json.Unmarshal(doc.Texts[0].Meta[wordFieldsMetaKey], &fields); err != nil || len(fields) != 2 ||
+	fields := doc.Texts[0].word.fields
+	if len(fields) != 2 ||
 		fields[0] != "REF target" || fields[1] != "PAGE" {
-		t.Fatalf("field metadata=%+v err=%v", fields, err)
+		t.Fatalf("field metadata=%+v", fields)
 	}
-	if len(doc.Tables) != 1 || doc.Tables[0].Data.TableCells[0].Ref == nil || doc.Tables[0].Data.TableCells[0].Ref.Idx != 2 {
+	if len(doc.Tables) != 1 || doc.Tables[0].Data.TableCells[0].ref == nil || doc.Tables[0].Data.TableCells[0].ref.Idx != 2 {
 		t.Fatalf("tracked table cell ref=%+v", doc.Tables)
 	}
-	var tableRevisions []wordRevision
-	if err := json.Unmarshal(doc.Texts[2].Meta[wordRevisionsMetaKey], &tableRevisions); err != nil || len(tableRevisions) != 2 ||
+	tableRevisions := doc.Texts[2].word.revisions
+	if len(tableRevisions) != 2 ||
 		tableRevisions[0].Text != "表格新" || tableRevisions[1].Text != "表格旧" || doc.Texts[2].Text != "表格新日期" {
-		t.Fatalf("tracked table cell=%+v revisions=%+v err=%v", doc.Texts[2], tableRevisions, err)
+		t.Fatalf("tracked table cell=%+v revisions=%+v", doc.Texts[2], tableRevisions)
 	}
-	validateDocumentWithDoclingCore110ForTest(t, "docx-revisions-fields", doc)
+	checkLayoutRoundTrip(t, "docx-revisions-fields", doc)
 }
 
 // TestParseKnowledgeFileStructuresDocx 验证 go_light 解析 docx 时：
@@ -293,7 +293,7 @@ func TestParseDocxHeadingOutlineLvlPreferred(t *testing.T) {
 			`<w:name w:val="Chapter Style"/><w:pPr><w:outlineLvl w:val="2"/></w:pPr></w:style>`)
 	data := mustZipDocxParts(t, buildStructuredDocxXML(body), stylesXML, "")
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -316,7 +316,7 @@ func TestParseDocxTitleStyleLabel(t *testing.T) {
 	body := `<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t>平台手册</w:t></w:r></w:p>`
 	data := mustZipDocx(t, buildStructuredDocxXML(body))
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -350,7 +350,7 @@ func TestParseDocxListNestingAndNumIdSwitch(t *testing.T) {
 			`<w:num w:numId="2"><w:abstractNumId w:val="11"/></w:num>`)
 	data := mustZipDocxParts(t, buildStructuredDocxXML(body), "", numberingXML)
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -365,15 +365,15 @@ func TestParseDocxListNestingAndNumIdSwitch(t *testing.T) {
 			t.Fatalf("group %d should be list group: %+v", i, g)
 		}
 	}
-	assertRef := func(name string, got *RefItem, want RefItem) {
+	assertRef := func(name string, got *nodeRef, want nodeRef) {
 		t.Helper()
 		if got == nil || *got != want {
 			t.Fatalf("%s parent = %+v, want %s", name, got, want)
 		}
 	}
-	groupRef := func(idx int) RefItem { return RefItem{Kind: refGroups, Idx: int64(idx)} }
-	textRef := func(idx int) RefItem { return RefItem{Kind: refTexts, Idx: int64(idx)} }
-	bodyRef := RefItem{Kind: refBody}
+	groupRef := func(idx int) nodeRef { return nodeRef{Kind: refGroups, Idx: int64(idx)} }
+	textRef := func(idx int) nodeRef { return nodeRef{Kind: refTexts, Idx: int64(idx)} }
+	bodyRef := nodeRef{Kind: refBody}
 	// 第一项：组内计数 1，挂第一个列表组
 	first := doc.Texts[0]
 	if first.Marker != "1." || first.Enumerated == nil || !*first.Enumerated {
@@ -427,7 +427,7 @@ func TestParseDocxTableSpansAndMerge(t *testing.T) {
 		`</w:tr></w:tbl>`
 	data := mustZipDocx(t, buildStructuredDocxXML(body))
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -438,7 +438,7 @@ func TestParseDocxTableSpansAndMerge(t *testing.T) {
 	if td.NumRows != 3 || td.NumCols != 3 {
 		t.Fatalf("table grid = %dx%d, want 3x3", td.NumRows, td.NumCols)
 	}
-	findCell := func(text string) *DoclingTableCell {
+	findCell := func(text string) *TableCell {
 		t.Helper()
 		for i := range td.TableCells {
 			if td.TableCells[i].Text == text {
@@ -487,7 +487,7 @@ func TestParseDocxTableGridBefore(t *testing.T) {
 		`</w:tr></w:tbl>`
 	data := mustZipDocx(t, buildStructuredDocxXML(body))
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -495,7 +495,7 @@ func TestParseDocxTableGridBefore(t *testing.T) {
 		t.Fatalf("expected 1 table, got %+v", doc.Tables)
 	}
 	td := doc.Tables[0].Data
-	var indented *DoclingTableCell
+	var indented *TableCell
 	for i := range td.TableCells {
 		if td.TableCells[i].Text == "缩进格" {
 			indented = &td.TableCells[i]
@@ -520,7 +520,7 @@ func TestParseDocxSingleCellTableDegrades(t *testing.T) {
 		`<w:p><w:r><w:t>盒子外段落</w:t></w:r></w:p>`
 	data := mustZipDocx(t, buildStructuredDocxXML(body))
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -555,7 +555,7 @@ func TestParseDocxCodeMergeAndBreak(t *testing.T) {
 		`<w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Code"/></w:style>`)
 	data := mustZipDocxParts(t, buildStructuredDocxXML(body), stylesXML, "")
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -585,7 +585,7 @@ func TestParseDocxCheckbox(t *testing.T) {
 		`<w:p><w:r><w14:checkbox><w14:checked w14:val="0"/></w14:checkbox><w:t>☐待办事项</w:t></w:r></w:p>`
 	data := mustZipDocx(t, buildStructuredDocxXML(body))
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -610,7 +610,7 @@ func TestParseDocxFormulaStandaloneAndInline(t *testing.T) {
 		`<w:p><w:r><w:t>速度公式 </w:t></w:r><m:oMath><m:t>v=d/t</m:t></m:oMath></w:p>`
 	data := mustZipDocx(t, buildStructuredDocxXML(body))
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -631,7 +631,7 @@ func TestParseDocxOMMLToLaTeX(t *testing.T) {
 	body := `<w:p><m:oMath><m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f></m:oMath></w:p>` +
 		`<w:p><m:oMath><m:rad><m:deg><m:r><m:t>3</m:t></m:r></m:deg><m:e><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:e></m:rad></m:oMath></w:p>` +
 		`<w:p><m:oMath><m:nary><m:naryPr><m:chr m:val="∑"/></m:naryPr><m:sub><m:r><m:t>i=1</m:t></m:r></m:sub><m:sup><m:r><m:t>n</m:t></m:r></m:sup><m:e><m:r><m:t>x_i</m:t></m:r></m:e></m:nary></m:oMath></w:p>`
-	doc, err := ParseDocx(mustZipDocx(t, buildStructuredDocxXML(body)))
+	doc, err := buildDocx(mustZipDocx(t, buildStructuredDocxXML(body)))
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -664,7 +664,7 @@ func TestParseDocxSdtContentWalked(t *testing.T) {
 		`<w:p><w:r><w:t>正文段落</w:t></w:r></w:p>`
 	data := mustZipDocx(t, buildStructuredDocxXML(body))
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -680,7 +680,7 @@ func TestParseDocxSdtContentWalked(t *testing.T) {
 // （不视为错误），以及畸形 zip 返回 error。
 func TestParseDocxEmptyBodyReturnsEmptyDoc(t *testing.T) {
 	data := mustZipDocx(t, buildStructuredDocxXML(""))
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("empty body should not be an error: %v", err)
 	}
@@ -688,7 +688,7 @@ func TestParseDocxEmptyBodyReturnsEmptyDoc(t *testing.T) {
 		t.Fatalf("expected empty document, got texts=%d tables=%d groups=%d",
 			len(doc.Texts), len(doc.Tables), len(doc.Groups))
 	}
-	if _, err := ParseDocx([]byte("not a zip")); err == nil {
+	if _, err := buildDocx([]byte("not a zip")); err == nil {
 		t.Fatal("malformed zip should return error")
 	}
 }
@@ -711,7 +711,7 @@ func TestParseDocxUnstyledHeadingFallback(t *testing.T) {
 			`<w:num w:numId="1"><w:abstractNumId w:val="10"/></w:num>`)
 	data := mustZipDocxParts(t, buildStructuredDocxXML(body), "", numberingXML)
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -764,7 +764,7 @@ func TestParseDocxUnstyledHeadingFallback(t *testing.T) {
 		}
 	}
 	// 简化器视角：标题 TextLevel=1，正文携带标题章节路径
-	items := ToContentList(doc, SourceGolight)
+	items := ToContentList(doc.document(), SourceGolight)
 	var sawHeading, sawBody bool
 	for _, item := range items {
 		if item.Text == "第一章 总则" {
@@ -793,7 +793,7 @@ func TestParseDocxStyledHeadingSkipsFallback(t *testing.T) {
 		`<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>第二章 附则</w:t></w:r></w:p>`
 	data := mustZipDocx(t, buildStructuredDocxXML(body))
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -826,7 +826,7 @@ func TestParseDocxFontSizeFallback(t *testing.T) {
 		`<w:p><w:r><w:rPr><w:sz w:val="21"/></w:rPr><w:t>与正文等大的普通结尾段</w:t></w:r></w:p>`
 	data := mustZipDocx(t, buildStructuredDocxXML(body))
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -882,7 +882,7 @@ func TestParseDocxHeaderFooterFurniture(t *testing.T) {
 			`<w:p><w:r><w:t>第 1 页</w:t></w:r></w:p></w:ftr>`,
 	})
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -919,7 +919,7 @@ func TestParseDocxCommentsAsNotes(t *testing.T) {
 		"word/comments.xml": commentsXML,
 	})
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -953,7 +953,7 @@ func TestParseDocxTextBox(t *testing.T) {
 		`xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
 		`<w:body>` + body + `</w:body></w:document>`
 
-	doc, err := ParseDocx(mustZipDocx(t, documentXML))
+	doc, err := buildDocx(mustZipDocx(t, documentXML))
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -985,7 +985,7 @@ func TestParseDocxInlineFormattingAndHyperlink(t *testing.T) {
 		"word/_rels/document.xml.rels": relsXML,
 	})
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -1016,14 +1016,14 @@ func TestParseDocxPictureAnchorOrderAndMetadata(t *testing.T) {
 		"word/media/image2.png":        string(minimalPNG),
 	})
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
 	if len(doc.Body.Children) != 4 {
 		t.Fatalf("body order missing: %+v", doc.Body.Children)
 	}
-	wantKinds := []docRefKind{refTexts, refPictures, refTexts, refPictures}
+	wantKinds := []nodeKind{refTexts, refPictures, refTexts, refPictures}
 	for i, want := range wantKinds {
 		if doc.Body.Children[i].Kind != want {
 			t.Fatalf("body child[%d] kind=%s want=%s: %+v", i, doc.Body.Children[i].Kind, want, doc.Body.Children)
@@ -1038,7 +1038,7 @@ func TestParseDocxPictureAnchorOrderAndMetadata(t *testing.T) {
 }
 
 // TestParseDocxRichTableCell 验证富表格单元格通过 ref 关联带格式与链接的
-// TextItem，网格本身仍保留完整文本与跨度语义。
+// textNode，网格本身仍保留完整文本与跨度语义。
 func TestParseDocxRichTableCell(t *testing.T) {
 	body := `<w:tbl><w:tblGrid><w:gridCol/></w:tblGrid>` +
 		`<w:tr><w:tc><w:p><w:r><w:t>名称</w:t></w:r></w:p></w:tc></w:tr>` +
@@ -1056,15 +1056,15 @@ func TestParseDocxRichTableCell(t *testing.T) {
 		"word/_rels/document.xml.rels": relsXML,
 	})
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
 	cell := doc.Tables[0].Data.TableCells[1]
-	if cell.Text != "设备 A" || cell.Ref == nil || cell.Ref.Kind != refTexts {
+	if cell.Text != "设备 A" || cell.ref == nil || cell.ref.Kind != refTexts {
 		t.Fatalf("rich table cell ref missing: %+v", cell)
 	}
-	text := doc.Texts[cell.Ref.Idx]
+	text := doc.Texts[cell.ref.Idx]
 	if text.Hyperlink != "https://example.com/device-a" || text.Formatting == nil || !text.Formatting.Bold ||
 		text.Parent == nil || text.Parent.Kind != refTables {
 		t.Fatalf("rich table cell metadata wrong: %+v", text)
@@ -1101,7 +1101,7 @@ func TestParseDocxChartReference(t *testing.T) {
 		"word/embeddings/Microsoft_Excel_Worksheet1.xlsx": string(buildOOXMLChartWorkbookFixture(t)),
 	})
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -1117,5 +1117,5 @@ func TestParseDocxChartReference(t *testing.T) {
 	assertChartTable(t, doc.Pictures[0].Meta.TabularChart.ChartData, [][]string{
 		{"类别", "销量"}, {"1月", "12"}, {"2月", "18"},
 	})
-	validateDocumentWithDoclingCore110ForTest(t, "docx-chart-formula", doc)
+	checkLayoutRoundTrip(t, "docx-chart-formula", doc)
 }

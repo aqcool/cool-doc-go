@@ -1,7 +1,7 @@
 // export_html_test.go 验证导出能力：ExportHTML（与 ExportMarkdown 同构的
 // 元素覆盖面：标题/段落/列表/表格/图片/代码/公式）、ToHTML/ToMarkdown 方法
 // 形式入口与 ParseByExtToMarkdown 一步导出。
-package docling
+package cooldoc
 
 import (
 	"strings"
@@ -9,16 +9,16 @@ import (
 )
 
 // buildHTMLSampleDoc 构造覆盖全部导出元素的样例文档。
-func buildHTMLSampleDoc() *DoclingDocument {
-	doc := NewDoclingDocument("样例文档")
-	doc.Meta = &DocMeta{Title: "样例文档"}
+func buildHTMLSampleDoc() *layoutBuilder {
+	doc := newLayout("样例文档")
+	doc.Meta = &sourceMeta{Title: "样例文档"}
 	doc.AddTitle("样例文档", nil, nil)
 	doc.AddHeading(2, "概述", nil, nil)
 	doc.AddText(LabelText, "第一段内容", nil, nil)
 	listGroup := doc.AddListGroup("list", nil)
 	doc.AddListItem(listGroup, "项一", false, "", nil)
 	doc.AddListItem(listGroup, "项二", true, "1.", nil)
-	doc.AddTable([]DoclingTableCell{
+	doc.AddTable([]TableCell{
 		{Text: "列A", StartRowOffsetIdx: 0, EndRowOffsetIdx: 1, StartColOffsetIdx: 0, EndColOffsetIdx: 1, ColumnHeader: true},
 		{Text: "列B", StartRowOffsetIdx: 0, EndRowOffsetIdx: 1, StartColOffsetIdx: 1, EndColOffsetIdx: 2, ColumnHeader: true},
 		{Text: "值1", StartRowOffsetIdx: 1, EndRowOffsetIdx: 2, StartColOffsetIdx: 0, EndColOffsetIdx: 1},
@@ -43,7 +43,7 @@ func assertContains(t *testing.T, name, s string, subs ...string) {
 // TestExportHTMLFullCoverage 验证 ExportHTML 覆盖全部元素类型且输出完整
 // HTML 文档（DOCTYPE/head/body、title 取 Meta.Title、文本经 HTML 转义）。
 func TestExportHTMLFullCoverage(t *testing.T) {
-	out := ExportHTML(buildHTMLSampleDoc())
+	out := ExportHTML(buildHTMLSampleDoc().document())
 	assertContains(t, "html", out,
 		"<!DOCTYPE html>",
 		"<title>样例文档</title>",
@@ -71,9 +71,9 @@ func TestExportHTMLFullCoverage(t *testing.T) {
 func TestExportHTMLEmptyAndFallbacks(t *testing.T) {
 	out := ExportHTML(nil)
 	assertContains(t, "empty html", out, "<!DOCTYPE html>", "<body>", "</body>")
-	doc := NewDoclingDocument("回退名")
+	doc := newLayout("回退名")
 	doc.AddPicture(&ImageRef{}, nil, nil)
-	out2 := ExportHTML(doc)
+	out2 := ExportHTML(doc.document())
 	assertContains(t, "fallback html", out2,
 		"<title>回退名</title>",
 		`<div class="image-placeholder">[图片]</div>`)
@@ -81,7 +81,7 @@ func TestExportHTMLEmptyAndFallbacks(t *testing.T) {
 
 // TestToHTMLAndToMarkdownMethods 验证方法形式入口与函数形式等价。
 func TestToHTMLAndToMarkdownMethods(t *testing.T) {
-	doc := buildHTMLSampleDoc()
+	doc := buildHTMLSampleDoc().document()
 	if doc.ToHTML() != ExportHTML(doc) {
 		t.Fatal("ToHTML should equal ExportHTML")
 	}

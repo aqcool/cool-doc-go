@@ -1988,7 +1988,7 @@ For higher-level HTTP client support (such as handling of cookies and redirects)
 
 | Name | Synopsis |
 | --- | --- |
-| .. | .. |
+| .. |  |
 | cgi | Package cgi implements CGI (Common Gateway Interface) as specified in RFC 3875. |
 | cookiejar | Package cookiejar implements an in-memory RFC 6265-compliant http.CookieJar. |
 | fcgi | Package fcgi implements the FastCGI protocol. |

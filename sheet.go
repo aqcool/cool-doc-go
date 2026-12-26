@@ -1,47 +1,15 @@
-// sheet.go 实现 xlsx 与 csv 的纯规则表格解析后端，产出 DoclingDocument
-// （详细 JSON 协议见 docling.go），逐条复刻 Docling 对应后端的规则行为。
-//
-// xlsx 复刻 docling/backend/msexcel_backend.py：
-//  1. 每 sheet 产出一个页面（页号按工作簿顺序自增，尺寸=内容包络，
-//     对齐 _find_page_size 取该页 prov bbox 的最大 r/b）与一个 sheet 分组
-//     （AddSectionGroup，name=sheet 名）；
-//  2. 表格检测为 BFS flood fill 连通区域（_find_data_tables/_find_table_bounds，
-//     gap_tolerance=0：4 邻域相邻即连通），连通载体为"值非空 cell + 合并区域
-//     全部位置"，一个连通区域产出一个 table_item，包围盒内空洞补空 cell
-//     保持矩形；
-//  3. 合并单元格（GetMergeCells）：锚点承载行列跨度（end 开区间），影子位置
-//     不产独立 cell；
-//  4. 表内首行 column_header=true；
-//  5. 表首行为"跨全列合并的单一标题"时拆出为 TEXT 元素（挂 sheet 分组下），
-//     表格锚点行下移（_split_leading_section_label）；
-//  6. prov 以 0-based 单元格索引坐标表达：bbox={l:起始列, t:起始行,
-//     r:起始列+列数, b:起始行+行数}，charspan=[0,0]；
-//  7. 隐藏 sheet 保留并标记 invisible，批注标记 notes，图片与图表保留锚点；
-//  8. 各元素按单元格/对象左上角坐标稳定排序，图表数据复用共享 OOXML helper；
-//  9. 值取 excelize 缓存结果（公式取缓存值，对齐 data_only 语义）。
-//
-// csv 复刻 docling/backend/csv_backend.py：
-//  1. 分隔符嗅探：候选 ,;\t|: 逐个试解析，取各行字段数一致且列数最多者，
-//     全部失败回退逗号；
-//  2. 整文件产出一个 table：首行 column_header、span 恒 1、num_cols 取最大
-//     行宽、列数不齐不报错；
-//  3. 不生成 prov；
-//  4. 空文件返回空文档不报错。
-//
-// 与旧版（直出 content_list []Item）的差异：签名统一为 (*DoclingDocument, error)，
-// 由 contentlist.go 的 ToContentList 统一简化；解析层不再按行数拆分大表
-// （分段语义下沉至知识库切片层）；空内容返回空文档不报错，与 markdown.go
-// 样板一致，由调用方决定回退。
-package docling
+// XLSX 按四邻域连通性发现表格，保留工作表、合并区域、批注和图像位置。
+// CSV 嗅探分隔符，按最大列宽补齐单张表。两种格式直接填入 Table.Rows。
+package cooldoc
 
 import (
 	"archive/zip"
 	"bytes"
 	"encoding/csv"
-	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"image"
+	"io"
 	"math"
 	"path"
 	"sort"
@@ -50,14 +18,10 @@ import (
 
 	"github.com/xuri/excelize/v2"
 
-	"github.com/unitedrhino/docling/internal/ooxml"
+	"github.com/aqcool/cool-doc-go/internal/ooxml"
 )
 
 const (
-	// xlsxFormulaMetaKey 在富单元格引用中保存原始 Excel 公式。
-	xlsxFormulaMetaKey = "docling__xlsx_formula"
-	// xlsxPivotTableMetaKey 在表格节点中保存数据透视表定义。
-	xlsxPivotTableMetaKey = "docling__xlsx_pivot_table"
 	// xlsxSharedFormulaPlaceholder 明确标记无法从损坏工作簿展开的共享公式。
 	xlsxSharedFormulaPlaceholder = "SHARED_FORMULA"
 )
@@ -74,16 +38,6 @@ type sheetMerge struct {
 	anchorCol int
 	rowSpan   int
 	colSpan   int
-}
-
-// sheetRegionCell 连通区域内一个待产出的单元格（表内相对坐标 + 跨度）。
-type sheetRegionCell struct {
-	row     int64  // row 是区域内相对行号。
-	col     int64  // col 是区域内相对列号。
-	rowSpan int64  // rowSpan 是合并行跨度。
-	colSpan int64  // colSpan 是合并列跨度。
-	text    string // text 是单元格显示缓存值。
-	formula string // formula 是不带等号的原始公式或共享公式占位。
 }
 
 // parseXLSXCellFormulas 从工作表 XML 发现全部公式单元格，再由 excelize
@@ -203,22 +157,28 @@ type xlsxPivotTableMeta struct {
 	ColumnTotals bool                 `json:"column_grand_totals"` // ColumnTotals 表示是否显示列总计。
 }
 
-// ParseXLSX 解析 xlsx 工作簿为 DoclingDocument：每个 sheet 依次产出
+// ParseXLSX 解析 xlsx 工作簿为 Document：每个 sheet 依次产出
 // 页面与 sheet 分组，sheet 内按 BFS 连通区域切分表格，并保留图片、
 // 图表与批注。隐藏 sheet 使用 invisible 层；空内容不视为错误。
-func ParseXLSX(data []byte) (*DoclingDocument, error) {
+func ParseXLSX(data []byte) (*Document, error) { return finishLayout(buildXLSX(data)) }
+
+func buildXLSX(data []byte) (*layoutBuilder, error) {
+	return ParseOptions{}.buildXLSX(data)
+}
+
+func (options ParseOptions) buildXLSX(data []byte) (*layoutBuilder, error) {
 	var err error
-	data, err = ooxml.NormalizeStrictOOXMLPackage(data)
+	data, err = ooxml.NormalizeStrictOOXMLPackage(data, options.MaxPartBytes, options.MaxDecodedBytes)
 	if err != nil {
-		return nil, fmt.Errorf("docling: 归一化 Strict XLSX 失败: %w", err)
+		return nil, fmt.Errorf("cooldoc: 归一化 Strict XLSX 失败: %w", err)
 	}
-	f, err := excelize.OpenReader(bytes.NewReader(data))
+	f, err := excelize.OpenReader(bytes.NewReader(data), excelize.Options{UnzipSizeLimit: options.MaxDecodedBytes})
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
 
-	doc := NewDoclingDocument("xlsx")
+	doc := newLayout("xlsx")
 	var reader *zip.Reader
 	// 文档元数据（docProps/core.xml，增强能力：缺失不影响主解析）
 	if zipReader, zipErr := zip.NewReader(bytes.NewReader(data), int64(len(data))); zipErr == nil {
@@ -243,7 +203,7 @@ func ParseXLSX(data []byte) (*DoclingDocument, error) {
 	}
 	// 页数取工作簿全部 sheet 数（含隐藏表与图表工作表）。
 	if doc.Meta == nil && pageNo > 0 {
-		doc.Meta = &DocMeta{}
+		doc.Meta = &sourceMeta{}
 	}
 	if doc.Meta != nil {
 		doc.Meta.PageCount = int(pageNo)
@@ -254,7 +214,7 @@ func ParseXLSX(data []byte) (*DoclingDocument, error) {
 // convertXLSXSheet 解析单个工作表：建 sheet 分组，按 BFS 连通区域产出
 // 表格（必要时拆出首行标题），最后以内容包络登记页面尺寸（对齐 _convert_workbook
 // 中 add_page 后用 _find_page_size 回填 size 的行为）。
-func convertXLSXSheet(doc *DoclingDocument, f *excelize.File, reader *zip.Reader, sheetName string, part xlsxSheetPart, pageNo int64, layer ContentLayer) {
+func convertXLSXSheet(doc *layoutBuilder, f *excelize.File, reader *zip.Reader, sheetName string, part xlsxSheetPart, pageNo int64, layer ContentLayer) {
 	group := doc.AddSectionGroup(sheetName, nil)
 	doc.Groups[group.Idx].Label = GroupLabelSheet
 	doc.Groups[group.Idx].ContentLayer = layer
@@ -316,12 +276,13 @@ func convertXLSXSheet(doc *DoclingDocument, f *excelize.File, reader *zip.Reader
 	width, height = appendXLSXComments(doc, f, sheetName, pageNo, &group, layer, threadedCells, width, height)
 	sortXLSXGroupChildren(doc, group)
 	doc.AddPage(pageNo, width, height)
+	doc.Pages[pageNo-1].Name = sheetName
 }
 
 // appendXLSXPivotTables 把工作表的数据透视表定义挂到已解析的结果表；
 // 文件未保存结果缓存时则生成一个两列语义表，避免字段、筛选和
 // 聚合方式静默丢失。返回包含透视表范围的页面尺寸包络。
-func appendXLSXPivotTables(doc *DoclingDocument, workbook *excelize.File, sheetName string, pageNo int64, parent *RefItem, layer ContentLayer, width, height float64) (float64, float64) {
+func appendXLSXPivotTables(doc *layoutBuilder, workbook *excelize.File, sheetName string, pageNo int64, parent *nodeRef, layer ContentLayer, width, height float64) (float64, float64) {
 	if doc == nil || workbook == nil || parent == nil {
 		return width, height
 	}
@@ -352,25 +313,20 @@ func appendXLSXPivotTables(doc *DoclingDocument, workbook *excelize.File, sheetN
 		ref, found := findXLSXPivotResultTable(doc, *parent, pageNo, startRow, startCol)
 		if !found {
 			cells, rows, cols := xlsxPivotSemanticCells(metadata)
-			ref = doc.AddTable(cells, rows, cols, []ProvenanceItem{
+			ref = doc.AddTable(cells, rows, cols, []sourcePosition{
 				xlsxCellProvenance(pageNo, startRow, startCol, max(startRow+int(rows), endRow), max(startCol+int(cols), endCol)),
 			}, parent)
 			doc.Tables[ref.Idx].ContentLayer = layer
 		}
-		if raw, marshalErr := json.Marshal(metadata); marshalErr == nil {
-			if doc.Tables[ref.Idx].Meta == nil {
-				doc.Tables[ref.Idx].Meta = BaseMeta{}
-			}
-			doc.Tables[ref.Idx].Meta[xlsxPivotTableMetaKey] = raw
-		}
+		doc.Tables[ref.Idx].Pivot = &metadata
 		caption := xlsxPivotCaption(metadata)
 		if caption != "" {
-			captionRef := RefItem{Kind: refTexts, Idx: int64(len(doc.Texts))}
+			captionRef := nodeRef{Kind: refTexts, Idx: int64(len(doc.Texts))}
 			tableRef := ref
-			doc.Texts = append(doc.Texts, TextItem{
-				SelfRef: captionRef.String(), Parent: &tableRef, Children: []RefItem{},
+			doc.Texts = append(doc.Texts, textNode{
+				Parent: &tableRef, Children: []nodeRef{},
 				ContentLayer: layer, Label: LabelCaption,
-				Prov: []ProvenanceItem{xlsxCellProvenance(pageNo, startRow, startCol, startRow+1, max(startCol+1, endCol))},
+				Prov: []sourcePosition{xlsxCellProvenance(pageNo, startRow, startCol, startRow+1, max(startCol+1, endCol))},
 				Orig: caption, Text: caption,
 			})
 			doc.Tables[ref.Idx].Captions = append(doc.Tables[ref.Idx].Captions, captionRef)
@@ -434,19 +390,19 @@ func parseXLSXCellRange(reference string) (startRow, startCol, endRow, endCol in
 }
 
 // findXLSXPivotResultTable 查找包含透视表左上角的同页结果表。
-func findXLSXPivotResultTable(doc *DoclingDocument, parent RefItem, pageNo int64, row, col int) (RefItem, bool) {
+func findXLSXPivotResultTable(doc *layoutBuilder, parent nodeRef, pageNo int64, row, col int) (nodeRef, bool) {
 	for index := range doc.Tables {
 		table := &doc.Tables[index]
 		if table.Parent == nil || *table.Parent != parent || !xlsxTableContainsCell(table, pageNo, row, col) {
 			continue
 		}
-		return RefItem{Kind: refTables, Idx: int64(index)}, true
+		return nodeRef{Kind: refTables, Idx: int64(index)}, true
 	}
-	return RefItem{}, false
+	return nodeRef{}, false
 }
 
 // xlsxPivotSemanticCells 生成未缓存透视表的可检索属性表。
-func xlsxPivotSemanticCells(metadata xlsxPivotTableMeta) ([]DoclingTableCell, int64, int64) {
+func xlsxPivotSemanticCells(metadata xlsxPivotTableMeta) ([]TableCell, int64, int64) {
 	rows := [][]string{{"属性", "内容"}}
 	for _, entry := range [][2]string{
 		{"名称", metadata.Name}, {"源数据", metadata.DataRange}, {"结果范围", metadata.PivotRange},
@@ -457,10 +413,10 @@ func xlsxPivotSemanticCells(metadata xlsxPivotTableMeta) ([]DoclingTableCell, in
 			rows = append(rows, []string{entry[0], entry[1]})
 		}
 	}
-	cells := make([]DoclingTableCell, 0, len(rows)*2)
+	cells := make([]TableCell, 0, len(rows)*2)
 	for rowIndex, row := range rows {
 		for colIndex, text := range row {
-			cells = append(cells, DoclingTableCell{
+			cells = append(cells, TableCell{
 				Text: text, RowSpan: 1, ColSpan: 1,
 				StartRowOffsetIdx: int64(rowIndex), EndRowOffsetIdx: int64(rowIndex + 1),
 				StartColOffsetIdx: int64(colIndex), EndColOffsetIdx: int64(colIndex + 1),
@@ -521,7 +477,7 @@ type xlsxAnchoredOfficeObject struct {
 
 // appendXLSXOfficeObjects 提取 drawing 中的形状/SmartArt 与 worksheet 中的
 // OLE 对象。嵌入对象只保留语义和关系目标，绝不加载或执行二进制载荷。
-func appendXLSXOfficeObjects(doc *DoclingDocument, reader *zip.Reader, part xlsxSheetPart, pageNo int64, parent *RefItem, layer ContentLayer, width, height float64) (float64, float64) {
+func appendXLSXOfficeObjects(doc *layoutBuilder, reader *zip.Reader, part xlsxSheetPart, pageNo int64, parent *nodeRef, layer ContentLayer, width, height float64) (float64, float64) {
 	if reader == nil || part.path == "" || part.chartSheet {
 		return width, height
 	}
@@ -543,7 +499,7 @@ func appendXLSXOfficeObjects(doc *DoclingDocument, reader *zip.Reader, part xlsx
 					object.record.text = collectDrawingMLText(data)
 				}
 			}
-			prov := []ProvenanceItem{xlsxCellProvenance(pageNo, object.row, object.col, object.row+1, object.col+1)}
+			prov := []sourcePosition{xlsxCellProvenance(pageNo, object.row, object.col, object.row+1, object.col+1)}
 			addOfficeObjectPicture(doc, object.record, prov, parent, layer)
 			if value := float64(object.col + 1); value > width {
 				width = value
@@ -555,7 +511,7 @@ func appendXLSXOfficeObjects(doc *DoclingDocument, reader *zip.Reader, part xlsx
 	}
 	for _, record := range parseXLSXOLEObjects(sheetXML) {
 		record.target = oleTargets[record.relationship]
-		addOfficeObjectPicture(doc, record, []ProvenanceItem{xlsxCellProvenance(pageNo, 0, 0, 1, 1)}, parent, layer)
+		addOfficeObjectPicture(doc, record, []sourcePosition{xlsxCellProvenance(pageNo, 0, 0, 1, 1)}, parent, layer)
 		if width < 1 {
 			width = 1
 		}
@@ -715,15 +671,15 @@ func parseXLSXSheetParts(reader *zip.Reader) map[string]xlsxSheetPart {
 }
 
 // convertXLSXChartSheet 把图表工作表表示为 sheet 分组下的
-// PictureItem。正常图表通过共享 OOXML helper 生成类型与缓存数据；
+// pictureNode。正常图表通过共享 OOXML helper 生成类型与缓存数据；
 // 部件损坏或不支持时保留通用 chart 占位，避免整个 sheet 消失。
-func convertXLSXChartSheet(doc *DoclingDocument, workbook *excelize.File, reader *zip.Reader, sheetName string, part xlsxSheetPart, pageNo int64, layer ContentLayer) {
+func convertXLSXChartSheet(doc *layoutBuilder, workbook *excelize.File, reader *zip.Reader, sheetName string, part xlsxSheetPart, pageNo int64, layer ContentLayer) {
 	group := doc.AddSectionGroup(sheetName, nil)
 	doc.Groups[group.Idx].Label = GroupLabelSheet
 	doc.Groups[group.Idx].ContentLayer = layer
 	width, height := appendXLSXCharts(doc, workbook, reader, part, pageNo, &group, layer, 0, 0)
 	if len(doc.Groups[group.Idx].Children) == 0 {
-		ref := doc.AddPicture(nil, []ProvenanceItem{xlsxCellProvenance(pageNo, 0, 0, 1, 1)}, &group)
+		ref := doc.AddPicture(nil, []sourcePosition{xlsxCellProvenance(pageNo, 0, 0, 1, 1)}, &group)
 		doc.Pictures[ref.Idx].ContentLayer = layer
 		doc.Pictures[ref.Idx].Meta = fallbackXLSXChartMeta(sheetName)
 		doc.Pictures[ref.Idx].Image = renderOOXMLChartSVG(doc.Pictures[ref.Idx].Meta)
@@ -731,27 +687,28 @@ func convertXLSXChartSheet(doc *DoclingDocument, workbook *excelize.File, reader
 	}
 	sortXLSXGroupChildren(doc, group)
 	doc.AddPage(pageNo, width, height)
+	doc.Pages[pageNo-1].Name = sheetName
 }
 
 // fallbackXLSXChartMeta 为无法读取 chart XML 的图表工作表构造
-// 最小官方 PictureMeta，ChartData 留为空网格供后续解析增量填充。
+// 最小图表元数据，ChartData 留为空网格供后续解析增量填充。
 func fallbackXLSXChartMeta(title string) *PictureMeta {
 	return &PictureMeta{
 		Classification: &PictureClassificationMetaField{Predictions: []PictureClassificationPrediction{{
-			PredictionMeta: PredictionMeta{CreatedBy: "docling-xlsx"},
+			PredictionMeta: PredictionMeta{CreatedBy: "cooldoc-xlsx"},
 			ClassName:      "chart",
 		}}},
 		TabularChart: &TabularChartMetaField{
-			PredictionMeta: PredictionMeta{CreatedBy: "docling-xlsx"},
+			PredictionMeta: PredictionMeta{CreatedBy: "cooldoc-xlsx"},
 			Title:          title,
-			ChartData:      &TableData{TableCells: []DoclingTableCell{}, Orientation: TableOrientation0},
+			ChartData:      &TableData{TableCells: []TableCell{}, Orientation: TableOrientation0},
 		},
 	}
 }
 
 // appendXLSXPictures 按锚点单元格顺序产出工作表内图片，
 // ImageRef 保留 MIME、像素尺寸、DPI 与内嵌 data URI。
-func appendXLSXPictures(doc *DoclingDocument, f *excelize.File, sheetName string, pageNo int64, parent *RefItem, layer ContentLayer, width, height float64) (float64, float64) {
+func appendXLSXPictures(doc *layoutBuilder, f *excelize.File, sheetName string, pageNo int64, parent *nodeRef, layer ContentLayer, width, height float64) (float64, float64) {
 	cells, err := f.GetPictureCells(sheetName)
 	if err != nil {
 		return width, height
@@ -785,7 +742,7 @@ func appendXLSXPictures(doc *DoclingDocument, f *excelize.File, sheetName string
 			if config, _, decodeErr := image.DecodeConfig(bytes.NewReader(picture.File)); decodeErr == nil {
 				size.Width, size.Height = float64(config.Width), float64(config.Height)
 			}
-			prov := []ProvenanceItem{xlsxCellProvenance(pageNo, anchor.row, anchor.col, anchor.row+1, anchor.col+1)}
+			prov := []sourcePosition{xlsxCellProvenance(pageNo, anchor.row, anchor.col, anchor.row+1, anchor.col+1)}
 			ref := doc.AddPicture(&ImageRef{
 				Mimetype: ooxmlMediaMime(picture.Extension),
 				Dpi:      defaultImageDPI,
@@ -798,10 +755,10 @@ func appendXLSXPictures(doc *DoclingDocument, f *excelize.File, sheetName string
 				caption = strings.TrimSpace(picture.Format.AltText)
 			}
 			if caption != "" {
-				captionRef := RefItem{Kind: refTexts, Idx: int64(len(doc.Texts))}
-				doc.Texts = append(doc.Texts, TextItem{
-					SelfRef: captionRef.String(), Parent: &ref, Children: []RefItem{},
-					ContentLayer: layer, Label: LabelCaption, Prov: []ProvenanceItem{},
+				captionRef := nodeRef{Kind: refTexts, Idx: int64(len(doc.Texts))}
+				doc.Texts = append(doc.Texts, textNode{
+					Parent: &ref, Children: []nodeRef{},
+					ContentLayer: layer, Label: LabelCaption, Prov: []sourcePosition{},
 					Orig: caption, Text: caption,
 				})
 				doc.Pictures[ref.Idx].Captions = append(doc.Pictures[ref.Idx].Captions, captionRef)
@@ -818,8 +775,8 @@ func appendXLSXPictures(doc *DoclingDocument, f *excelize.File, sheetName string
 }
 
 // appendXLSXComments 把单元格批注产出为 notes 层文本，并在
-// 坐标命中的 TableItem.comments 中建立细粒度引用。
-func appendXLSXComments(doc *DoclingDocument, f *excelize.File, sheetName string, pageNo int64, parent *RefItem, sheetLayer ContentLayer, skipCells map[string]bool, width, height float64) (float64, float64) {
+// 坐标命中的 tableNode.comments 中建立细粒度引用。
+func appendXLSXComments(doc *layoutBuilder, f *excelize.File, sheetName string, pageNo int64, parent *nodeRef, sheetLayer ContentLayer, skipCells map[string]bool, width, height float64) (float64, float64) {
 	comments, err := f.GetComments(sheetName)
 	if err != nil {
 		return width, height
@@ -855,26 +812,18 @@ func appendXLSXComments(doc *DoclingDocument, f *excelize.File, sheetName string
 		if text == "" {
 			continue
 		}
-		prov := []ProvenanceItem{xlsxCellProvenance(pageNo, row, col, row+1, col+1)}
+		prov := []sourcePosition{xlsxCellProvenance(pageNo, row, col, row+1, col+1)}
 		ref := doc.AddText(LabelText, text, prov, parent)
 		noteLayer := LayerNotes
 		if sheetLayer == LayerInvisible {
 			noteLayer = LayerInvisible
 		}
 		doc.Texts[ref.Idx].ContentLayer = noteLayer
-		doc.Texts[ref.Idx].Meta = BaseMeta{}
-		for key, value := range map[string]string{
-			"docling__xlsx_cell":   comment.Cell,
-			"docling__xlsx_author": comment.Author,
-		} {
-			if raw, marshalErr := json.Marshal(value); marshalErr == nil {
-				doc.Texts[ref.Idx].Meta[key] = raw
-			}
-		}
+		doc.Texts[ref.Idx].Comment = &officeCommentData{Cell: comment.Cell, Author: officeCommentAuthor{Name: comment.Author}}
 		for tableIndex := range doc.Tables {
 			table := &doc.Tables[tableIndex]
 			if xlsxTableContainsCell(table, pageNo, row, col) {
-				table.Comments = append(table.Comments, FineRef{RefItem: ref})
+				table.Comments = append(table.Comments, commentRef{nodeRef: ref})
 				break
 			}
 		}
@@ -889,7 +838,7 @@ func appendXLSXComments(doc *DoclingDocument, f *excelize.File, sheetName string
 }
 
 // xlsxTableContainsCell 判断页内单元格坐标是否落在表格 prov 包络中。
-func xlsxTableContainsCell(table *TableItem, pageNo int64, row, col int) bool {
+func xlsxTableContainsCell(table *tableNode, pageNo int64, row, col int) bool {
 	for _, prov := range table.Prov {
 		if prov.PageNo == pageNo && prov.BBox != nil &&
 			float64(col) >= prov.BBox.L && float64(col) < prov.BBox.R &&
@@ -901,10 +850,10 @@ func xlsxTableContainsCell(table *TableItem, pageNo int64, row, col int) bool {
 }
 
 // xlsxCellProvenance 以 0-based 单元格索引构造 TOPLEFT 坐标 prov。
-func xlsxCellProvenance(pageNo int64, row, col, endRow, endCol int) ProvenanceItem {
-	return ProvenanceItem{
+func xlsxCellProvenance(pageNo int64, row, col, endRow, endCol int) sourcePosition {
+	return sourcePosition{
 		PageNo: pageNo,
-		BBox: &DoclingBBox{
+		BBox: &SourceBox{
 			L: float64(col), T: float64(row), R: float64(endCol), B: float64(endRow),
 			CoordOrigin: CoordOriginTopLeft,
 		},
@@ -913,8 +862,8 @@ func xlsxCellProvenance(pageNo int64, row, col, endRow, endCol int) ProvenanceIt
 }
 
 // appendXLSXCharts 解析 sheet 部件指向的 DrawingML，把其中图表
-// 按锚点顺序转为 PictureItem，数据与分类由共享 OOXML helper 构造。
-func appendXLSXCharts(doc *DoclingDocument, workbook *excelize.File, reader *zip.Reader, part xlsxSheetPart, pageNo int64, parent *RefItem, layer ContentLayer, width, height float64) (float64, float64) {
+// 按锚点顺序转为 pictureNode，数据与分类由共享 OOXML helper 构造。
+func appendXLSXCharts(doc *layoutBuilder, workbook *excelize.File, reader *zip.Reader, part xlsxSheetPart, pageNo int64, parent *nodeRef, layer ContentLayer, width, height float64) (float64, float64) {
 	if reader == nil || part.path == "" {
 		return width, height
 	}
@@ -958,7 +907,7 @@ func appendXLSXCharts(doc *DoclingDocument, workbook *excelize.File, reader *zip
 			if endCol <= chart.col {
 				endCol = chart.col + 1
 			}
-			prov := []ProvenanceItem{xlsxCellProvenance(pageNo, chart.row, chart.col, endRow, endCol)}
+			prov := []sourcePosition{xlsxCellProvenance(pageNo, chart.row, chart.col, endRow, endCol)}
 			ref, ok := addOOXMLChartPictureFromPart(doc, reader, target, resolver, prov, parent)
 			if !ok {
 				continue
@@ -1072,7 +1021,7 @@ func parseXLSXDrawingCharts(data []byte) []xlsxDrawingChart {
 
 // sortXLSXGroupChildren 按 prov 的顶边、左边与元素类型对 sheet
 // 直接子节点稳定排序，使表格/图片/图表/批注的读取顺序可重现。
-func sortXLSXGroupChildren(doc *DoclingDocument, group RefItem) {
+func sortXLSXGroupChildren(doc *layoutBuilder, group nodeRef) {
 	children := doc.Groups[group.Idx].Children
 	sort.SliceStable(children, func(i, j int) bool {
 		iTop, iLeft, iRank, iOK := xlsxRefPosition(doc, children[i])
@@ -1092,8 +1041,8 @@ func sortXLSXGroupChildren(doc *DoclingDocument, group RefItem) {
 }
 
 // xlsxRefPosition 返回参引元素首个 bbox 的顶边、左边与平局排序权重。
-func xlsxRefPosition(doc *DoclingDocument, ref RefItem) (float64, float64, int, bool) {
-	var prov []ProvenanceItem
+func xlsxRefPosition(doc *layoutBuilder, ref nodeRef) (float64, float64, int, bool) {
+	var prov []sourcePosition
 	rank := 3
 	switch ref.Kind {
 	case refTables:
@@ -1160,11 +1109,11 @@ func floodFillRegion(start cellKey, occupied, visited map[cellKey]bool) []cellKe
 	return region
 }
 
-// appendXLSXRegion 把一个 BFS 连通区域产出为 DoclingDocument 元素：
+// appendXLSXRegion 把一个 BFS 连通区域产出为 Document 元素：
 // 包围盒内逐格提取（空洞补空 cell 保持矩形、合并影子不产独立 cell），必要时
 // 先拆出首行跨列合并标题为 TEXT；prov 以 0-based 单元格索引坐标挂载；
 // 返回累计后的页面宽高包络（对齐 _find_page_size：取各 prov bbox 的最大 r/b）。
-func appendXLSXRegion(doc *DoclingDocument, region []cellKey, rows [][]string, formulas map[cellKey]string, merges []sheetMerge, pageNo int64, parent *RefItem, layer ContentLayer, width, height float64) (float64, float64) {
+func appendXLSXRegion(doc *layoutBuilder, region []cellKey, rows [][]string, formulas map[cellKey]string, merges []sheetMerge, pageNo int64, parent *nodeRef, layer ContentLayer, width, height float64) (float64, float64) {
 	minR, maxR := region[0].row, region[0].row
 	minC, maxC := region[0].col, region[0].col
 	for _, k := range region {
@@ -1181,184 +1130,56 @@ func appendXLSXRegion(doc *DoclingDocument, region []cellKey, rows [][]string, f
 			maxC = k.col
 		}
 	}
-	numRows, numCols := int64(maxR-minR+1), int64(maxC-minC+1)
-
-	// 锚点跨度索引与合并成员索引（同锚点多区域时保留首个，对齐 setdefault 语义）
-	anchorSpan := make(map[cellKey][2]int64, len(merges))
-	mergeMember := make(map[cellKey]bool)
-	for _, m := range merges {
-		key := cellKey{m.anchorRow, m.anchorCol}
-		if _, ok := anchorSpan[key]; !ok {
-			anchorSpan[key] = [2]int64{int64(m.rowSpan), int64(m.colSpan)}
-		}
-		for r := m.anchorRow; r < m.anchorRow+m.rowSpan; r++ {
-			for c := m.anchorCol; c < m.anchorCol+m.colSpan; c++ {
-				mergeMember[cellKey{r, c}] = true
-			}
-		}
-	}
-
-	// 包围盒内逐格提取：空洞补空 cell 保持矩形，合并影子位置不产独立 cell
-	cells := make([]sheetRegionCell, 0, len(region))
-	for r := minR; r <= maxR; r++ {
-		for c := minC; c <= maxC; c++ {
-			key := cellKey{r, c}
-			span, isAnchor := anchorSpan[key]
-			if !isAnchor {
-				if mergeMember[key] {
-					continue
+	// 直接写显示值和相对于表格的合并范围。没有缓存时保留原公式，不在解析器中求值。
+	t := &Table{Rows: make([][]string, maxR-minR+1), HeaderRows: 1}
+	for r := range t.Rows {
+		t.Rows[r] = make([]string, maxC-minC+1)
+		for c := range t.Rows[r] {
+			text := sheetCellText(rows, r+minR, c+minC)
+			if text == "" {
+				if f := formulas[cellKey{r + minR, c + minC}]; f != "" {
+					text = "=" + strings.TrimPrefix(f, "=")
 				}
-				span = [2]int64{1, 1}
 			}
-			cells = append(cells, sheetRegionCell{
-				row:     int64(r - minR),
-				col:     int64(c - minC),
-				rowSpan: span[0],
-				colSpan: span[1],
-				text:    sheetCellText(rows, r, c),
-				formula: formulas[key],
-			})
+			t.Rows[r][c] = text
 		}
 	}
-
-	// 首行"跨全列合并的单一标题"拆出为 TEXT（挂 sheet 分组下），表格锚点行下移
-	title, tableCells, tableRows := splitLeadingTitleCells(cells, numRows, numCols)
-	titleOffset := int64(0)
-	if title != nil {
-		titleOffset = 1
-		titleProv := []ProvenanceItem{{
-			PageNo: pageNo,
-			BBox: &DoclingBBox{
-				L:           float64(minC),
-				T:           float64(minR),
-				R:           float64(minC + int(title.colSpan)),
-				B:           float64(minR + 1),
-				CoordOrigin: CoordOriginTopLeft,
-			},
-			CharSpan: [2]int64{0, 0},
-		}}
-		ref := doc.AddText(LabelText, title.text, titleProv, parent)
-		doc.Texts[ref.Idx].ContentLayer = layer
-		setXLSXFormulaMeta(&doc.Texts[ref.Idx], title.formula)
-		if h := float64(minR + 1); h > height {
-			height = h
-		}
-		if w := float64(minC + int(title.colSpan)); w > width {
-			width = w
+	for _, m := range merges {
+		r, c := m.anchorRow-minR, m.anchorCol-minC
+		t.addMerge(r, c, m.rowSpan, m.colSpan)
+	}
+	// 仅将跨全宽且下方有多个表头的首行拆作标题。
+	if len(t.Rows) > 1 && strings.TrimSpace(t.Rows[0][0]) != "" {
+		for i, m := range t.Merges {
+			if m != ([4]int{0, 0, 1, len(t.Rows[0])}) {
+				continue
+			}
+			count := 0
+			for _, text := range t.Rows[1] {
+				if strings.TrimSpace(text) != "" {
+					count++
+				}
+			}
+			if count < 2 {
+				break
+			}
+			ref := doc.AddText(LabelText, t.Rows[0][0], []sourcePosition{xlsxCellProvenance(pageNo, minR, minC, minR+1, maxC+1)}, parent)
+			doc.Texts[ref.Idx].ContentLayer = layer
+			t.Rows = t.Rows[1:]
+			t.Merges = append(t.Merges[:i], t.Merges[i+1:]...)
+			if len(t.Merges) == 0 {
+				t.Merges = nil
+			}
+			for j := range t.Merges {
+				t.Merges[j][0]--
+			}
+			minR++
+			break
 		}
 	}
-
-	dc := make([]DoclingTableCell, 0, len(tableCells))
-	for _, c := range tableCells {
-		dc = append(dc, DoclingTableCell{
-			Text:              c.text,
-			RowSpan:           c.rowSpan,
-			ColSpan:           c.colSpan,
-			StartRowOffsetIdx: c.row,
-			EndRowOffsetIdx:   c.row + c.rowSpan,
-			StartColOffsetIdx: c.col,
-			EndColOffsetIdx:   c.col + c.colSpan,
-			ColumnHeader:      c.row == 0,
-		})
-	}
-	prov := []ProvenanceItem{{
-		PageNo: pageNo,
-		BBox: &DoclingBBox{
-			L:           float64(minC),
-			T:           float64(minR + int(titleOffset)),
-			R:           float64(minC + int(numCols)),
-			B:           float64(minR + int(titleOffset) + int(tableRows)),
-			CoordOrigin: CoordOriginTopLeft,
-		},
-		CharSpan: [2]int64{0, 0},
-	}}
-	ref := doc.AddTable(dc, tableRows, numCols, prov, parent)
+	ref := doc.addRowTable(t, []sourcePosition{xlsxCellProvenance(pageNo, minR, minC, maxR+1, maxC+1)}, parent)
 	doc.Tables[ref.Idx].ContentLayer = layer
-	for index, cell := range tableCells {
-		if cell.formula == "" || index >= len(doc.Tables[ref.Idx].Data.TableCells) {
-			continue
-		}
-		textRef := RefItem{Kind: refTexts, Idx: int64(len(doc.Texts))}
-		item := TextItem{
-			SelfRef: textRef.String(), Parent: &ref, Children: []RefItem{},
-			ContentLayer: layer, Label: LabelText, Prov: []ProvenanceItem{},
-			Orig: cell.text, Text: cell.text,
-		}
-		setXLSXFormulaMeta(&item, cell.formula)
-		doc.Texts = append(doc.Texts, item)
-		doc.Tables[ref.Idx].Data.TableCells[index].Ref = &textRef
-	}
-
-	if h := float64(minR + int(titleOffset) + int(tableRows)); h > height {
-		height = h
-	}
-	if w := float64(minC + int(numCols)); w > width {
-		width = w
-	}
-	return width, height
-}
-
-// setXLSXFormulaMeta 把公式写入文本节点扩展元数据；空公式不创建 meta。
-func setXLSXFormulaMeta(item *TextItem, formula string) {
-	if item == nil || strings.TrimSpace(formula) == "" {
-		return
-	}
-	raw, err := json.Marshal(strings.TrimSpace(formula))
-	if err != nil {
-		return
-	}
-	if item.Meta == nil {
-		item.Meta = BaseMeta{}
-	}
-	item.Meta[xlsxFormulaMetaKey] = raw
-}
-
-// splitLeadingTitleCells 复刻 msexcel_backend._split_leading_section_label：
-// 若表首行是"跨全列合并的单一标题"则将其从表格拆出。命中时返回标题 cell、
-// 行号整体上移后的剩余 cells 与缩减后的行数；未命中返回 nil 原样。
-// 判定条件（全部满足才拆）：
-//   - 表至少 2 行 2 列；
-//   - 首行非空文本 cell 恰好 1 个；
-//   - 该 cell 位于第 0 列、行跨度 1、列跨度 >1 且不超过表列数；
-//   - 第二行存在至少 2 个非空单列文本 cell（表头行特征）。
-func splitLeadingTitleCells(cells []sheetRegionCell, numRows, numCols int64) (*sheetRegionCell, []sheetRegionCell, int64) {
-	if numRows < 2 || numCols < 2 {
-		return nil, cells, numRows
-	}
-	var title *sheetRegionCell
-	for i := range cells {
-		c := &cells[i]
-		if c.row != 0 || strings.TrimSpace(c.text) == "" {
-			continue
-		}
-		if title != nil {
-			return nil, cells, numRows // 首行非空文本 cell 多于 1 个，不拆
-		}
-		title = c
-	}
-	if title == nil || title.col != 0 || title.rowSpan != 1 || title.colSpan <= 1 || title.colSpan > numCols {
-		return nil, cells, numRows
-	}
-	headerCount := 0
-	for i := range cells {
-		c := &cells[i]
-		if c.row == 1 && strings.TrimSpace(c.text) != "" && c.colSpan == 1 {
-			headerCount++
-		}
-	}
-	if headerCount < 2 {
-		return nil, cells, numRows
-	}
-	rest := make([]sheetRegionCell, 0, len(cells)-1)
-	for _, c := range cells {
-		if c.row == 0 {
-			// 首行全部丢弃（含空文本 cell），对齐 Docling 的 row>0 过滤行为
-			continue
-		}
-		c.row--
-		rest = append(rest, c)
-	}
-	return title, rest, numRows - 1
+	return max(width, float64(maxC+1)), max(height, float64(maxR+1))
 }
 
 // sheetCellText 取 sheet 值网格 (r,c) 的缓存值，越界视为空
@@ -1374,86 +1195,67 @@ func sheetCellText(rows [][]string, r, c int) string {
 // _DELIMITERS = ",;\t|:"）。
 var csvDelimiters = []rune{',', ';', '\t', '|', ':'}
 
-// ParseCSV 解析 csv 为单 table 文档：整文件一个 table，首行 column_header、
-// span 恒 1、num_cols 取最大行宽、列数不齐不报错、不生成 prov；空文件返回
-// 空文档不报错。
-func ParseCSV(data []byte) (*DoclingDocument, error) {
-	doc := NewDoclingDocument("csv")
-	// utf-8-sig：剥 Excel/Google Sheets 导出"CSV UTF-8"时写入的 BOM，
-	// 避免混入首行首格（对齐 csv_backend 的解码行为）
+// ParseCSV 直接保留显示值，短行补齐至最大列宽。
+func ParseCSV(data []byte) (*Document, error) {
 	content := bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+	return parseDelimited(content, sniffCSVDelimiter(content))
+}
 
-	rows, err := parseCSVRows(content, sniffCSVDelimiter(content))
-	if err != nil {
-		return nil, err
+func ParseTSV(data []byte) (*Document, error) {
+	return parseDelimited(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), '\t')
+}
+
+func parseDelimited(content []byte, delim rune) (*Document, error) {
+	reader := csv.NewReader(bytes.NewReader(content))
+	reader.Comma = delim
+	reader.FieldsPerRecord = -1
+	var rows [][]string
+	width := 0
+	for {
+		row, err := reader.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		width = max(width, len(row))
+		if width > 0 && len(rows)+1 > 4_000_000/width {
+			return nil, fmt.Errorf("cooldoc: 分隔表格展开后超过 400 万个单元格")
+		}
+		rows = append(rows, row)
 	}
+	doc := NewDocument()
 	if len(rows) == 0 {
 		return doc, nil
 	}
-
-	numCols := 0
-	for _, row := range rows {
-		if len(row) > numCols {
-			numCols = len(row)
+	for i, row := range rows {
+		if len(row) < width {
+			rows[i] = append(row, make([]string, width-len(row))...)
 		}
 	}
-	cells := make([]DoclingTableCell, 0, len(rows)*numCols)
-	for r, row := range rows {
-		for c := 0; c < numCols; c++ {
-			text := ""
-			if c < len(row) {
-				text = row[c]
-			}
-			cells = append(cells, DoclingTableCell{
-				Text:              text,
-				RowSpan:           1,
-				ColSpan:           1,
-				StartRowOffsetIdx: int64(r),
-				EndRowOffsetIdx:   int64(r + 1),
-				StartColOffsetIdx: int64(c),
-				EndColOffsetIdx:   int64(c + 1),
-				ColumnHeader:      r == 0,
-			})
-		}
-	}
-	doc.AddTable(cells, int64(len(rows)), int64(numCols), nil, nil)
+	doc.add(Block{Type: BlockTable, Table: &Table{Rows: rows, HeaderRows: 1}})
 	return doc, nil
 }
 
-// sniffCSVDelimiter 嗅探分隔符：逐个候选试解析，取"各行字段数一致且列数最多"
-// 的候选（一致多列即稳定证据；列数多者优先等价于 csv.Sniffer 的分隔符计数
-// 启发式），平局按候选顺序取先者；全部候选失败（单列、数据不足、解析报错）
-// 回退逗号。
+// 仅为最终选中的分隔符构建表格。候选的列数不一致时立即淘汰。
 func sniffCSVDelimiter(data []byte) rune {
-	best := ','
-	bestCols := 1
+	best, bestCols := ',', 1
 	for _, d := range csvDelimiters {
-		rows, err := parseCSVRows(data, d)
-		if err != nil || len(rows) == 0 {
+		reader := csv.NewReader(bytes.NewReader(data))
+		reader.Comma = d
+		reader.ReuseRecord = true
+		row, err := reader.Read()
+		width := len(row)
+		if err != nil || width <= bestCols {
 			continue
 		}
-		width := len(rows[0])
-		if width < 2 {
-			continue // 单列无法证明该分隔符有效
+		for err == nil {
+			_, err = reader.Read()
 		}
-		uniform := true
-		for _, row := range rows[1:] {
-			if len(row) != width {
-				uniform = false
-				break
-			}
-		}
-		if uniform && width > bestCols {
+		if err == io.EOF {
 			best, bestCols = d, width
 		}
 	}
 	return best
-}
-
-// parseCSVRows 以指定分隔符解析全部行；FieldsPerRecord=-1 允许列数不齐。
-func parseCSVRows(data []byte, delim rune) ([][]string, error) {
-	reader := csv.NewReader(bytes.NewReader(data))
-	reader.Comma = delim
-	reader.FieldsPerRecord = -1
-	return reader.ReadAll()
 }

@@ -1,5 +1,5 @@
 // pdf_visual_test.go 验证 PDF 页面质量路由、视觉结果强校验与区域去重合并。
-package docling
+package cooldoc
 
 import (
 	"errors"
@@ -30,9 +30,9 @@ func TestRunPDFVisualHookRetriesAndValidates(t *testing.T) {
 	hook := func(PDFVisualRequest) (PDFVisualResult, error) {
 		calls++
 		if calls == 1 {
-			return PDFVisualResult{Items: []PDFVisualItem{{Label: LabelText, Text: "越界", Confidence: 1, BBox: &DoclingBBox{L: 0, B: 0, R: 900, T: 20}}}}, nil
+			return PDFVisualResult{Items: []PDFVisualItem{{Label: LabelText, Text: "越界", Confidence: 1, BBox: &SourceBox{L: 0, B: 0, R: 900, T: 20}}}}, nil
 		}
-		return PDFVisualResult{Items: []PDFVisualItem{{Label: LabelText, Text: "有效", Confidence: 0.9, BBox: &DoclingBBox{L: 10, B: 10, R: 80, T: 30}}}}, nil
+		return PDFVisualResult{Items: []PDFVisualItem{{Label: LabelText, Text: "有效", Confidence: 0.9, BBox: &SourceBox{L: 10, B: 10, R: 80, T: 30}}}}, nil
 	}
 	result, ok := runPDFVisualHook(hook, PDFVisualRequest{Width: 100, Height: 100})
 	if !ok || calls != 2 || result.Items[0].Text != "有效" {
@@ -60,12 +60,12 @@ func TestRunPDFVisualHookRetryCarriesFeedback(t *testing.T) {
 			if request.ValidationFeedback != "" {
 				t.Fatalf("first feedback=%q", request.ValidationFeedback)
 			}
-			return PDFVisualResult{Items: []PDFVisualItem{{Label: LabelTable, BBox: &DoclingBBox{L: 1, B: 1, R: 10, T: 10}, Confidence: 0.9}}}, nil
+			return PDFVisualResult{Items: []PDFVisualItem{{Label: LabelTable, BBox: &SourceBox{L: 1, B: 1, R: 10, T: 10}, Confidence: 0.9}}}, nil
 		}
 		if !strings.Contains(request.ValidationFeedback, "表格") {
 			t.Fatalf("retry feedback=%q", request.ValidationFeedback)
 		}
-		return PDFVisualResult{Items: []PDFVisualItem{{Label: LabelText, Text: "正文", BBox: &DoclingBBox{L: 1, B: 1, R: 10, T: 10}, Confidence: 0.9}}}, nil
+		return PDFVisualResult{Items: []PDFVisualItem{{Label: LabelText, Text: "正文", BBox: &SourceBox{L: 1, B: 1, R: 10, T: 10}, Confidence: 0.9}}}, nil
 	}, PDFVisualRequest{Width: 100, Height: 100})
 	if !ok || calls != 2 {
 		t.Fatalf("ok=%v calls=%d", ok, calls)
@@ -78,7 +78,7 @@ func TestRunPDFVisualHookNormalizesTopLeftBBox(t *testing.T) {
 	result, ok := runPDFVisualHook(func(PDFVisualRequest) (PDFVisualResult, error) {
 		return PDFVisualResult{Items: []PDFVisualItem{{
 			Label: LabelText, Text: "正文", Confidence: 0.9,
-			BBox: &DoclingBBox{L: 10, T: 20, R: 80, B: 50, CoordOrigin: CoordOriginTopLeft},
+			BBox: &SourceBox{L: 10, T: 20, R: 80, B: 50, CoordOrigin: CoordOriginTopLeft},
 		}}}, nil
 	}, PDFVisualRequest{Width: 100, Height: 200})
 	if !ok || len(result.Items) != 1 || result.Items[0].BBox == nil {
@@ -96,7 +96,7 @@ func TestRunPDFVisualHookRejectsOverlappingTableCells(t *testing.T) {
 	calls := 0
 	result, ok := runPDFVisualHook(func(request PDFVisualRequest) (PDFVisualResult, error) {
 		calls++
-		table := &TableData{NumRows: 2, NumCols: 2, TableCells: []DoclingTableCell{
+		table := &TableData{NumRows: 2, NumCols: 2, TableCells: []TableCell{
 			{Text: "表头", RowSpan: 1, ColSpan: 2, StartRowOffsetIdx: 0, EndRowOffsetIdx: 1, StartColOffsetIdx: 0, EndColOffsetIdx: 2},
 			{Text: "重复占位", RowSpan: 1, ColSpan: 1, StartRowOffsetIdx: 0, EndRowOffsetIdx: 1, StartColOffsetIdx: 1, EndColOffsetIdx: 2},
 		}}
@@ -104,7 +104,7 @@ func TestRunPDFVisualHookRejectsOverlappingTableCells(t *testing.T) {
 			if !strings.Contains(request.ValidationFeedback, "重叠") {
 				t.Fatalf("retry feedback=%q", request.ValidationFeedback)
 			}
-			table.TableCells = []DoclingTableCell{
+			table.TableCells = []TableCell{
 				{Text: "表头", RowSpan: 1, ColSpan: 2, StartRowOffsetIdx: 0, EndRowOffsetIdx: 1, StartColOffsetIdx: 0, EndColOffsetIdx: 2},
 				{Text: "甲", RowSpan: 1, ColSpan: 1, StartRowOffsetIdx: 1, EndRowOffsetIdx: 2, StartColOffsetIdx: 0, EndColOffsetIdx: 1},
 				{Text: "乙", RowSpan: 1, ColSpan: 1, StartRowOffsetIdx: 1, EndRowOffsetIdx: 2, StartColOffsetIdx: 1, EndColOffsetIdx: 2},
@@ -112,7 +112,7 @@ func TestRunPDFVisualHookRejectsOverlappingTableCells(t *testing.T) {
 		}
 		return PDFVisualResult{Items: []PDFVisualItem{{
 			Label: LabelTable, Confidence: 0.95,
-			BBox: &DoclingBBox{L: 10, B: 10, R: 90, T: 90}, TableData: table,
+			BBox: &SourceBox{L: 10, B: 10, R: 90, T: 90}, TableData: table,
 		}}}, nil
 	}, PDFVisualRequest{Width: 100, Height: 100})
 	if !ok || calls != 2 || result.Items[0].TableData.Orientation != TableOrientation0 {
@@ -123,14 +123,14 @@ func TestRunPDFVisualHookRejectsOverlappingTableCells(t *testing.T) {
 // TestValidatePDFVisualTableRejectsSpanMismatchAndEmptyShell 验证跨度声明与
 // 偏移不一致、以及没有任何可见内容的空表格都会被拒绝。
 func TestValidatePDFVisualTableRejectsSpanMismatchAndEmptyShell(t *testing.T) {
-	spanMismatch := &TableData{NumRows: 2, NumCols: 1, Orientation: TableOrientation0, TableCells: []DoclingTableCell{{
+	spanMismatch := &TableData{NumRows: 2, NumCols: 1, Orientation: TableOrientation0, TableCells: []TableCell{{
 		Text: "值", RowSpan: 2, ColSpan: 1,
 		StartRowOffsetIdx: 0, EndRowOffsetIdx: 1, StartColOffsetIdx: 0, EndColOffsetIdx: 1,
 	}}}
 	if err := validatePDFVisualTable(spanMismatch); err == nil || !strings.Contains(err.Error(), "跨度") {
 		t.Fatalf("span mismatch should be rejected, err=%v", err)
 	}
-	empty := &TableData{NumRows: 1, NumCols: 1, Orientation: TableOrientation0, TableCells: []DoclingTableCell{{
+	empty := &TableData{NumRows: 1, NumCols: 1, Orientation: TableOrientation0, TableCells: []TableCell{{
 		RowSpan: 1, ColSpan: 1,
 		StartRowOffsetIdx: 0, EndRowOffsetIdx: 1, StartColOffsetIdx: 0, EndColOffsetIdx: 1,
 	}}}
@@ -142,21 +142,21 @@ func TestValidatePDFVisualTableRejectsSpanMismatchAndEmptyShell(t *testing.T) {
 // TestValidatePDFVisualResultRejectsInvalidCellGeometry 验证模型提供单元格
 // 坐标时，坐标必须有限、位于页面内且不能越出所属表格区域。
 func TestValidatePDFVisualResultRejectsInvalidCellGeometry(t *testing.T) {
-	table := &TableData{NumRows: 1, NumCols: 1, Orientation: TableOrientation0, TableCells: []DoclingTableCell{{
+	table := &TableData{NumRows: 1, NumCols: 1, Orientation: TableOrientation0, TableCells: []TableCell{{
 		Text: "值", RowSpan: 1, ColSpan: 1,
 		StartRowOffsetIdx: 0, EndRowOffsetIdx: 1, StartColOffsetIdx: 0, EndColOffsetIdx: 1,
-		BBox: &DoclingBBox{L: 80, B: 80, R: 95, T: 95, CoordOrigin: CoordOriginBottomLeft},
+		BBox: &SourceBox{L: 80, B: 80, R: 95, T: 95, CoordOrigin: CoordOriginBottomLeft},
 	}}}
 	result := PDFVisualResult{Items: []PDFVisualItem{{
 		Label: LabelTable, Confidence: 0.9,
-		BBox:      &DoclingBBox{L: 10, B: 10, R: 90, T: 90, CoordOrigin: CoordOriginBottomLeft},
+		BBox:      &SourceBox{L: 10, B: 10, R: 90, T: 90, CoordOrigin: CoordOriginBottomLeft},
 		TableData: table,
 	}}}
 	if err := validatePDFVisualResult(result, 100, 100); err == nil || !strings.Contains(err.Error(), "单元格坐标") {
 		t.Fatalf("cell outside table should be rejected, err=%v", err)
 	}
 
-	table.TableCells[0].BBox = &DoclingBBox{L: 20, B: 20, R: 40, T: 40, CoordOrigin: CoordOriginTopLeft}
+	table.TableCells[0].BBox = &SourceBox{L: 20, B: 20, R: 40, T: 40, CoordOrigin: CoordOriginTopLeft}
 	if err := validatePDFVisualResult(result, 100, 100); err == nil || !strings.Contains(err.Error(), "坐标原点") {
 		t.Fatalf("unnormalized cell origin should be rejected, err=%v", err)
 	}
@@ -166,8 +166,8 @@ func TestValidatePDFVisualResultRejectsInvalidCellGeometry(t *testing.T) {
 // 区域的相同对象时整页结果失效，以免重复正文进入文档和知识库。
 func TestValidatePDFVisualResultRejectsDuplicateObjects(t *testing.T) {
 	result := PDFVisualResult{Items: []PDFVisualItem{
-		{Label: LabelText, Text: "重复正文", Confidence: 0.9, BBox: &DoclingBBox{L: 10, B: 10, R: 80, T: 30, CoordOrigin: CoordOriginBottomLeft}},
-		{Label: LabelText, Text: " 重复正文 ", Confidence: 0.8, BBox: &DoclingBBox{L: 11, B: 10, R: 80, T: 30, CoordOrigin: CoordOriginBottomLeft}},
+		{Label: LabelText, Text: "重复正文", Confidence: 0.9, BBox: &SourceBox{L: 10, B: 10, R: 80, T: 30, CoordOrigin: CoordOriginBottomLeft}},
+		{Label: LabelText, Text: " 重复正文 ", Confidence: 0.8, BBox: &SourceBox{L: 11, B: 10, R: 80, T: 30, CoordOrigin: CoordOriginBottomLeft}},
 	}}
 	if err := validatePDFVisualResult(result, 100, 100); err == nil || !strings.Contains(err.Error(), "重复对象") {
 		t.Fatalf("duplicate visual objects should be rejected, err=%v", err)
@@ -177,7 +177,7 @@ func TestValidatePDFVisualResultRejectsDuplicateObjects(t *testing.T) {
 // TestValidatePDFVisualResultRejectsLowConfidenceAndInvalidText 验证结构合法但
 // 低置信度、拒答或明显乱码的模型结果不会覆盖纯 Go 页面。
 func TestValidatePDFVisualResultRejectsLowConfidenceAndInvalidText(t *testing.T) {
-	box := &DoclingBBox{L: 10, B: 10, R: 80, T: 30, CoordOrigin: CoordOriginBottomLeft}
+	box := &SourceBox{L: 10, B: 10, R: 80, T: 30, CoordOrigin: CoordOriginBottomLeft}
 	tests := []struct {
 		name string
 		item PDFVisualItem
@@ -203,11 +203,11 @@ func TestParsePDFStructuredVisualRegionMerge(t *testing.T) {
 	content := "BT /F1 10 Tf 72 720 Td (A  B) Tj ET\nBT /F1 10 Tf 72 680 Td (outside paragraph) Tj ET"
 	data := buildTestPDF(t, []testPDFPage{{content: content}})
 	calls := 0
-	table := &TableData{NumRows: 1, NumCols: 2, TableCells: []DoclingTableCell{
+	table := &TableData{NumRows: 1, NumCols: 2, TableCells: []TableCell{
 		{Text: "A", RowSpan: 1, ColSpan: 1, StartRowOffsetIdx: 0, EndRowOffsetIdx: 1, StartColOffsetIdx: 0, EndColOffsetIdx: 1},
 		{Text: "B", RowSpan: 1, ColSpan: 1, StartRowOffsetIdx: 0, EndRowOffsetIdx: 1, StartColOffsetIdx: 1, EndColOffsetIdx: 2},
 	}}
-	doc, err := ParsePDFWithOptions(data, PDFOptions{
+	doc, err := buildPDFWithOptions(data, PDFOptions{
 		Filename: "复杂表格.pdf", DisablePopplerFallback: true, VisualAlways: true,
 		VisualHook: func(request PDFVisualRequest) (PDFVisualResult, error) {
 			calls++
@@ -215,7 +215,7 @@ func TestParsePDFStructuredVisualRegionMerge(t *testing.T) {
 				t.Fatalf("visual request wrong: %+v", request)
 			}
 			return PDFVisualResult{Items: []PDFVisualItem{{
-				Label: LabelTable, Confidence: 0.98, BBox: &DoclingBBox{L: 60, B: 705, R: 180, T: 740}, TableData: table,
+				Label: LabelTable, Confidence: 0.98, BBox: &SourceBox{L: 60, B: 705, R: 180, T: 740}, TableData: table,
 			}}}, nil
 		},
 	})
@@ -225,11 +225,11 @@ func TestParsePDFStructuredVisualRegionMerge(t *testing.T) {
 	if calls != 1 || len(doc.Tables) != 1 || doc.Tables[0].Data.NumCols != 2 {
 		t.Fatalf("visual table missing: calls=%d tables=%+v", calls, doc.Tables)
 	}
-	text := doc.Text()
+	text := doc.document().Text()
 	if !strings.Contains(text, "outside paragraph") || strings.Contains(text, "A  B") {
 		t.Fatalf("region merge duplicated or dropped text: %q", text)
 	}
-	validateDocumentWithDoclingCore110ForTest(t, "pdf-structured-visual", doc)
+	checkLayoutRoundTrip(t, "pdf-structured-visual", doc)
 }
 
 // TestMergePDFVisualPagePreservesSameTextOutsideRegion 验证页面不同位置的
@@ -243,7 +243,7 @@ func TestMergePDFVisualPagePreservesSameTextOutsideRegion(t *testing.T) {
 	}
 	result := PDFVisualResult{Items: []PDFVisualItem{{
 		Label: LabelText, Text: "重复标题", Confidence: 0.9,
-		BBox: &DoclingBBox{L: 5, B: 75, R: 85, T: 95, CoordOrigin: CoordOriginBottomLeft},
+		BBox: &SourceBox{L: 5, B: 75, R: 85, T: 95, CoordOrigin: CoordOriginBottomLeft},
 	}}}
 	merged := mergePDFVisualPage(lines, result, 0)
 	if len(merged) != 2 || merged[0].Text != "重复标题" || merged[0].MinY != 20 || merged[1].OCRSub == nil {
@@ -287,21 +287,21 @@ func TestParseByExtForwardsPDFVisualOptions(t *testing.T) {
 			if len(request.PageData) == 0 {
 				t.Fatal("visual request should contain an extracted single-page PDF")
 			}
-			return PDFVisualResult{Items: []PDFVisualItem{{Label: LabelText, Text: "新正文", Confidence: 1, BBox: &DoclingBBox{L: 60, B: 700, R: 180, T: 740}}}}, nil
+			return PDFVisualResult{Items: []PDFVisualItem{{Label: LabelText, Text: "新正文", Confidence: 1, BBox: &SourceBox{L: 60, B: 700, R: 180, T: 740}}}}, nil
 		},
 	})
 	if err != nil {
 		t.Fatalf("ParseByExt visual: %v", err)
 	}
-	if calls != 1 || !strings.Contains(doc.Text(), "新正文") || doc.Origin == nil || doc.Origin.Filename != "标准.pdf" {
-		t.Fatalf("ParseByExt visual forwarding wrong: calls=%d text=%q origin=%+v", calls, doc.Text(), doc.Origin)
+	if calls != 1 || !strings.Contains(doc.Text(), "新正文") {
+		t.Fatalf("ParseByExt visual forwarding wrong: calls=%d text=%q", calls, doc.Text())
 	}
 }
 
 // TestPDFVisualResultDocumentListAndCaptionRefs 验证视觉列表按组保存，图片
 // caption 在并入已有文档后完成引用偏移。
 func TestPDFVisualResultDocumentListAndCaptionRefs(t *testing.T) {
-	box := &DoclingBBox{L: 10, B: 10, R: 100, T: 30}
+	box := &SourceBox{L: 10, B: 10, R: 100, T: 30}
 	sub := pdfVisualResultDocument(PDFVisualResult{Items: []PDFVisualItem{
 		{Label: LabelListItem, Text: "第一项", Enumerated: true, Marker: "1.", Confidence: 1, BBox: box},
 		{Label: LabelListItem, Text: "第二项", Enumerated: true, Marker: "2.", Confidence: 1, BBox: box},
@@ -310,11 +310,11 @@ func TestPDFVisualResultDocumentListAndCaptionRefs(t *testing.T) {
 	if len(sub.Groups) != 1 || len(sub.Groups[0].Children) != 2 || len(sub.Pictures) != 1 || len(sub.Pictures[0].Captions) != 1 {
 		t.Fatalf("visual subdocument structure wrong: groups=%+v pictures=%+v", sub.Groups, sub.Pictures)
 	}
-	doc := NewDoclingDocument("main")
+	doc := newLayout("main")
 	doc.AddText(LabelText, "已有正文", nil, nil)
 	mergeOCRSubDocument(doc, sub, 2)
 	caption := doc.Pictures[0].Captions[0]
-	if caption.Idx != 3 || doc.Texts[caption.Idx].Text != "结构示意图" || doc.Texts[caption.Idx].Parent == nil || doc.Texts[caption.Idx].Parent.String() != doc.Pictures[0].SelfRef {
+	if caption.Idx != 3 || doc.Texts[caption.Idx].Text != "结构示意图" || doc.Texts[caption.Idx].Parent == nil || *doc.Texts[caption.Idx].Parent != (nodeRef{Kind: refPictures}) {
 		t.Fatalf("caption refs not offset: caption=%+v texts=%+v picture=%+v", caption, doc.Texts, doc.Pictures[0])
 	}
 }

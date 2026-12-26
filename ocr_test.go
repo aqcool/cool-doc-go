@@ -1,7 +1,7 @@
 // ocr_test.go 验证外部 OCR 钩子链路：扫描页触发、识别结果结构化并入
 // （标题/表格/文本，prov 标注实际页号）、钩子失败回退原兜底行为、
 // 正常页不触发；以及子文档合并的引用偏移正确性。
-package docling
+package cooldoc
 
 import (
 	"bytes"
@@ -169,7 +169,7 @@ func TestParsePDFOCRHookScannedPage(t *testing.T) {
 		}
 		return "# OCR Result Title\n\nScanned text content.\n\n| A | B |\n| --- | --- |\n| 1 | 2 |", nil
 	}
-	doc, err := ParsePDFWithOptions(buildTestPDF(t, pages), PDFOptions{PageOCRHook: hook})
+	doc, err := buildPDFWithOptions(buildTestPDF(t, pages), PDFOptions{PageOCRHook: hook})
 	if err != nil {
 		t.Fatalf("解析失败: %v", err)
 	}
@@ -197,11 +197,11 @@ func TestParsePDFOCRHookScannedPage(t *testing.T) {
 	if !foundTitle || !foundText {
 		t.Fatalf("OCR 识别文本未并入: %+v", doc.Texts)
 	}
-	if len(doc.Tables) != 1 || len(doc.Tables[0].Data.TableCells) != 4 {
+	if len(doc.Tables) != 1 || len(doc.Tables[0].Table.Rows) != 2 || len(doc.Tables[0].Table.Rows[0]) != 2 {
 		t.Fatalf("OCR 表格未并入: %+v", doc.Tables)
 	}
 	// 简化后 OCR 内容 PageIdx = 2-1 = 1
-	items := ToContentList(doc, SourceGolight)
+	items := ToContentList(doc.document(), SourceGolight)
 	var ocrItem *Item
 	for i := range items {
 		if items[i].Text == "Scanned text content." {
@@ -223,7 +223,7 @@ func TestParsePDFOCRHookFailureFallback(t *testing.T) {
 	hook := func(pageNo int64, pdfBytes []byte) (string, error) {
 		return "", fmt.Errorf("ocr service unavailable")
 	}
-	doc, err := ParsePDFWithOptions(buildTestPDF(t, pages), PDFOptions{PageOCRHook: hook})
+	doc, err := buildPDFWithOptions(buildTestPDF(t, pages), PDFOptions{PageOCRHook: hook})
 	if err != nil {
 		t.Fatalf("钩子失败不应导致解析失败: %v", err)
 	}
@@ -264,12 +264,12 @@ func TestParsePDFOCRHookNormalPageNotTriggered(t *testing.T) {
 
 // TestMergeOCRSubDocument 验证子文档合并的引用偏移（结构无损）。
 func TestMergeOCRSubDocument(t *testing.T) {
-	main := NewDoclingDocument("main")
+	main := newLayout("main")
 	main.AddText(LabelText, "existing", nil, nil)
-	sub := NewDoclingDocument("ocr")
+	sub := newLayout("ocr")
 	sh := sub.AddHeading(1, "OCR 标题", nil, nil)
 	sub.AddText(LabelText, "OCR 正文", nil, &sh)
-	cells := []DoclingTableCell{
+	cells := []TableCell{
 		{StartRowOffsetIdx: 0, EndRowOffsetIdx: 1, StartColOffsetIdx: 0, EndColOffsetIdx: 1, Text: "x", ColumnHeader: true},
 	}
 	sub.AddTable(cells, 1, 1, nil, &sh)
@@ -280,13 +280,13 @@ func TestMergeOCRSubDocument(t *testing.T) {
 		t.Fatalf("texts 应为 3（原 1 + OCR 2），实际 %d", len(main.Texts))
 	}
 	// 子文档树：标题挂 body，正文与表格挂标题——偏移后引用应保持该结构
-	if main.Texts[1].SelfRef != "#/texts/1" || main.Texts[1].Parent == nil || main.Texts[1].Parent.String() != "#/body" {
+	if main.Texts[1].Parent == nil || main.Texts[1].Parent.String() != "body-1" {
 		t.Errorf("标题引用偏移错误: %+v parent=%v", main.Texts[1], main.Texts[1].Parent)
 	}
-	if main.Texts[2].Parent == nil || main.Texts[2].Parent.String() != "#/texts/1" {
+	if main.Texts[2].Parent == nil || main.Texts[2].Parent.String() != "texts-2" {
 		t.Errorf("正文引用偏移错误: %+v", main.Texts[2])
 	}
-	if len(main.Tables) != 1 || main.Tables[0].SelfRef != "#/tables/0" || main.Tables[0].Parent == nil || main.Tables[0].Parent.String() != "#/texts/1" {
+	if len(main.Tables) != 1 || main.Tables[0].Parent == nil || main.Tables[0].Parent.String() != "texts-2" {
 		t.Fatalf("表格引用偏移错误: %+v", main.Tables)
 	}
 	// 缺 prov 的元素补页级 prov
@@ -294,7 +294,7 @@ func TestMergeOCRSubDocument(t *testing.T) {
 		t.Errorf("合并元素应补页级 prov: %+v", main.Texts[2].Prov)
 	}
 	// body 子树追加：existing + OCR 标题（引用已偏移到 #/texts/1）
-	if len(main.Body.Children) != 2 || main.Body.Children[1].String() != "#/texts/1" {
+	if len(main.Body.Children) != 2 || main.Body.Children[1].String() != "texts-2" {
 		t.Fatalf("body 子树追加错误: %+v", main.Body.Children)
 	}
 }
@@ -308,7 +308,7 @@ func TestParsePDFOCRHookWholeDocFallback(t *testing.T) {
 		hookPages = append(hookPages, pageNo)
 		return fmt.Sprintf("# 扫描页 %d 识别结果\n\n识别正文内容。", pageNo), nil
 	}
-	doc, err := ParsePDFWithOptions(buildTestPDF(t, pages), PDFOptions{PageOCRHook: hook})
+	doc, err := buildPDFWithOptions(buildTestPDF(t, pages), PDFOptions{PageOCRHook: hook})
 	if err != nil {
 		t.Fatalf("全文档扫描+钩子应解析成功: %v", err)
 	}

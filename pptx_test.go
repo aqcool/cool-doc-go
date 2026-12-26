@@ -1,4 +1,4 @@
-package docling
+package cooldoc
 
 import (
 	"archive/zip"
@@ -187,11 +187,11 @@ func buildAdvancedTestPPTX(t *testing.T) []byte {
 // TestParsePPTX_LayoutMasterFallback 验证占位符类型和几何从布局回退，
 // 项目符号样式再从母版 bodyStyle 回退。
 func TestParsePPTX_LayoutMasterFallback(t *testing.T) {
-	doc, err := ParsePPTX(buildAdvancedTestPPTX(t))
+	doc, err := buildPPTX(buildAdvancedTestPPTX(t))
 	if err != nil {
 		t.Fatalf("parse advanced pptx: %v", err)
 	}
-	var inherited *TextItem
+	var inherited *textNode
 	for i := range doc.Texts {
 		if doc.Texts[i].Text == "继承的项目" {
 			inherited = &doc.Texts[i]
@@ -210,12 +210,12 @@ func TestParsePPTX_LayoutMasterFallback(t *testing.T) {
 // TestParsePPTX_NotesAndCommentsLayer 验证演讲者备注与幻灯片批注均进入 notes 层，
 // 且批注引用挂到最接近批注坐标的正文元素。
 func TestParsePPTX_NotesAndCommentsLayer(t *testing.T) {
-	doc, err := ParsePPTX(buildAdvancedTestPPTX(t))
+	doc, err := buildPPTX(buildAdvancedTestPPTX(t))
 	if err != nil {
 		t.Fatalf("parse advanced pptx: %v", err)
 	}
-	var comment *TextItem
-	var outside *TextItem
+	var comment *textNode
+	var outside *textNode
 	for i := range doc.Texts {
 		switch doc.Texts[i].Text {
 		case "请核对此处":
@@ -227,7 +227,7 @@ func TestParsePPTX_NotesAndCommentsLayer(t *testing.T) {
 	if comment == nil || comment.ContentLayer != LayerNotes {
 		t.Fatalf("comment layer = %+v, want notes", comment)
 	}
-	if outside == nil || len(outside.Comments) != 1 || outside.Comments[0].RefItem.String() != comment.SelfRef {
+	if outside == nil || len(outside.Comments) != 1 || &doc.Texts[outside.Comments[0].Idx] != comment {
 		t.Fatalf("comment target link missing: outside=%+v comment=%+v", outside, comment)
 	}
 
@@ -242,18 +242,18 @@ func TestParsePPTX_NotesAndCommentsLayer(t *testing.T) {
 // TestParsePPTX_GroupTransformOrder 验证组合内子形状应用组合坐标变换后，
 // 与外部形状共同按绝对视觉位置排序，且组合内仍按左到右排列。
 func TestParsePPTX_GroupTransformOrder(t *testing.T) {
-	doc, err := ParsePPTX(buildAdvancedTestPPTX(t))
+	doc, err := buildPPTX(buildAdvancedTestPPTX(t))
 	if err != nil {
 		t.Fatalf("parse advanced pptx: %v", err)
 	}
-	items := ToContentList(doc, SourceGolight)
+	items := ToContentList(doc.document(), SourceGolight)
 	outside := findItemText(items, "外部形状")
 	left := findItemText(items, "组合左")
 	right := findItemText(items, "组合右")
 	if outside < 0 || left < 0 || right < 0 || outside >= left || left >= right {
 		t.Fatalf("group visual order = outside:%d left:%d right:%d, items=%+v", outside, left, right, items)
 	}
-	var leftItem *TextItem
+	var leftItem *textNode
 	for i := range doc.Texts {
 		if doc.Texts[i].Text == "组合左" {
 			leftItem = &doc.Texts[i]
@@ -285,7 +285,7 @@ func TestParsePPTX_ChartReferenceHook(t *testing.T) {
 	if !found {
 		t.Fatalf("chart relationship hook missing: %+v", shapes)
 	}
-	doc, err := ParsePPTX(data)
+	doc, err := buildPPTX(data)
 	if err != nil {
 		t.Fatalf("parse chart pptx: %v", err)
 	}
@@ -306,13 +306,13 @@ func TestParsePPTX_ChartReferenceHook(t *testing.T) {
 	if !found {
 		t.Fatalf("chart helper integration missing: %+v", doc.Pictures)
 	}
-	validateDocumentWithDoclingCore110ForTest(t, "pptx-chart-formula", doc)
+	checkLayoutRoundTrip(t, "pptx-chart-formula", doc)
 }
 
 // parseTestPPTX 解析 fixture 并断言成功。
-func parseTestPPTX(t *testing.T) *DoclingDocument {
+func parseTestPPTX(t *testing.T) *layoutBuilder {
 	t.Helper()
-	doc, err := ParsePPTX(buildTestPPTX(t))
+	doc, err := buildPPTX(buildTestPPTX(t))
 	if err != nil {
 		t.Fatalf("parse pptx: %v", err)
 	}
@@ -338,17 +338,17 @@ func TestParsePPTX_DocumentStructure(t *testing.T) {
 	if len(doc.Pages) != 2 {
 		t.Fatalf("expected 2 pages, got %d: %+v", len(doc.Pages), doc.Pages)
 	}
-	page1 := doc.Pages["1"]
-	if page1.Size == nil || page1.Size.Width != 9144000 || page1.Size.Height != 6858000 {
-		t.Fatalf("page 1 size = %+v, want EMU 9144000x6858000", page1.Size)
+	page1 := doc.Pages[0]
+	if page1.Width != 9144000 || page1.Height != 6858000 {
+		t.Fatalf("page 1 size = %+v, want EMU 9144000x6858000", page1)
 	}
-	if _, ok := doc.Pages["2"]; !ok {
+	if len(doc.Pages) < 2 {
 		t.Fatalf("empty slide 2 should still register a page: %+v", doc.Pages)
 	}
 
 	// 每页一个 slide-N 分组（slideInd 0 起，对齐源码 f"slide-{slide_ind}"）；
 	// Groups 中还混有列表分组，只统计 section 类
-	var slideGroups []GroupItem
+	var slideGroups []groupNode
 	for _, g := range doc.Groups {
 		if g.Label == GroupLabelSection {
 			slideGroups = append(slideGroups, g)
@@ -359,7 +359,7 @@ func TestParsePPTX_DocumentStructure(t *testing.T) {
 	}
 
 	// title 占位符识别
-	var titleItem *TextItem
+	var titleItem *textNode
 	for i := range doc.Texts {
 		if doc.Texts[i].Label == LabelTitle {
 			titleItem = &doc.Texts[i]
@@ -418,7 +418,7 @@ func TestParsePPTX_DocumentStructure(t *testing.T) {
 	}
 
 	// lvl=1 段落的子列表分组挂在上一列表项（"要点一"）下
-	var yaoDian *TextItem
+	var yaoDian *textNode
 	for i := range doc.Texts {
 		if doc.Texts[i].Text == "要点一" && doc.Texts[i].Label == LabelListItem {
 			yaoDian = &doc.Texts[i]
@@ -461,7 +461,7 @@ func TestParsePPTX_Table(t *testing.T) {
 	if len(data.TableCells) != 2 {
 		t.Fatalf("expected 2 cells (empty cell dropped), got %+v", data.TableCells)
 	}
-	byText := map[string]*DoclingTableCell{}
+	byText := map[string]*TableCell{}
 	for i := range data.TableCells {
 		byText[data.TableCells[i].Text] = &data.TableCells[i]
 	}
@@ -487,7 +487,7 @@ func TestParsePPTX_Table(t *testing.T) {
 func TestParsePPTX_Provenance(t *testing.T) {
 	doc := parseTestPPTX(t)
 
-	var titleItem *TextItem
+	var titleItem *textNode
 	for i := range doc.Texts {
 		if doc.Texts[i].Label == LabelTitle {
 			titleItem = &doc.Texts[i]
@@ -523,7 +523,7 @@ func TestParsePPTX_Provenance(t *testing.T) {
 	}
 
 	// 备注 prov：bbox 全 0（源码行为）、页号对齐
-	var notesItem *TextItem
+	var notesItem *textNode
 	for i := range doc.Texts {
 		if doc.Texts[i].Text == "这是备注内容" {
 			notesItem = &doc.Texts[i]
@@ -531,7 +531,7 @@ func TestParsePPTX_Provenance(t *testing.T) {
 		}
 	}
 	if notesItem == nil || len(notesItem.Prov) != 1 || notesItem.Prov[0].PageNo != 1 ||
-		notesItem.Prov[0].BBox == nil || *notesItem.Prov[0].BBox != (DoclingBBox{}) {
+		notesItem.Prov[0].BBox == nil || *notesItem.Prov[0].BBox != (SourceBox{}) {
 		t.Fatalf("notes prov wrong: %+v", notesItem)
 	}
 
@@ -549,7 +549,7 @@ func TestParsePPTX_Provenance(t *testing.T) {
 // 标题（页面最上）最先、表格（页面最下）最后。
 func TestParsePPTX_VisualOrder(t *testing.T) {
 	doc := parseTestPPTX(t)
-	items := ToContentList(doc, SourceGolight)
+	items := ToContentList(doc.document(), SourceGolight)
 	titleIdx := findItemText(items, "演示文稿标题")
 	leftIdx := findItemText(items, "左侧文本")
 	rightIdx := findItemText(items, "普通段落文本")
@@ -578,7 +578,7 @@ func TestParsePPTX_VisualOrder(t *testing.T) {
 // TestParsePPTX_ToContentListPageIdx 验证简化后 PageIdx=slide-1（0 起页基准）。
 func TestParsePPTX_ToContentListPageIdx(t *testing.T) {
 	doc := parseTestPPTX(t)
-	items := ToContentList(doc, SourceGolight)
+	items := ToContentList(doc.document(), SourceGolight)
 	if len(items) == 0 {
 		t.Fatalf("content list empty: %+v", items)
 	}
@@ -593,7 +593,7 @@ func TestParsePPTX_ToContentListPageIdx(t *testing.T) {
 // 空 slide 集合返回空文档不报错。
 func TestParsePPTX_Errors(t *testing.T) {
 	// 非 zip 数据
-	if _, err := ParsePPTX([]byte("this is not a zip file")); err == nil {
+	if _, err := buildPPTX([]byte("this is not a zip file")); err == nil {
 		t.Fatalf("non-zip input should return error")
 	}
 	// zip 但缺 presentation.xml（如误传 docx）
@@ -602,7 +602,7 @@ func TestParsePPTX_Errors(t *testing.T) {
 	f, _ := w.Create("word/document.xml")
 	f.Write([]byte("<w:document/>"))
 	w.Close()
-	_, err := ParsePPTX(buf.Bytes())
+	_, err := buildPPTX(buf.Bytes())
 	if err == nil {
 		t.Fatalf("zip without presentation.xml should return error")
 	}
@@ -618,14 +618,14 @@ func TestParsePPTX_Errors(t *testing.T) {
 <p:sldSz cx="9144000" cy="6858000"/>
 </p:presentation>`))
 	ew.Close()
-	doc, err := ParsePPTX(emptyBuf.Bytes())
+	doc, err := buildPPTX(emptyBuf.Bytes())
 	if err != nil {
 		t.Fatalf("empty slide list should not error: %v", err)
 	}
 	if doc == nil || len(doc.Pages) != 0 || len(doc.Texts) != 0 || len(doc.Tables) != 0 {
 		t.Fatalf("empty slide list should yield empty document: %+v", doc)
 	}
-	if items := ToContentList(doc, SourceGolight); len(items) != 0 {
+	if items := ToContentList(doc.document(), SourceGolight); len(items) != 0 {
 		t.Fatalf("empty document should simplify to empty list: %+v", items)
 	}
 }

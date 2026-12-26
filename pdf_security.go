@@ -1,7 +1,7 @@
 // pdf_security.go 定义 PDF 解析的统一资源边界，并在任何文本、图片或
 // 页级模型输入处理之前通过 pdfcpu 完成结构校验。pdfcpu Context 在一次
 // 解析内复用，避免图片提取和单页 PDF 生成重复读取原始文件。
-package docling
+package cooldoc
 
 import (
 	"bytes"
@@ -27,7 +27,7 @@ const (
 	pdfMaxSinglePageBytes int64 = 32 << 20
 )
 
-// ErrPDFResourceLimit 表示 PDF 输入超过 Docling 的安全资源边界。
+// ErrPDFResourceLimit 表示 PDF 输入超过 CoolDoc 的安全资源边界。
 var ErrPDFResourceLimit = errors.New("pdf resource limit exceeded")
 
 // pdfCPULimitValues 匹配 pdfcpu 资源错误中的实际值与限制值。
@@ -65,13 +65,13 @@ func (e *PDFResourceLimitError) Unwrap() []error {
 }
 
 // PDFLimits 是调用方可覆盖的 PDF 高层资源限制。非正值使用安全默认值，
-// 不表示无限制；pdfcpu 的底层对象、流、图片和递归限制由 Docling 固定维护。
+// 不表示无限制；pdfcpu 的底层对象、流、图片和递归限制由 CoolDoc 固定维护。
 type PDFLimits struct {
 	MaxFileBytes int64 // MaxFileBytes 是原始 PDF 最大字节数。
 	MaxPages     int   // MaxPages 是最大页数。
 }
 
-// DefaultPDFLimits 返回 Docling 的默认 PDF 资源限制。
+// DefaultPDFLimits 返回 CoolDoc 的默认 PDF 资源限制。
 func DefaultPDFLimits() PDFLimits {
 	return PDFLimits{MaxFileBytes: defaultPDFMaxFileBytes, MaxPages: defaultPDFMaxPages}
 }

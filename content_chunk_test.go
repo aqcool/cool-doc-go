@@ -1,6 +1,6 @@
 // 本文件验证 content_list 知识库分块策略，包括章节聚合、长度限制、
 // 大表拆分、多模态分流、噪声过滤和来源定位信息保留。
-package docling
+package cooldoc
 
 import (
 	"fmt"
@@ -83,22 +83,17 @@ func TestChunkContentListLargeTable(t *testing.T) {
 	}
 }
 
-// TestChunkContentListMultimodalRouting 验证 Docling 多模态元素默认留给多模态
-// 模块处理，而纯 Go 元素仍进入普通检索分块。
+// TestChunkContentListMultimodalRouting 验证所有来源按相同规则分块。
 func TestChunkContentListMultimodalRouting(t *testing.T) {
 	items := []Item{
-		{Type: ItemTypeImage, ImageCaption: "Docling 图片", Source: SourceDocling, OrderIndex: 1},
-		{Type: ItemTypeTable, TableBody: "| A |\n|---|\n| 1 |", Source: SourceDocling, OrderIndex: 2},
-		{Type: ItemTypeEquation, LaTeX: "x=1", Source: SourceDocling, OrderIndex: 3},
+		{Type: ItemTypeImage, ImageCaption: "Docling 图片", Source: "external", OrderIndex: 1},
+		{Type: ItemTypeTable, TableBody: "| A |\n|---|\n| 1 |", Source: "external", OrderIndex: 2},
+		{Type: ItemTypeEquation, LaTeX: "x=1", Source: "external", OrderIndex: 3},
 		{Type: ItemTypeImage, ImageCaption: "纯 Go 图片", Source: SourceGolight, OrderIndex: 4},
 		{Type: ItemTypeEquation, LaTeX: "y=2", Source: SourceGolight, OrderIndex: 5},
 	}
 
-	chunks := ChunkContentList(items, ContentChunkOptions{})
-	if len(chunks) != 2 || chunks[0].Content != "纯 Go 图片" || chunks[1].Content != "y=2" {
-		t.Fatalf("default chunks = %+v", chunks)
-	}
-	all := ChunkContentList(items, ContentChunkOptions{IncludeDoclingMultimodal: true})
+	all := ChunkContentList(items, ContentChunkOptions{})
 	if len(all) != 5 {
 		t.Fatalf("included chunks = %d, want 5: %+v", len(all), all)
 	}

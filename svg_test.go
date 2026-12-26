@@ -1,6 +1,6 @@
 // svg_test.go 验证 SVG 输入解析：文本提取顺序、危险内容消毒、尺寸解析、
 // 纯图形 SVG 的 OCR 回退与 ParseByExt 注册。
-package docling
+package cooldoc
 
 import (
 	"encoding/base64"
@@ -42,42 +42,42 @@ func TestParseSVGExtractsTextInOrder(t *testing.T) {
 		t.Fatalf("ParseSVG: %v", err)
 	}
 	want := []struct {
-		label DocItemLabel
+		label BlockType
 		text  string
 	}{
-		{LabelTitle, "季度产量图"},
-		{LabelCaption, "2026 年第三季度各月产量对比"},
-		{LabelText, "一月产量 1200 件"},
-		{LabelText, "二月产量 1500 件"},
+		{BlockTitle, "季度产量图"},
+		{BlockCaption, "2026 年第三季度各月产量对比"},
+		{BlockText, "一月产量 1200 件"},
+		{BlockText, "二月产量 1500 件"},
 	}
-	if len(doc.Texts) != len(want) {
-		t.Fatalf("texts = %+v", doc.Texts)
+	checkDocument(t, "svg", doc)
+	if len(doc.Blocks) != len(want)+1 || doc.Blocks[1].TargetID != doc.Blocks[len(want)].ID || doc.Blocks[len(want)].Type != BlockImage {
+		t.Fatalf("texts = %+v", doc.Blocks)
 	}
 	for i, expect := range want {
-		if doc.Texts[i].Label != expect.label || doc.Texts[i].Text != expect.text {
+		if doc.Blocks[i].Type != expect.label || doc.Blocks[i].Text != expect.text {
 			t.Fatalf("texts[%d] = {%s %q}, want {%s %q}", i,
-				doc.Texts[i].Label, doc.Texts[i].Text, expect.label, expect.text)
+				doc.Blocks[i].Type, doc.Blocks[i].Text, expect.label, expect.text)
 		}
 	}
-	page := doc.Pages["1"]
-	if page.Size == nil || page.Size.Width != 400 || page.Size.Height != 300 {
+	page := doc.Pages[0]
+	if page.Width != 400 || page.Height != 300 {
 		t.Fatalf("page size wrong: %+v", page)
 	}
 }
 
-// TestParseSVGPictureKeepsSanitizedCopy 验证 PictureItem 携带净化后 SVG 的
+// TestParseSVGPictureKeepsSanitizedCopy 验证 pictureNode 携带净化后 SVG 的
 // data URI，且危险内容不出现在任何产出字段。
 func TestParseSVGPictureKeepsSanitizedCopy(t *testing.T) {
 	doc, err := ParseSVG([]byte(sampleSVGMalicious))
 	if err != nil {
 		t.Fatalf("ParseSVG: %v", err)
 	}
-	if len(doc.Pictures) != 1 || doc.Pictures[0].Image == nil {
-		t.Fatalf("picture missing: %+v", doc.Pictures)
+	if countBlocks(doc, BlockImage) != 1 {
+		t.Fatalf("picture missing: %+v", doc.Blocks)
 	}
-	image := doc.Pictures[0].Image
-	if image.Mimetype != "image/svg+xml" || image.Dpi != 96 ||
-		!strings.HasPrefix(image.URI, "data:image/svg+xml;base64,") {
+	image := doc.Blocks[len(doc.Blocks)-1]
+	if !strings.HasPrefix(image.URI, "data:image/svg+xml;base64,") {
 		t.Fatalf("image metadata wrong: %+v", image)
 	}
 	payload, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(image.URI, "data:image/svg+xml;base64,"))
@@ -95,7 +95,7 @@ func TestParseSVGPictureKeepsSanitizedCopy(t *testing.T) {
 		t.Fatalf("sanitized copy lost normal text: %s", clean)
 	}
 	var sawNormal, sawLinked bool
-	for _, txt := range doc.Texts {
+	for _, txt := range doc.Blocks {
 		switch txt.Text {
 		case "正常文字":
 			sawNormal = true
@@ -104,7 +104,7 @@ func TestParseSVGPictureKeepsSanitizedCopy(t *testing.T) {
 		}
 	}
 	if !sawNormal || !sawLinked {
-		t.Fatalf("texts lost legal content: normal=%v linked=%v texts=%+v", sawNormal, sawLinked, doc.Texts)
+		t.Fatalf("texts lost legal content: normal=%v linked=%v texts=%+v", sawNormal, sawLinked, doc.Blocks)
 	}
 }
 
@@ -127,15 +127,14 @@ func TestParseSVGSizeFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseSVG: %v", err)
 	}
-	if page := doc.Pages["1"]; page.Size == nil || page.Size.Width != 200 || page.Size.Height != 100 {
+	if page := doc.Pages[0]; page.Width != 200 || page.Height != 100 {
 		t.Fatalf("viewBox fallback size wrong: %+v", page)
 	}
 	doc, err = ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`))
 	if err != nil {
 		t.Fatalf("ParseSVG: %v", err)
 	}
-	if page := doc.Pages["1"]; page.Size == nil ||
-		page.Size.Width != defaultSVGWidth || page.Size.Height != defaultSVGHeight {
+	if page := doc.Pages[0]; page.Width != defaultSVGWidth || page.Height != defaultSVGHeight {
 		t.Fatalf("default size wrong: %+v", page)
 	}
 	// 单位换算：pt → px
@@ -143,7 +142,7 @@ func TestParseSVGSizeFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseSVG: %v", err)
 	}
-	if page := doc.Pages["1"]; page.Size == nil || page.Size.Width != 96 || page.Size.Height != 96 {
+	if page := doc.Pages[0]; page.Width != 96 || page.Height != 96 {
 		t.Fatalf("unit conversion wrong: %+v", page)
 	}
 }
@@ -194,25 +193,22 @@ func TestParseSVGHookFailureKeepsPicture(t *testing.T) {
 	if err != nil {
 		t.Fatalf("hook failure should not error: %v", err)
 	}
-	if len(doc.Pictures) != 1 || len(doc.Texts) != 0 {
-		t.Fatalf("picture-only doc expected: pictures=%d texts=%d", len(doc.Pictures), len(doc.Texts))
+	if len(doc.Blocks) != 1 || doc.Blocks[0].Type != BlockImage {
+		t.Fatalf("picture only: %+v", doc.Blocks)
 	}
 }
 
-// TestParseByExtSVG 验证 ParseByExt 注册与 origin MIME 口径。
+// TestParseByExtSVG 验证 ParseByExt 的 SVG 路由。
 func TestParseByExtSVG(t *testing.T) {
 	doc, err := ParseByExt("demo.svg", []byte(sampleSVGText))
 	if err != nil {
 		t.Fatalf("ParseByExt: %v", err)
 	}
-	if !strings.Contains(doc.Text(), "季度产量图") || len(doc.Pictures) != 1 {
-		t.Fatalf("dispatch result wrong: texts=%+v pictures=%d", doc.Texts, len(doc.Pictures))
-	}
-	if doc.Origin == nil || doc.Origin.Mimetype != "image/svg+xml" {
-		t.Fatalf("origin wrong: %+v", doc.Origin)
+	if !strings.Contains(doc.Text(), "季度产量图") {
+		t.Fatal("missing SVG text")
 	}
 	// content_list 派生包含 text 与 picture 项
-	items := ToContentList(doc, SourceDocling)
+	items := ToContentList(doc, SourceGolight)
 	var sawText, sawPicture bool
 	for _, item := range items {
 		switch item.Type {

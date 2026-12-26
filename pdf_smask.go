@@ -4,13 +4,13 @@
 // 由 internal/pdfenc 完成 alpha 展开与像素合成。
 //
 // 任何一步失败都保留原提取结果：软蒙版是增强信息，不能让图片整体丢失。
-package docling
+package cooldoc
 
 import (
 	pdfcpumodel "github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 	pdfcputypes "github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
 
-	"github.com/unitedrhino/docling/internal/pdfenc"
+	"github.com/aqcool/cool-doc-go/internal/pdfenc"
 )
 
 // applyPDFLowDepthSoftMask 对 pdfcpu 提取的图片应用低位深软蒙版。蒙版

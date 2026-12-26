@@ -151,7 +151,7 @@ if err := md.Convert(source, &buf); err != nil {
 | parser.WithParagraphTransformers | A util.PrioritizedSlice whose elements are parser.ParagraphTransformer | Transformers for transforming paragraph nodes. |
 | parser.WithASTTransformers | A util.PrioritizedSlice whose elements are parser.ASTTransformer | Transformers for transforming an AST. |
 | parser.WithAutoHeadingID | - | Enables auto heading ids. |
-| parser.WithAttribute |  | Enables custom attributes. Currently only headings supports attributes. |
+| parser.WithAttribute | - | Enables custom attributes. Currently only headings supports attributes. |
 
 ## HTML Renderer options
 
@@ -159,7 +159,7 @@ if err := md.Convert(source, &buf); err != nil {
 | --- | --- | --- |
 | html.WithWriter | html.Writer | html.Writer for writing contents to an io.Writer. |
 | html.WithHardWraps | - | Render newlines as <br>. |
-| html.WithXHTML |  | Render as XHTML. |
+| html.WithXHTML | - | Render as XHTML. |
 | html.WithUnsafe | - | By default, goldmark does not render raw HTML or potentially dangerous links. With this option, goldmark renders such content as written. |
 
 ## Built-in extensions
@@ -271,7 +271,7 @@ You can override autolinking patterns via options.
 | --- | --- | --- |
 | extension.WithLinkifyAllowedProtocols | [][]byte \| []string | List of allowed protocols such as []string{ "http:" } |
 | extension.WithLinkifyURLRegexp | *regexp.Regexp | Regexp that defines URLs, including protocols |
-| extension.WithLinkifyWWWRegexp |  | Regexp that defines URL starting with www.. This pattern corresponds to the extended www autolink |
+| extension.WithLinkifyWWWRegexp | *regexp.Regexp | Regexp that defines URL starting with www.. This pattern corresponds to the extended www autolink |
 | extension.WithLinkifyEmailRegexp | *regexp.Regexp | Regexp that defines email addresses` |
 
 Example, using xurls:
@@ -309,9 +309,9 @@ This extension has some options:
 | extension.WithFootnoteIDPrefix | []byte \| string | a prefix for the id attributes. |
 | extension.WithFootnoteIDPrefixFunction | func(gast.Node) []byte | a function that determines the id attribute for given Node. |
 | extension.WithFootnoteLinkTitle | []byte \| string | an optional title attribute for footnote links. |
-| extension.WithFootnoteBacklinkTitle |  | an optional title attribute for footnote backlinks. |
+| extension.WithFootnoteBacklinkTitle | []byte \| string | an optional title attribute for footnote backlinks. |
 | extension.WithFootnoteLinkClass | []byte \| string | a class for footnote links. This defaults to footnote-ref. |
-| extension.WithFootnoteBacklinkClass |  | a class for footnote backlinks. This defaults to footnote-backref. |
+| extension.WithFootnoteBacklinkClass | []byte \| string | a class for footnote backlinks. This defaults to footnote-backref. |
 | extension.WithFootnoteBacklinkHTML | []byte \| string | a class for footnote backlinks. This defaults to &#x21a9;&#xfe0e;. |
 
 Some options can have special substitutions. Occurrences of “^^” in the string will be replaced by the corresponding footnote number in the HTML output. Occurrences of “%%” will be replaced by a number for the reference (footnotes can have multiple references).

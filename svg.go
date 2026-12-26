@@ -1,10 +1,10 @@
-// svg.go 实现 SVG 输入解析为 DoclingDocument：SVG 本质是 XML 文本，
+// svg.go 实现 SVG 输入解析为 Document：SVG 本质是 XML 文本，
 // 解析时单遍完成三件事——安全消毒（剥离 script/foreignObject/事件属性/
 // 外链引用，产出物可安全进入前端预览）、文本提取（text/tspan/title/desc
 // 按文档顺序生成正文条目，供 LLM 与检索直接使用，无需多模态）、净化
-// 重写（输出剥离危险内容后的 SVG 作为 PictureItem data URI 保留预览）。
+// 重写（输出剥离危险内容后的 SVG 作为 pictureNode data URI 保留预览）。
 // 纯图形 SVG 无可提取文本时，可回调 OCRHook 由调用方用文本模型描述。
-package docling
+package cooldoc
 
 import (
 	"bytes"
@@ -16,9 +16,6 @@ import (
 	"strings"
 )
 
-// defaultSVGDPI 是 SVG 未携带物理分辨率时使用的 CSS 像素基准 DPI。
-const defaultSVGDPI int64 = 96
-
 // defaultSVGWidth / defaultSVGHeight 是 width/height 与 viewBox 均缺失时
 // 使用的 SVG 规范默认尺寸。
 const (
@@ -26,16 +23,14 @@ const (
 	defaultSVGHeight = 150.0
 )
 
-// ParseSVG 解析 SVG 字节为 DoclingDocument（无 OCR 钩子的便捷版）。
-func ParseSVG(data []byte) (*DoclingDocument, error) {
-	return ParseSVGWithOptions(data, PDFOptions{})
-}
+// ParseSVG 解析 SVG 字节为 Document（无 OCR 钩子的便捷版）。
+func ParseSVG(data []byte) (*Document, error) { return ParseSVGWithOptions(data, PDFOptions{}) }
 
-// ParseSVGWithOptions 解析 SVG 字节为单页 DoclingDocument：根元素必须是
+// ParseSVGWithOptions 解析 SVG 字节为单页 Document：根元素必须是
 // <svg>（允许 XML 声明与注释前导）；文本条目来自 text/tspan/title/desc，
-// 始终产出 1 个携带净化 SVG data URI 的 PictureItem。无可提取文本且配置
+// 在资源大小限制内保留净化后的 SVG data URI。无可提取文本且配置
 // OCR 钩子时以 pageNo=1 回调，失败或无效不影响文档返回。
-func ParseSVGWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) {
+func ParseSVGWithOptions(data []byte, opt PDFOptions) (*Document, error) {
 	if opt.MIMEType == "" {
 		opt.MIMEType = "image/svg+xml"
 	}
@@ -60,13 +55,13 @@ func ParseSVGWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) 
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("docling: SVG 不是合法 XML: %w", err)
+			return nil, fmt.Errorf("cooldoc: SVG 不是合法 XML: %w", err)
 		}
 		switch t := token.(type) {
 		case xml.StartElement:
 			if !rootSeen {
 				if t.Name.Local != "svg" {
-					return nil, fmt.Errorf("docling: SVG 根元素必须是 <svg>，实际是 <%s>", t.Name.Local)
+					return nil, fmt.Errorf("cooldoc: SVG 根元素必须是 <svg>，实际是 <%s>", t.Name.Local)
 				}
 				rootSeen = true
 				width, height = svgRootSize(t.Attr)
@@ -79,7 +74,7 @@ func ParseSVGWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) 
 			// 任意 HTML（含事件与外链），净化产物中均不允许出现。
 			if t.Name.Local == "script" || t.Name.Local == "foreignObject" {
 				if err := decoder.Skip(); err != nil {
-					return nil, fmt.Errorf("docling: SVG 剥离危险元素失败: %w", err)
+					return nil, fmt.Errorf("cooldoc: SVG 剥离危险元素失败: %w", err)
 				}
 				continue
 			}
@@ -101,14 +96,14 @@ func ParseSVGWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) 
 				}
 			}
 			if err := encoder.EncodeToken(xml.StartElement{Name: t.Name, Attr: sanitizeSVGAttrs(t.Attr)}); err != nil {
-				return nil, fmt.Errorf("docling: SVG 净化重写失败: %w", err)
+				return nil, fmt.Errorf("cooldoc: SVG 净化重写失败: %w", err)
 			}
 		case xml.CharData:
 			if collectKind != "" {
 				varCollect.Write(t)
 			}
 			if err := encoder.EncodeToken(t.Copy()); err != nil {
-				return nil, fmt.Errorf("docling: SVG 净化重写失败: %w", err)
+				return nil, fmt.Errorf("cooldoc: SVG 净化重写失败: %w", err)
 			}
 		case xml.EndElement:
 			switch {
@@ -129,7 +124,7 @@ func ParseSVGWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) 
 				// tspan 是 text 的行内子元素，结束不终止整段收集
 			}
 			if err := encoder.EncodeToken(xml.EndElement{Name: t.Name}); err != nil {
-				return nil, fmt.Errorf("docling: SVG 净化重写失败: %w", err)
+				return nil, fmt.Errorf("cooldoc: SVG 净化重写失败: %w", err)
 			}
 		default:
 			// XML 声明、DOCTYPE 与注释不进入净化产物：data URI 内无需声明，
@@ -137,39 +132,31 @@ func ParseSVGWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) 
 		}
 	}
 	if err := encoder.Flush(); err != nil {
-		return nil, fmt.Errorf("docling: SVG 净化重写失败: %w", err)
+		return nil, fmt.Errorf("cooldoc: SVG 净化重写失败: %w", err)
 	}
 	if !rootSeen {
-		return nil, fmt.Errorf("docling: SVG 未找到 <svg> 根元素")
+		return nil, fmt.Errorf("cooldoc: SVG 未找到 <svg> 根元素")
 	}
 
-	doc := NewDoclingDocument("svg")
-	doc.AddPage(1, width, height)
-	prov := []ProvenanceItem{{PageNo: 1}}
-	// 文档顺序：标题 → 描述 → 正文文本；prov 仅标注页号，SVG 文本坐标
-	// 是基线锚点且可能被 transform 影响，构造 bbox 不可靠，不提供。
+	doc := NewDocument()
+	doc.Pages = []Page{{Width: width, Height: height}}
+	// SVG 文本坐标是基线锚点，还可能经过 transform，只标页码。
 	if title != "" {
-		doc.AddTitle(title, prov, nil)
+		doc.add(Block{Type: BlockTitle, Text: title, Regions: []Region{{Page: 1}}})
 	}
+	description := len(doc.Blocks)
 	if desc != "" {
-		doc.AddText(LabelCaption, desc, prov, nil)
+		doc.add(Block{Type: BlockCaption, Text: desc, Regions: []Region{{Page: 1}}})
 	}
 	for _, text := range texts {
-		doc.AddText(LabelText, text, prov, nil)
+		doc.add(Block{Type: BlockText, Text: text, Regions: []Region{{Page: 1}}})
 	}
-	clean := cleanBuf.Bytes()
-	if len(bytes.TrimSpace(clean)) > 0 && len(clean) <= maxMediaDataURIBytes {
-		doc.AddPicture(&ImageRef{
-			Mimetype: "image/svg+xml",
-			Dpi:      defaultSVGDPI,
-			Size:     &ImageSize{Width: width, Height: height},
-			URI:      "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString(clean),
-		}, []ProvenanceItem{{
-			PageNo: 1,
-			BBox:   &DoclingBBox{L: 0, T: 0, R: width, B: height, CoordOrigin: CoordOriginTopLeft},
-		}}, nil)
+	if clean := cleanBuf.Bytes(); len(bytes.TrimSpace(clean)) > 0 && len(clean) <= maxMediaDataURIBytes {
+		doc.add(Block{ID: "svg", Type: BlockImage, URI: "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString(clean), Regions: []Region{{Page: 1, Box: &[4]float32{0, 0, 1, 1}}}})
+		if desc != "" {
+			doc.Blocks[description].TargetID = "svg"
+		}
 	}
-	doc.Meta = &DocMeta{PageCount: 1}
 
 	if len(texts) > 0 || title != "" || desc != "" || !hasOCRHook(opt) {
 		return doc, nil
@@ -180,10 +167,7 @@ func ParseSVGWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) 
 	if !ok {
 		return doc, nil
 	}
-	if sub, subErr := ParseMarkdown([]byte(ocrText)); subErr == nil &&
-		len(sub.Texts)+len(sub.Tables) > 0 {
-		mergeOCRSubDocument(doc, sub, 1)
-	}
+	doc.appendImageOCR(ocrText)
 	return doc, nil
 }
 

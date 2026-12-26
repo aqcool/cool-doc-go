@@ -9,7 +9,7 @@
 // 重建对照集：go test ./... -run TestExamplesGolden -update
 //
 //	解析能力演进后，一键重建全部样例源文件与期望输出。
-package docling
+package cooldoc
 
 import (
 	"bytes"
@@ -51,6 +51,7 @@ func examplesSources() []examplesSource {
 		{dir: "pptx", filename: "sample.pptx", build: buildExamplePPTXGolden},
 		{dir: "pptx", filename: "rich.pptx", build: buildRichExamplePPTX},
 		{dir: "doc", filename: "sample.doc"},
+		{dir: "ppt", filename: "sample.ppt"},
 		{dir: "xls", filename: "sample.xls"},
 		{dir: "epub", filename: "sample.epub"},
 		{dir: "chm", filename: "sample.chm"},
@@ -120,10 +121,12 @@ func TestExamplesGolden(t *testing.T) {
 					}
 					continue
 				}
-				markdown, parseErr := ParseByExtToMarkdown(name, data)
+				doc, parseErr := ParseByExt(name, data)
 				if parseErr != nil {
 					t.Fatalf("解析样例 %s: %v", name, parseErr)
 				}
+				checkDocument(t, name, doc)
+				markdown := doc.ToMarkdown()
 				expected, readErr := os.ReadFile(expectedPath)
 				if readErr != nil {
 					t.Fatalf("读取期望输出失败: %v", readErr)

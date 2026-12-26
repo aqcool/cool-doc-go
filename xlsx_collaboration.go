@@ -1,6 +1,6 @@
 // xlsx_collaboration.go 解析 Excel 365 threaded comments 与 persons 部件，
 // 将回复链转换为 notes 层 comment_section，并保留单元格锚点和协作元数据。
-package docling
+package cooldoc
 
 import (
 	"archive/zip"
@@ -134,7 +134,7 @@ func parseXLSXThreadedCommentBody(raw []byte) (string, []officeCommentMention) {
 }
 
 // appendXLSXThreadedComments 把现代批注按根批注分组，并把表格关联到整个回复链。
-func appendXLSXThreadedComments(doc *DoclingDocument, reader *zip.Reader, part xlsxSheetPart, pageNo int64, parent RefItem, layer ContentLayer, width, height float64) (float64, float64, map[string]bool) {
+func appendXLSXThreadedComments(doc *layoutBuilder, reader *zip.Reader, part xlsxSheetPart, pageNo int64, parent nodeRef, layer ContentLayer, width, height float64) (float64, float64, map[string]bool) {
 	comments := parseXLSXThreadedComments(reader, part.path)
 	commentedCells := map[string]bool{}
 	if len(comments) == 0 {
@@ -164,27 +164,26 @@ func appendXLSXThreadedComments(doc *DoclingDocument, reader *zip.Reader, part x
 		}
 		return origin
 	}
-	groups := map[string]RefItem{}
+	groups := map[string]nodeRef{}
 	for _, comment := range comments {
 		root := rootID(comment.ID)
 		if _, exists := groups[root]; exists {
 			continue
 		}
 		rootComment := byID[root]
-		group := GroupItem{
-			Parent: &parent, Children: []RefItem{}, ContentLayer: LayerNotes,
+		group := groupNode{
+			Parent: &parent, Children: []nodeRef{}, ContentLayer: LayerNotes,
 			Label: GroupLabelCommentSection, Name: "comment-" + root,
-			Meta: officeCommentMeta(officeCommentData{
+			Comment: &officeCommentData{
 				ID: rootComment.ID, Author: authors[rootComment.PersonID], Created: rootComment.Created,
 				Resolved: rootComment.Resolved, Cell: rootComment.Cell,
-			}),
+			},
 		}
 		if layer == LayerInvisible {
 			group.ContentLayer = LayerInvisible
 		}
 		doc.Groups = append(doc.Groups, group)
-		groupRef := RefItem{Kind: refGroups, Idx: int64(len(doc.Groups) - 1)}
-		doc.Groups[groupRef.Idx].SelfRef = groupRef.String()
+		groupRef := nodeRef{Kind: refGroups, Idx: int64(len(doc.Groups) - 1)}
 		doc.appendChild(&parent, groupRef)
 		groups[root] = groupRef
 	}
@@ -196,9 +195,9 @@ func appendXLSXThreadedComments(doc *DoclingDocument, reader *zip.Reader, part x
 			cell = byID[rootID(comment.ID)].Cell
 		}
 		col, row, err := excelCellCoordinates(cell)
-		var prov []ProvenanceItem
+		var prov []sourcePosition
 		if err == nil {
-			prov = []ProvenanceItem{xlsxCellProvenance(pageNo, row, col, row+1, col+1)}
+			prov = []sourcePosition{xlsxCellProvenance(pageNo, row, col, row+1, col+1)}
 			if float64(col+1) > width {
 				width = float64(col + 1)
 			}
@@ -208,17 +207,17 @@ func appendXLSXThreadedComments(doc *DoclingDocument, reader *zip.Reader, part x
 		}
 		noteRef := doc.AddText(LabelText, strings.TrimSpace(comment.Text), prov, &groupRef)
 		doc.Texts[noteRef.Idx].ContentLayer = doc.Groups[groupRef.Idx].ContentLayer
-		doc.Texts[noteRef.Idx].Meta = officeCommentMeta(officeCommentData{
+		doc.Texts[noteRef.Idx].Comment = &officeCommentData{
 			ID: comment.ID, ParentID: comment.ParentID, Author: authors[comment.PersonID],
 			Created: comment.Created, Resolved: comment.Resolved, Cell: cell, Mentions: comment.Mentions,
-		})
+		}
 		root := rootID(comment.ID)
 		if linkedRoots[root] || err != nil {
 			continue
 		}
 		for tableIndex := range doc.Tables {
 			if xlsxTableContainsCell(&doc.Tables[tableIndex], pageNo, row, col) {
-				doc.Tables[tableIndex].Comments = append(doc.Tables[tableIndex].Comments, FineRef{RefItem: groupRef})
+				doc.Tables[tableIndex].Comments = append(doc.Tables[tableIndex].Comments, commentRef{nodeRef: groupRef})
 				linkedRoots[root] = true
 				break
 			}

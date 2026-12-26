@@ -1,10 +1,9 @@
 // hybrid_chunker.go 在层级语义分块之上实现 token 感知的二次切分与合并。
 // 调用方可注入与向量模型一致的纯 Go tokenizer 计数函数；未注入时使用
 // rune 数作为保守上限，不引入 Python、模型文件或外部服务依赖。
-package docling
+package cooldoc
 
 import (
-	"encoding/json"
 	"strings"
 )
 
@@ -37,7 +36,7 @@ type normalizedHybridChunkOptions struct {
 
 // HybridChunks 先调用 HierarchicalChunks 生成文档语义块，再按用户
 // tokenizer 切分超限块，最后尽量合并具有相同标题的相邻小块。
-func HybridChunks(doc *DoclingDocument, options HybridChunkOptions) []DocChunk {
+func HybridChunks(doc *Document, options HybridChunkOptions) []DocChunk {
 	base := HierarchicalChunks(doc)
 	if len(base) == 0 {
 		return nil
@@ -303,9 +302,8 @@ func mergeHybridPeerChunks(chunks []DocChunk, options normalizedHybridChunkOptio
 func mergeHybridChunks(left, right DocChunk) DocChunk {
 	merged := cloneHybridDocChunk(left)
 	merged.Text = left.Text + hybridChunkDelimiter + right.Text
-	merged.Meta.DocItems = append(merged.Meta.DocItems, cloneHybridRawMessages(right.Meta.DocItems)...)
-	merged.Meta.DocRefs = append(merged.Meta.DocRefs, right.Meta.DocRefs...)
-	merged.Meta.Provenance = append(merged.Meta.Provenance, cloneChunkProvenance(right.Meta.Provenance)...)
+	merged.Meta.BlockIDs = append(merged.Meta.BlockIDs, right.Meta.BlockIDs...)
+	merged.Meta.Regions = append(merged.Meta.Regions, cloneRegions(right.Meta.Regions)...)
 	return merged
 }
 
@@ -322,42 +320,14 @@ func equalHybridHeadings(left, right []string) bool {
 	return true
 }
 
-// hybridChunkContainsTable 通过引用与官方 doc_items 双重判定单表块。
 func hybridChunkContainsTable(chunk DocChunk) bool {
-	for _, ref := range chunk.Meta.DocRefs {
-		if strings.HasPrefix(ref, "#/tables/") {
-			return true
-		}
-	}
-	for _, raw := range chunk.Meta.DocItems {
-		var header struct {
-			Label string `json:"label"`
-		}
-		if json.Unmarshal(raw, &header) == nil && header.Label == string(LabelTable) {
-			return true
-		}
-	}
-	return false
+	return strings.Contains(chunk.Text, "\n| --- |")
 }
 
 // cloneHybridDocChunk 深拷贝 Hybrid 流程会追加的切片和来源对象。
 func cloneHybridDocChunk(chunk DocChunk) DocChunk {
-	chunk.Meta.DocItems = cloneHybridRawMessages(chunk.Meta.DocItems)
-	chunk.Meta.DocRefs = append([]string(nil), chunk.Meta.DocRefs...)
+	chunk.Meta.BlockIDs = append([]string(nil), chunk.Meta.BlockIDs...)
 	chunk.Meta.Headings = append([]string(nil), chunk.Meta.Headings...)
-	chunk.Meta.Provenance = cloneChunkProvenance(chunk.Meta.Provenance)
-	chunk.Meta.Origin = cloneDocumentOrigin(chunk.Meta.Origin)
+	chunk.Meta.Regions = cloneRegions(chunk.Meta.Regions)
 	return chunk
-}
-
-// cloneHybridRawMessages 深拷贝 JSON 元素，避免调用方修改分块时共享底层字节。
-func cloneHybridRawMessages(values []json.RawMessage) []json.RawMessage {
-	if len(values) == 0 {
-		return []json.RawMessage{}
-	}
-	result := make([]json.RawMessage, len(values))
-	for index, value := range values {
-		result[index] = append(json.RawMessage(nil), value...)
-	}
-	return result
 }

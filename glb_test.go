@@ -1,6 +1,6 @@
 // glb_test.go 验证合成 GLB 的结构提取、属性精度、来源、统一输出和损坏输入拒绝。
 // 合成数据只用于契约测试，不代表客户模型或完整几何兼容性验证。
-package docling
+package cooldoc
 
 import (
 	"bytes"
@@ -40,21 +40,17 @@ func TestParseGLBStructured(t *testing.T) {
 		"meshes":[{"name":"泵体网格","primitives":[{"attributes":{"POSITION":0},"material":0}]}],
 		"materials":[{"name":"蓝色外观","extras":{"说明":"仅表示外观"}}]
 	}`)
-	doc, err := ParseByExtWithOptions("模型/泵站.GLB", data, ParseOptions{OriginURI: "models/pump.glb"})
+	doc, err := ParseByExtWithOptions("模型/泵站.GLB", data, ParseOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if doc.Name != "泵站" || doc.Origin == nil || doc.Origin.Mimetype != "model/gltf-binary" || doc.Origin.URI != "models/pump.glb" {
-		t.Fatalf("来源不正确：%+v", doc.Origin)
-	}
-	validateDocumentWithDoclingCore110ForTest(t, "泵站.glb", doc)
 	markdown := doc.ToMarkdown()
 	for _, text := range []string{"节点[0] 水泵", "节点[1] 水泵", "父节点：节点[0] 水泵", "子节点：节点[1] 水泵", "#/nodes/0", "9007199254740993", "P-100", "功率", "蓝色外观", "泵体网格", "合成水泵模型"} {
 		if !strings.Contains(markdown, text) {
 			t.Fatalf("输出缺少 %q：%s", text, markdown)
 		}
 	}
-	if len(doc.Pages) != 0 || len(doc.Pictures) != 0 {
+	if len(doc.Pages) != 0 || countBlocks(doc, BlockImage) != 0 {
 		t.Fatal("结构解析不得伪造页面或模型截图")
 	}
 	items := ToContentList(doc, SourceGolight)
@@ -74,10 +70,10 @@ func TestParseGLBStructured(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(raw, []byte(`"glb:source"`)) || !bytes.Contains(raw, []byte("9007199254740993")) {
+	if !bytes.Contains(raw, []byte("#/nodes/0")) || !bytes.Contains(raw, []byte("9007199254740993")) {
 		t.Fatal("JSON 丢失来源或整数精度")
 	}
-	restored, err := ParseDoclingDocument(raw)
+	restored, err := ParseDocument(raw)
 	if err != nil || restored.ToMarkdown() != markdown {
 		t.Fatalf("JSON 回读不一致：%v", err)
 	}

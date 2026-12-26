@@ -3,7 +3,7 @@
 // 四件套)、艺术字与 OLE 嵌入工作簿;PPTX 含原生图表、母版继承与组合形状;
 // XLSX 含原生折线图。样例均为完整合法的 OOXML 包,可直接用 Office/LibreOffice
 // 打开对照。期望输出与常规样例一起走 TestExamplesGolden 严格逐字回归。
-package docling
+package cooldoc
 
 import (
 	"archive/zip"

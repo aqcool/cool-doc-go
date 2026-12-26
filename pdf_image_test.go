@@ -1,5 +1,5 @@
 // pdf_image_test.go 验证 PDF 内嵌图片的纯 Go 版面感知与视觉增强自动路由。
-package docling
+package cooldoc
 
 import (
 	"bytes"
@@ -210,7 +210,7 @@ func TestParsePDFInlineImageTriggersVisual(t *testing.T) {
 		}
 		return PDFVisualResult{Items: []PDFVisualItem{{
 			Label: LabelText, Text: "视觉恢复正文", Confidence: 0.95,
-			BBox: &DoclingBBox{L: 100, B: 300, R: 400, T: 500, CoordOrigin: CoordOriginBottomLeft},
+			BBox: &SourceBox{L: 100, B: 300, R: 400, T: 500, CoordOrigin: CoordOriginBottomLeft},
 		}}}, nil
 	}})
 	if err != nil || calls != 1 || !strings.Contains(doc.Text(), "视觉恢复正文") {
@@ -237,7 +237,7 @@ func TestInspectPDFInlineImageIgnoresLiteralAndFalseEnd(t *testing.T) {
 }
 
 // TestParsePDFExtractsInlineJPEGPicture 验证 DCTDecode inline image 可直接
-// 保存为 PictureItem，使只接受 image_url 的模型也能获得原始像素资产。
+// 保存为 pictureNode，使只接受 image_url 的模型也能获得原始像素资产。
 func TestParsePDFExtractsInlineJPEGPicture(t *testing.T) {
 	pixels := image.NewRGBA(image.Rect(0, 0, 2, 2))
 	pixels.Set(0, 0, color.RGBA{R: 255, A: 255})
@@ -252,7 +252,7 @@ func TestParsePDFExtractsInlineJPEGPicture(t *testing.T) {
 	content.Write(encoded.Bytes())
 	content.WriteString(" EI Q")
 	data := buildTestPDF(t, []testPDFPage{{content: content.String()}})
-	doc, err := ParsePDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
+	doc, err := buildPDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
 	if err != nil {
 		t.Fatalf("parse inline JPEG PDF: %v", err)
 	}
@@ -265,7 +265,7 @@ func TestParsePDFExtractsInlineJPEGPicture(t *testing.T) {
 }
 
 // TestParsePDFExtractsInlineRawAndFlatePictures 验证 8-bit DeviceRGB 的无过滤
-// 与 FlateDecode inline image 会被纯 Go 编码为 PNG PictureItem。
+// 与 FlateDecode inline image 会被纯 Go 编码为 PNG pictureNode。
 func TestParsePDFExtractsInlineRawAndFlatePictures(t *testing.T) {
 	raw := []byte{255, 0, 0, 0, 255, 0}
 	var compressed bytes.Buffer
@@ -292,7 +292,7 @@ func TestParsePDFExtractsInlineRawAndFlatePictures(t *testing.T) {
 			content.WriteString("ID ")
 			content.Write(test.data)
 			content.WriteString(" EI Q")
-			doc, err := ParsePDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
+			doc, err := buildPDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
 			if err != nil {
 				t.Fatalf("parse inline %s PDF: %v", test.name, err)
 			}
@@ -332,7 +332,7 @@ func TestParsePDFDecodesInlineFlatePredictors(t *testing.T) {
 			fmt.Fprintf(&content, "/DP << /Predictor %d /Colors 3 /BitsPerComponent 8 /Columns 2 >> ID ", test.predictor)
 			content.Write(compressed.Bytes())
 			content.WriteString(" EI Q")
-			doc, err := ParsePDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
+			doc, err := buildPDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
 			if err != nil {
 				t.Fatalf("parse %s predictor: %v", test.name, err)
 			}
@@ -447,7 +447,7 @@ func TestParsePDFDecodesInlineLZWPredictor(t *testing.T) {
 	content.WriteString("/DP << /Predictor 2 /Colors 3 /BitsPerComponent 8 /Columns 2 /EarlyChange 1 >> ID ")
 	content.Write(encoded)
 	content.WriteString(" EI Q")
-	doc, err := ParsePDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
+	doc, err := buildPDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
 	if err != nil {
 		t.Fatalf("parse LZW predictor: %v", err)
 	}
@@ -496,7 +496,7 @@ func TestParsePDFDecodesInlineLZWEarlyChangeZero(t *testing.T) {
 	content.WriteString("/DP << /EarlyChange 0 >> ID ")
 	content.Write(encoded)
 	content.WriteString(" EI Q")
-	doc, err := ParsePDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
+	doc, err := buildPDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
 	if err != nil {
 		t.Fatalf("parse EarlyChange=0 LZW: %v", err)
 	}
@@ -552,7 +552,7 @@ func TestParsePDFDecodesInlineSimpleFilters(t *testing.T) {
 			fmt.Fprintf(&content, "q 200 0 0 100 50 300 cm BI /W 2 /H 1 /CS /RGB /BPC 8 /F /%s ID ", test.inlineName)
 			content.Write(encoded)
 			content.WriteString(" EI Q")
-			doc, err := ParsePDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
+			doc, err := buildPDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
 			if err != nil {
 				t.Fatalf("parse %s inline image: %v", test.name, err)
 			}
@@ -609,7 +609,7 @@ func TestParsePDFDecodesInlineFilterChain(t *testing.T) {
 	content.WriteString("/F [/A85 /Fl] /DP [null << /Predictor 2 /Colors 3 /BitsPerComponent 8 /Columns 2 >>] ID ")
 	content.Write(encoded)
 	content.WriteString(" EI Q")
-	doc, err := ParsePDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
+	doc, err := buildPDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
 	if err != nil {
 		t.Fatalf("parse inline filter chain: %v", err)
 	}
@@ -719,7 +719,7 @@ func TestParsePDFDecodesInlineCCITTGroup4(t *testing.T) {
 			fmt.Fprintf(&content, "q 80 0 0 10 10 20 cm BI /W 8 /H 1 /CS /G /BPC 1 /F /CCF /DP << /K %d /Columns 8 /Rows 1 /BlackIs1 %t /EndOfBlock false >> ID ", test.k, test.blackIs1)
 			content.Write(test.encoded)
 			content.WriteString(" EI Q")
-			doc, err := ParsePDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
+			doc, err := buildPDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
 			if err != nil {
 				t.Fatalf("parse CCITT inline image: %v", err)
 			}
@@ -801,7 +801,7 @@ func TestParsePDFDecodesInlinePackedGray(t *testing.T) {
 			fmt.Fprintf(&content, "q 100 0 0 50 10 20 cm BI /W %d /H %d /CS /G /BPC %d%s ID ", test.width, test.height, test.bits, test.decode)
 			content.Write(test.encoded)
 			content.WriteString(" EI Q")
-			doc, err := ParsePDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
+			doc, err := buildPDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
 			if err != nil {
 				t.Fatalf("parse packed gray image: %v", err)
 			}
@@ -858,7 +858,7 @@ func TestParsePDFDecodesInlinePackedGrayFilterChain(t *testing.T) {
 	content.WriteString("/F [/A85 /Fl] /DP [null null] ID ")
 	content.Write(encoded)
 	content.WriteString(" EI Q")
-	doc, err := ParsePDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
+	doc, err := buildPDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
 	if err != nil {
 		t.Fatalf("parse packed gray filter chain: %v", err)
 	}
@@ -887,7 +887,7 @@ func TestParsePDFDecodesInlinePackedGrayFilterChain(t *testing.T) {
 func TestParsePDFAppliesInlineDeviceDecodeArray(t *testing.T) {
 	content := "q 50 0 0 50 10 20 cm BI /W 1 /H 1 /CS /RGB /BPC 8 " +
 		"/D [1 0 0 1 0 1] ID " + string([]byte{255, 0, 128}) + " EI Q"
-	doc, err := ParsePDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content}}), PDFOptions{DisablePopplerFallback: true})
+	doc, err := buildPDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content}}), PDFOptions{DisablePopplerFallback: true})
 	if err != nil {
 		t.Fatalf("parse DeviceRGB Decode array: %v", err)
 	}
@@ -926,7 +926,7 @@ func TestApplyPDFInlineDecodeArrayRejectsUnsafeValues(t *testing.T) {
 func TestParsePDFDecodesInlineIndexedColorSpace(t *testing.T) {
 	content := "q 100 0 0 25 10 20 cm BI /W 4 /H 1 /BPC 2 " +
 		"/CS [/I /RGB 3 <FF000000FF000000FFFFFFFF>] /D [0 3] ID " + string([]byte{0x1b}) + " EI Q"
-	doc, err := ParsePDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content}}), PDFOptions{DisablePopplerFallback: true})
+	doc, err := buildPDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content}}), PDFOptions{DisablePopplerFallback: true})
 	if err != nil {
 		t.Fatalf("parse Indexed color space: %v", err)
 	}
@@ -956,7 +956,7 @@ func TestParsePDFResolvesInlineNamedIndexedColorSpace(t *testing.T) {
 	content := append([]byte("q 40 0 0 20 10 20 cm BI /W 2 /H 1 /BPC 1 /CS /CS0 ID "), 0x40)
 	content = append(content, []byte(" EI Q")...)
 	data := buildPDFInlineColorResourceFixture(t, "/CS0 [/Indexed /DeviceRGB 1 <FF000000FF00>]", content)
-	doc, err := ParsePDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
+	doc, err := buildPDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
 	if err != nil {
 		t.Fatalf("parse named Indexed color space: %v", err)
 	}
@@ -987,7 +987,7 @@ func TestParsePDFResolvesInlineNamedICCBasedColorSpace(t *testing.T) {
 	content = append(content, []byte(" EI Q")...)
 	profile := []byte("<< /N 3 /Alternate /DeviceRGB /Length 0 >>\nstream\n\nendstream")
 	data := buildPDFInlineColorResourceFixture(t, "/CS1 [/ICCBased 5 0 R]", content, profile)
-	doc, err := ParsePDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
+	doc, err := buildPDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
 	if err != nil {
 		t.Fatalf("parse named ICCBased color space: %v", err)
 	}
@@ -1015,7 +1015,7 @@ func TestParsePDFResolvesInlineIndexedLookupStream(t *testing.T) {
 	content = append(content, []byte(" EI Q")...)
 	lookup := []byte("<< /Length 6 >>\nstream\n\xff\x00\x00\x00\xff\x00\nendstream")
 	data := buildPDFInlineColorResourceFixture(t, "/CS0 [/Indexed /DeviceRGB 1 5 0 R]", content, lookup)
-	doc, err := ParsePDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
+	doc, err := buildPDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
 	if err != nil {
 		t.Fatalf("parse Indexed lookup stream: %v", err)
 	}
@@ -1031,13 +1031,13 @@ func TestParsePDFResolvesInlineICCBasedDefaultAndRejectsMismatch(t *testing.T) {
 	content = append(content, []byte(" EI Q")...)
 	grayProfile := []byte("<< /N 1 /Length 0 >>\nstream\n\nendstream")
 	data := buildPDFInlineColorResourceFixture(t, "/CS1 [/ICCBased 5 0 R]", content, grayProfile)
-	if doc, err := ParsePDFWithOptions(data, PDFOptions{DisablePopplerFallback: true}); err != nil ||
+	if doc, err := buildPDFWithOptions(data, PDFOptions{DisablePopplerFallback: true}); err != nil ||
 		len(doc.Pictures) != 1 || doc.Pictures[0].Image == nil {
 		t.Fatalf("ICCBased default fallback doc=%+v err=%v", doc, err)
 	}
 	mismatchProfile := []byte("<< /N 3 /Alternate /DeviceGray /Length 0 >>\nstream\n\nendstream")
 	data = buildPDFInlineColorResourceFixture(t, "/CS1 [/ICCBased 5 0 R]", content, mismatchProfile)
-	if doc, err := ParsePDFWithOptions(data, PDFOptions{DisablePopplerFallback: true}); err == nil || doc != nil {
+	if doc, err := buildPDFWithOptions(data, PDFOptions{DisablePopplerFallback: true}); err == nil || doc != nil {
 		t.Fatalf("ICCBased mismatched Alternate should fail: doc=%+v err=%v", doc, err)
 	}
 }
@@ -1111,7 +1111,7 @@ func TestParsePDFDecodesInlinePackedPNGPredictor(t *testing.T) {
 	content.WriteString("/DP << /Predictor 15 /Colors 1 /BitsPerComponent 2 /Columns 5 >> ID ")
 	content.Write(compressed.Bytes())
 	content.WriteString(" EI Q")
-	doc, err := ParsePDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
+	doc, err := buildPDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content.String()}}), PDFOptions{DisablePopplerFallback: true})
 	if err != nil {
 		t.Fatalf("parse packed PNG Predictor: %v", err)
 	}
@@ -1150,7 +1150,7 @@ func TestParsePDFDecodesInlineImageMask(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			content := "1 0 0 rg q 20 0 0 10 10 20 cm BI /W 2 /H 1 /IM true /BPC 1" +
 				test.decode + " ID " + string([]byte{0x40}) + " EI Q"
-			doc, err := ParsePDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content}}), PDFOptions{DisablePopplerFallback: true})
+			doc, err := buildPDFWithOptions(buildTestPDF(t, []testPDFPage{{content: content}}), PDFOptions{DisablePopplerFallback: true})
 			if err != nil {
 				t.Fatalf("parse inline image mask: %v", err)
 			}
@@ -1218,12 +1218,12 @@ func TestParsePDFNormalizesRotatedCropInlinePicture(t *testing.T) {
 	data := buildTestPDF(t, []testPDFPage{{
 		content: content.String(), mediaBox: "[0 0 600 800]", cropBox: "[100 200 500 700]", rotate: 90,
 	}})
-	doc, err := ParsePDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
+	doc, err := buildPDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
 	if err != nil {
 		t.Fatalf("parse rotated inline picture: %v", err)
 	}
-	page := doc.Pages["1"]
-	if page.Size == nil || page.Size.Width != 500 || page.Size.Height != 400 {
+	page := doc.Pages[0]
+	if page.Width != 500 || page.Height != 400 {
 		t.Fatalf("rotated page=%+v", page)
 	}
 	if len(doc.Pictures) != 1 || len(doc.Pictures[0].Prov) != 1 {
@@ -1254,7 +1254,7 @@ func TestParsePDFRoutesRotatedPageToVisual(t *testing.T) {
 			}
 			return PDFVisualResult{Items: []PDFVisualItem{{
 				Label: LabelText, Text: "rotation normalized", Confidence: 0.95,
-				BBox: &DoclingBBox{L: 20, B: 20, R: 200, T: 40, CoordOrigin: CoordOriginBottomLeft},
+				BBox: &SourceBox{L: 20, B: 20, R: 200, T: 40, CoordOrigin: CoordOriginBottomLeft},
 			}}}, nil
 		},
 	})
@@ -1268,15 +1268,15 @@ func TestParsePDFRoutesRotatedPageToVisual(t *testing.T) {
 func TestParsePDFMixedTextImageTriggersVisual(t *testing.T) {
 	data := buildPDFImageFixture(t, "300 0 0 200 100 300")
 	calls := 0
-	doc, err := ParsePDFWithOptions(data, PDFOptions{VisualHook: func(request PDFVisualRequest) (PDFVisualResult, error) {
+	doc, err := buildPDFWithOptions(data, PDFOptions{VisualHook: func(request PDFVisualRequest) (PDFVisualResult, error) {
 		calls++
 		if request.Quality.ImageCount != 1 || request.Quality.ImageCoverage < 0.12 ||
 			!containsString(request.Quality.Reasons, "mixed_text_image") {
 			t.Fatalf("quality=%+v", request.Quality)
 		}
 		return PDFVisualResult{Items: []PDFVisualItem{{
-			Label: LabelTable, BBox: &DoclingBBox{L: 100, B: 300, R: 400, T: 500, CoordOrigin: CoordOriginBottomLeft}, Confidence: 0.95,
-			TableData: &TableData{NumRows: 2, NumCols: 2, TableCells: []DoclingTableCell{
+			Label: LabelTable, BBox: &SourceBox{L: 100, B: 300, R: 400, T: 500, CoordOrigin: CoordOriginBottomLeft}, Confidence: 0.95,
+			TableData: &TableData{NumRows: 2, NumCols: 2, TableCells: []TableCell{
 				{Text: "A", RowSpan: 1, ColSpan: 1, StartRowOffsetIdx: 0, EndRowOffsetIdx: 1, StartColOffsetIdx: 0, EndColOffsetIdx: 1, ColumnHeader: true},
 				{Text: "B", RowSpan: 1, ColSpan: 1, StartRowOffsetIdx: 0, EndRowOffsetIdx: 1, StartColOffsetIdx: 1, EndColOffsetIdx: 2, ColumnHeader: true},
 				{Text: "1", RowSpan: 1, ColSpan: 1, StartRowOffsetIdx: 1, EndRowOffsetIdx: 2, StartColOffsetIdx: 0, EndColOffsetIdx: 1},
@@ -1296,7 +1296,7 @@ func TestParsePDFMixedTextImageTriggersVisual(t *testing.T) {
 // 同时提供单页 PDF 和已纯 Go 解码的图片资产，且视觉图片说明复用原始 URI。
 func TestParsePDFVisualRequestCarriesEmbeddedImage(t *testing.T) {
 	data := buildPDFJPEGImageFixture(t, "400 0 0 400 100 200", true)
-	doc, err := ParsePDFWithOptions(data, PDFOptions{DisablePopplerFallback: true, VisualHook: func(request PDFVisualRequest) (PDFVisualResult, error) {
+	doc, err := buildPDFWithOptions(data, PDFOptions{DisablePopplerFallback: true, VisualHook: func(request PDFVisualRequest) (PDFVisualResult, error) {
 		if len(request.EmbeddedImages) != 1 || request.EmbeddedImages[0].Image == nil ||
 			!strings.HasPrefix(request.EmbeddedImages[0].Image.URI, "data:image/jpeg;base64,") ||
 			request.EmbeddedImages[0].BBox == nil || request.EmbeddedImages[0].BBox.L != 100 {
@@ -1304,14 +1304,14 @@ func TestParsePDFVisualRequestCarriesEmbeddedImage(t *testing.T) {
 		}
 		return PDFVisualResult{Items: []PDFVisualItem{{
 			Label: LabelPicture, Text: "设备照片", Confidence: 0.99,
-			BBox: &DoclingBBox{L: 100, B: 200, R: 500, T: 600, CoordOrigin: CoordOriginBottomLeft},
+			BBox: &SourceBox{L: 100, B: 200, R: 500, T: 600, CoordOrigin: CoordOriginBottomLeft},
 		}}}, nil
 	}})
 	if err != nil {
 		t.Fatalf("parse visual image PDF: %v", err)
 	}
 	if len(doc.Pictures) != 1 || doc.Pictures[0].Image == nil || len(doc.Pictures[0].Captions) != 1 {
-		t.Fatalf("visual image should reuse one PictureItem: %+v", doc.Pictures)
+		t.Fatalf("visual image should reuse one pictureNode: %+v", doc.Pictures)
 	}
 }
 
@@ -1328,10 +1328,10 @@ func TestParsePDFTinyImageDoesNotTriggerVisual(t *testing.T) {
 }
 
 // TestParsePDFExtractsEmbeddedJPEGPicture 验证纯 Go 主路径把 PDF 位图保存为
-// 官方 PictureItem，并保留像素尺寸、data URI、页号和页面绘制 bbox。
+// 图片节点，并保留像素尺寸、data URI、页号和页面绘制 bbox。
 func TestParsePDFExtractsEmbeddedJPEGPicture(t *testing.T) {
 	data := buildPDFJPEGImageFixture(t, "300 0 0 200 100 300", true)
-	doc, err := ParsePDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
+	doc, err := buildPDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
 	if err != nil {
 		t.Fatalf("parse mixed PDF: %v", err)
 	}
@@ -1352,7 +1352,7 @@ func TestParsePDFExtractsEmbeddedJPEGPicture(t *testing.T) {
 	if len(doc.Body.Children) != 2 || doc.Body.Children[0].Kind != refTexts || doc.Body.Children[1].Kind != refPictures {
 		t.Fatalf("mixed reading order=%+v", doc.Body.Children)
 	}
-	validateDocumentWithDoclingCore110ForTest(t, "pdf-embedded-jpeg", doc)
+	checkLayoutRoundTrip(t, "pdf-embedded-jpeg", doc)
 }
 
 // TestParsePDFSkipsCorruptImageAndKeepsText 验证单张图片损坏只跳过图片，
@@ -1364,12 +1364,12 @@ func TestParsePDFSkipsCorruptImageAndKeepsText(t *testing.T) {
 		t.Fatal("fixture JPEG start not found")
 	}
 	data[jpegStart], data[jpegStart+1], data[jpegStart+2] = 0, 0, 0
-	doc, err := ParsePDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
+	doc, err := buildPDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
 	if err != nil {
 		t.Fatalf("corrupt image must not fail text parsing: %v", err)
 	}
-	if !strings.Contains(doc.Text(), "normal text layer") || len(doc.Pictures) != 0 {
-		t.Fatalf("corrupt image result text=%q pictures=%d", doc.Text(), len(doc.Pictures))
+	if !strings.Contains(doc.document().Text(), "normal text layer") || len(doc.Pictures) != 0 {
+		t.Fatalf("corrupt image result text=%q pictures=%d", doc.document().Text(), len(doc.Pictures))
 	}
 }
 
@@ -1387,9 +1387,9 @@ func TestSafePDFImagePagesRejectsOversizedResources(t *testing.T) {
 }
 
 // TestMergePDFPictureLinesAttachesVisualCaptionAsset 验证结构化视觉已生成
-// PictureItem 时，原始像素资源挂到该对象而不是额外产生重复图片。
+// pictureNode 时，原始像素资源挂到该对象而不是额外产生重复图片。
 func TestMergePDFPictureLinesAttachesVisualCaptionAsset(t *testing.T) {
-	bbox := &DoclingBBox{L: 100, B: 300, R: 400, T: 500, CoordOrigin: CoordOriginBottomLeft}
+	bbox := &SourceBox{L: 100, B: 300, R: 400, T: 500, CoordOrigin: CoordOriginBottomLeft}
 	sub := pdfVisualResultDocument(PDFVisualResult{Items: []PDFVisualItem{{
 		Label: LabelPicture, Text: "设备结构图", BBox: bbox, Confidence: 0.99,
 	}}}, 1)
@@ -1401,8 +1401,8 @@ func TestMergePDFPictureLinesAttachesVisualCaptionAsset(t *testing.T) {
 	if len(merged) != 1 || merged[0].OCRSub.Pictures[0].Image != asset {
 		t.Fatalf("visual picture asset not attached: %+v", merged)
 	}
-	doc := NewDoclingDocument("visual-picture")
-	buildPDFDoclingDocument(buildPDFBlocks(buildPDFElements(merged)), doc)
+	doc := newLayout("visual-picture")
+	buildPDFLayout(buildPDFBlocks(buildPDFElements(merged)), doc)
 	if len(doc.Pictures) != 1 || doc.Pictures[0].Image == nil || len(doc.Pictures[0].Captions) != 1 {
 		t.Fatalf("visual picture duplicated or incomplete: %+v", doc.Pictures)
 	}
@@ -1424,10 +1424,10 @@ func TestMergePDFPictureLinesKeepsColumnTextOrder(t *testing.T) {
 }
 
 // TestParsePDFImageOnlyReturnsStructuredPicture 验证未配置 OCR 的纯图片 PDF
-// 仍返回可供多模态链处理的 PictureItem，而不是报全文为空。
+// 仍返回可供多模态链处理的 pictureNode，而不是报全文为空。
 func TestParsePDFImageOnlyReturnsStructuredPicture(t *testing.T) {
 	data := buildPDFJPEGImageFixture(t, "500 0 0 700 50 40", false)
-	doc, err := ParsePDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
+	doc, err := buildPDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
 	if err != nil {
 		t.Fatalf("parse image-only PDF: %v", err)
 	}
@@ -1440,14 +1440,14 @@ func TestParsePDFImageOnlyReturnsStructuredPicture(t *testing.T) {
 // 场景关闭像素解码，同时继续保留文本解析能力。
 func TestParsePDFCanDisableEmbeddedImageExtraction(t *testing.T) {
 	data := buildPDFJPEGImageFixture(t, "300 0 0 200 100 300", true)
-	doc, err := ParsePDFWithOptions(data, PDFOptions{
+	doc, err := buildPDFWithOptions(data, PDFOptions{
 		DisablePopplerFallback: true, DisableEmbeddedImageExtraction: true,
 	})
 	if err != nil {
 		t.Fatalf("parse PDF with image extraction disabled: %v", err)
 	}
-	if len(doc.Pictures) != 0 || !strings.Contains(doc.Text(), "normal text layer") {
-		t.Fatalf("disabled extraction result: pictures=%d text=%q", len(doc.Pictures), doc.Text())
+	if len(doc.Pictures) != 0 || !strings.Contains(doc.document().Text(), "normal text layer") {
+		t.Fatalf("disabled extraction result: pictures=%d text=%q", len(doc.Pictures), doc.document().Text())
 	}
 	viaUnified, err := ParseByExtWithOptions("mixed.pdf", data, ParseOptions{
 		DisablePopplerFallback: true, DisablePDFEmbeddedImageExtraction: true,
@@ -1455,8 +1455,8 @@ func TestParsePDFCanDisableEmbeddedImageExtraction(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unified disable option: %v", err)
 	}
-	if len(viaUnified.Pictures) != 0 {
-		t.Fatalf("unified disable option pictures=%d", len(viaUnified.Pictures))
+	if countBlocks(viaUnified, BlockImage) != 0 {
+		t.Fatalf("unified disable option pictures=%d", countBlocks(viaUnified, BlockImage))
 	}
 }
 
@@ -1518,7 +1518,7 @@ func buildPDFLowDepthSMaskFixture(t *testing.T) []byte {
 // 0/1/2/3 映射为 alpha 0/85/170/255。
 func TestExtractPDFEmbeddedPictureLinesAppliesLowDepthSoftMask(t *testing.T) {
 	data := buildPDFLowDepthSMaskFixture(t)
-	bbox := &DoclingBBox{L: 100, B: 300, R: 400, T: 500, CoordOrigin: CoordOriginBottomLeft}
+	bbox := &SourceBox{L: 100, B: 300, R: 400, T: 500, CoordOrigin: CoordOriginBottomLeft}
 	lines := extractPDFEmbeddedPictureLines(data, map[int64][]pdfImagePlacement{
 		0: {{Name: "Im0", PixelWidth: 2, PixelHeight: 2, BBox: bbox}},
 	})
@@ -1595,7 +1595,7 @@ func buildPDFJPXImageFixture(t *testing.T) []byte {
 // JPXDecode 图片由纯 Go JPEG 2000 解码路径恢复为可检索 PNG 像素。
 func TestExtractPDFEmbeddedPictureLinesDecodesJPX(t *testing.T) {
 	data := buildPDFJPXImageFixture(t)
-	bbox := &DoclingBBox{L: 100, B: 300, R: 400, T: 500, CoordOrigin: CoordOriginBottomLeft}
+	bbox := &SourceBox{L: 100, B: 300, R: 400, T: 500, CoordOrigin: CoordOriginBottomLeft}
 	lines := extractPDFEmbeddedPictureLines(data, map[int64][]pdfImagePlacement{
 		0: {{Name: "Im0", PixelWidth: 2, PixelHeight: 2, BBox: bbox}},
 	})
@@ -1671,7 +1671,7 @@ func buildPDFJBIG2ImageFixture(t *testing.T) []byte {
 // /JBIG2Decode 图片由纯 Go 兜底解码恢复为可检索 PNG。
 func TestExtractPDFEmbeddedPictureLinesDecodesJBIG2(t *testing.T) {
 	data := buildPDFJBIG2ImageFixture(t)
-	bbox := &DoclingBBox{L: 100, B: 300, R: 400, T: 500, CoordOrigin: CoordOriginBottomLeft}
+	bbox := &SourceBox{L: 100, B: 300, R: 400, T: 500, CoordOrigin: CoordOriginBottomLeft}
 	lines := extractPDFEmbeddedPictureLines(data, map[int64][]pdfImagePlacement{
 		0: {{Name: "Im0", PixelWidth: 3562, PixelHeight: 851, BBox: bbox}},
 	})

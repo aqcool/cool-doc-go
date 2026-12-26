@@ -66,9 +66,6 @@
     <text x="814" y="242" font-size="12.5">Strict → Transitional</text>
     <text x="814" y="262" font-size="12.5">命名空间归一化</text>
   </g>
-  <text x="960" y="240" fill="#64748b" font-size="12" text-anchor="middle">可选</text>
-  <rect x="935" y="252" width="130" height="36" rx="9" fill="none" stroke="#475569" stroke-dasharray="5 4"/>
-  <text x="1000" y="275" fill="#94a3b8" font-size="12.5" text-anchor="middle">docling-serve</text>
 
   <!-- 引擎 → 模型 -->
   <line x1="440" y1="316" x2="440" y2="388" stroke="#7dd3fc" stroke-width="2" marker-end="url(#arrow)"/>
@@ -96,10 +93,10 @@
   <!-- ============ 统一模型 ============ -->
   <text x="60" y="428" fill="#e2e8f0" font-size="17" font-weight="700">📋 统一文档模型</text>
   <rect x="60" y="446" width="380" height="112" rx="14" fill="#1e293b" stroke="#38bdf8" stroke-width="1.6"/>
-  <text x="250" y="480" fill="#f8fafc" font-size="18" font-weight="700" text-anchor="middle">DoclingDocument</text>
-  <text x="250" y="506" fill="#94a3b8" font-size="12.5" text-anchor="middle">官方协议 schema 1.10.0 · 无损往返</text>
+  <text x="250" y="480" fill="#f8fafc" font-size="18" font-weight="700" text-anchor="middle">Document</text>
+  <text x="250" y="506" fill="#94a3b8" font-size="12.5" text-anchor="middle">按阅读顺序排列的布局块</text>
   <g fill="#7dd3fc" font-size="12" text-anchor="middle">
-    <text x="250" y="534">texts · tables · pictures · groups · furniture · pages</text>
+    <text x="250" y="534">pages · blocks · regions · table · uri</text>
   </g>
 
   <!-- 模型 → 输出 -->
@@ -114,8 +111,8 @@
     <text x="188" y="668" fill="#bbf7d0" font-weight="700">Markdown / HTML</text>
     <text x="188" y="688" fill="#86efac" font-size="11.5">图表内嵌 SVG + 可检索表格</text>
     <rect x="318" y="646" width="210" height="52" rx="11" fill="#052e16" stroke="#22c55e"/>
-    <text x="423" y="668" fill="#bbf7d0" font-weight="700">Docling JSON</text>
-    <text x="423" y="688" fill="#86efac" font-size="11.5">官方协议无损导出</text>
+    <text x="423" y="668" fill="#bbf7d0" font-weight="700">Document JSON</text>
+    <text x="423" y="688" fill="#86efac" font-size="11.5">页码、坐标与表格合并范围</text>
     <rect x="558" y="646" width="210" height="52" rx="11" fill="#052e16" stroke="#22c55e"/>
     <text x="663" y="668" fill="#bbf7d0" font-weight="700">content_list</text>
     <text x="663" y="688" fill="#86efac" font-size="11.5">RAG 检索扁平内容列表</text>

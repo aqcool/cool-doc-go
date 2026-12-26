@@ -1,7 +1,7 @@
 // content_chunk.go 实现面向知识库检索的 content_list 分块适配器。
 // 它保持 Item 持久化协议不变，在消费侧统一完成章节聚合、长度控制、
-// 大表拆分、版式噪声过滤和 Docling 多模态元素分流。
-package docling
+// 大表拆分、版式噪声过滤和多模态元素分流。
+package cooldoc
 
 import (
 	"math"
@@ -17,15 +17,12 @@ const (
 
 // ContentChunkOptions 控制 content_list 到知识库分块的兼容策略。
 // 零值默认口径：900 rune、表格每段 100 个数据行、过滤
-// 页眉/页脚/目录，并把 Docling 图片、表格和公式交给多模态模块。
+// 页眉/页脚/目录，并把图片、表格和公式交给多模态模块。
 type ContentChunkOptions struct {
 	// MaxRunes 指定普通分块字符上限；小于等于零时使用 900。
 	MaxRunes int
 	// TableMaxRows 指定表格每段的数据行上限；小于等于零时使用 100。
 	TableMaxRows int
-	// IncludeDoclingMultimodal 为 true 时把 Docling 图片、表格和公式也
-	// 输出为普通检索分块；默认 false，以避免与多模态 artifact 重复。
-	IncludeDoclingMultimodal bool
 	// NoiseLabels 指定不进入检索的 label；nil 使用页眉、页脚和目录默认值，
 	// 非 nil 空切片可显式关闭噪声过滤。
 	NoiseLabels []string
@@ -66,7 +63,7 @@ func ChunkContentList(items []Item, options ContentChunkOptions) []ContentChunk 
 	grouped := groupContentChunkItems(items, options.MaxRunes)
 	chunks := make([]ContentChunk, 0, len(grouped))
 	for _, item := range grouped {
-		if shouldRouteContentMultimodal(item, options) || noiseLabels[item.Label] {
+		if noiseLabels[item.Label] {
 			continue
 		}
 		if item.Type == ItemTypeTable {
@@ -112,15 +109,6 @@ func contentChunkNoiseLabels(labels []string) map[string]bool {
 		}
 	}
 	return result
-}
-
-// shouldRouteContentMultimodal 判断元素是否应交给 Docling 多模态处理链，
-// 避免普通文本 chunk 与图片、表格或公式描述重复入库。
-func shouldRouteContentMultimodal(item Item, options ContentChunkOptions) bool {
-	if options.IncludeDoclingMultimodal || item.Source != SourceDocling {
-		return false
-	}
-	return item.Type == ItemTypeImage || item.Type == ItemTypeTable || item.Type == ItemTypeEquation
 }
 
 // groupContentChunkItems 按章节语义聚合相邻文本，并为无结构文本流提前

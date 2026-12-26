@@ -1,4 +1,4 @@
-package docling
+package cooldoc
 
 import (
 	"strings"
@@ -20,11 +20,11 @@ func TestParseHTML_HeadingTreeAndSectionPath(t *testing.T) {
 <p>64 位系统。</p>
 </body>
 </html>`
-	doc, err := ParseHTML([]byte(htmlSrc))
+	doc, err := buildHTML([]byte(htmlSrc))
 	if err != nil {
 		t.Fatalf("parse html: %v", err)
 	}
-	items := ToContentList(doc, SourceGolight)
+	items := ToContentList(doc.document(), SourceGolight)
 	type expect struct {
 		text string
 		path string
@@ -53,7 +53,7 @@ func TestParseHTML_HeadingTreeAndSectionPath(t *testing.T) {
 		}
 	}
 	// 详细结构中 h1 → title、h2/h3 → section_header level 1/2。
-	var h1, h2, h3 *TextItem
+	var h1, h2, h3 *textNode
 	for i := range doc.Texts {
 		switch doc.Texts[i].Text {
 		case "部署指南":
@@ -81,8 +81,8 @@ func TestParseHTML_HeadingTreeAndSectionPath(t *testing.T) {
 		t.Fatalf("h3 parent = %v, want body", h3.Parent)
 	}
 	// <title> 属于文档元数据，不产出正文
-	if strings.Contains(doc.Text(), "页面标题") {
-		t.Fatalf("<title> leaked into body text: %q", doc.Text())
+	if strings.Contains(doc.document().Text(), "页面标题") {
+		t.Fatalf("<title> leaked into body text: %q", doc.document().Text())
 	}
 }
 
@@ -93,7 +93,7 @@ func TestParseHTML_NestedList(t *testing.T) {
 <ul><li>外层一</li><li>外层二<ul><li>内层一</li></ul></li></ul>
 <ol><li>第一步</li><li>第二步</li></ol>
 </body></html>`
-	doc, err := ParseHTML([]byte(htmlSrc))
+	doc, err := buildHTML([]byte(htmlSrc))
 	if err != nil {
 		t.Fatalf("parse html: %v", err)
 	}
@@ -149,7 +149,7 @@ func TestParseHTML_PreCodeLanguage(t *testing.T) {
     fmt.Println(i)
 }</pre>
 </body></html>`
-	doc, err := ParseHTML([]byte(htmlSrc))
+	doc, err := buildHTML([]byte(htmlSrc))
 	if err != nil {
 		t.Fatalf("parse html: %v", err)
 	}
@@ -182,7 +182,7 @@ func TestParseHTML_TableSpansAndHeaders(t *testing.T) {
 <tr><td colspan="2">合并说明</td></tr>
 </table>
 </body></html>`
-	doc, err := ParseHTML([]byte(htmlSrc))
+	doc, err := buildHTML([]byte(htmlSrc))
 	if err != nil {
 		t.Fatalf("parse html: %v", err)
 	}
@@ -224,27 +224,33 @@ func TestParseHTML_TableSpansAndHeaders(t *testing.T) {
 	if merged.ColSpan != 2 || merged.StartColOffsetIdx != 0 || merged.EndColOffsetIdx != 2 || merged.Text != "合并说明" {
 		t.Fatalf("colspan cell = %+v", merged)
 	}
+	want := `| 跨行 | a1 |
+|  | a2 |
+| 合并说明 |  |`
+	if got := doc.document().ToMarkdown(); !strings.Contains(got, want) {
+		t.Fatalf("合并单元格应只在左上角显示：\n%s", got)
+	}
 }
 
 // TestParseHTMLRichTableCell 验证富表格单元格通过 ref 关联保留格式与链接的
-// TextItem，而表格网格文本仍可独立渲染。
+// textNode，而表格网格文本仍可独立渲染。
 func TestParseHTMLRichTableCell(t *testing.T) {
-	doc, err := ParseHTML([]byte(`<table><tr><th>名称</th></tr><tr><td><strong><a href="https://example.com/a">设备 A</a></strong></td></tr></table>`))
+	doc, err := buildHTML([]byte(`<table><tr><th>名称</th></tr><tr><td><strong><a href="https://example.com/a">设备 A</a></strong></td></tr></table>`))
 	if err != nil {
 		t.Fatalf("ParseHTML: %v", err)
 	}
 	cell := findHTMLCell(t, doc.Tables[0].Data, 1, 0)
-	if cell.Ref == nil || cell.Ref.Kind != refTexts {
+	if cell.ref == nil || cell.ref.Kind != refTexts {
 		t.Fatalf("rich cell ref missing: %+v", cell)
 	}
-	text := doc.Texts[cell.Ref.Idx]
+	text := doc.Texts[cell.ref.Idx]
 	if text.Text != "设备 A" || text.Hyperlink != "https://example.com/a" || text.Formatting == nil || !text.Formatting.Bold {
 		t.Fatalf("rich cell metadata wrong: %+v", text)
 	}
 }
 
 // findHTMLCell 按起始行列查找表格单元格。
-func findHTMLCell(t *testing.T, data *TableData, row, col int64) *DoclingTableCell {
+func findHTMLCell(t *testing.T, data *TableData, row, col int64) *TableCell {
 	t.Helper()
 	for i := range data.TableCells {
 		c := &data.TableCells[i]
@@ -263,7 +269,7 @@ func TestParseHTML_BreakSplitting(t *testing.T) {
 <p>第一行<br>第二行</p>
 <p>段一<br><br>段二</p>
 </body></html>`
-	doc, err := ParseHTML([]byte(htmlSrc))
+	doc, err := buildHTML([]byte(htmlSrc))
 	if err != nil {
 		t.Fatalf("parse html: %v", err)
 	}
@@ -307,7 +313,7 @@ func TestParseHTML_ScriptHiddenIgnored(t *testing.T) {
 	}
 }
 
-// TestParseHTML_ImageAlt 验证 img 始终产出 PictureItem，alt/figcaption 通过
+// TestParseHTML_ImageAlt 验证 img 始终产出 pictureNode，alt/figcaption 通过
 // captions 引用保存，figure 内 figcaption 优先于 alt。
 func TestParseHTML_ImageAlt(t *testing.T) {
 	htmlSrc := `<html><body>
@@ -315,7 +321,7 @@ func TestParseHTML_ImageAlt(t *testing.T) {
 <img src="b.png">
 <figure><img src="c.png" alt="alt文本"><figcaption>图注文本</figcaption></figure>
 </body></html>`
-	doc, err := ParseHTML([]byte(htmlSrc))
+	doc, err := buildHTML([]byte(htmlSrc))
 	if err != nil {
 		t.Fatalf("parse html: %v", err)
 	}
@@ -339,7 +345,7 @@ func TestParseHTML_InlineHyperlink(t *testing.T) {
 	htmlSrc := `<html><body>
 <p>参见 <a href="https://example.com/doc">官方文档</a> 获取详情。</p>
 </body></html>`
-	doc, err := ParseHTML([]byte(htmlSrc))
+	doc, err := buildHTML([]byte(htmlSrc))
 	if err != nil {
 		t.Fatalf("parse html: %v", err)
 	}
@@ -357,7 +363,7 @@ func TestParseHTML_InlineHyperlink(t *testing.T) {
 // TestParseHTMLTitleFurnitureAndFormatting 验证 head title 与首个正文标题前
 // 内容进入 furniture，行内样式写入 formatting。
 func TestParseHTMLTitleFurnitureAndFormatting(t *testing.T) {
-	withoutH1, err := ParseHTML([]byte(`<html><head><title>页面标题</title></head><body><p>正文</p></body></html>`))
+	withoutH1, err := buildHTML([]byte(`<html><head><title>页面标题</title></head><body><p>正文</p></body></html>`))
 	if err != nil {
 		t.Fatalf("ParseHTML title: %v", err)
 	}
@@ -366,7 +372,7 @@ func TestParseHTMLTitleFurnitureAndFormatting(t *testing.T) {
 		t.Fatalf("head title missing: %+v", withoutH1.Texts)
 	}
 
-	doc, err := ParseHTML([]byte(`<html><body><nav><b>导航</b></nav><h1>正文标题</h1><p><strong>重要正文</strong></p></body></html>`))
+	doc, err := buildHTML([]byte(`<html><body><nav><b>导航</b></nav><h1>正文标题</h1><p><strong>重要正文</strong></p></body></html>`))
 	if err != nil {
 		t.Fatalf("ParseHTML furniture: %v", err)
 	}
@@ -377,7 +383,7 @@ func TestParseHTMLTitleFurnitureAndFormatting(t *testing.T) {
 	if leading.Text != "导航" || leading.ContentLayer != LayerFurniture {
 		t.Fatalf("leading furniture wrong: %+v", leading)
 	}
-	var important *TextItem
+	var important *textNode
 	for i := range doc.Texts {
 		if doc.Texts[i].Text == "重要正文" {
 			important = &doc.Texts[i]

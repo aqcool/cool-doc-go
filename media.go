@@ -3,10 +3,10 @@
 //     单图超过 maxMediaDataURIBytes 时返回空串（URI 留空，避免内存放大）；
 //   - parseOOXMLRelationships 由 pptx.go 提供的通用关系解析，本文件的
 //     ooxmlCorePropsMeta 借助它定位图片目标部件；
-//   - parseOOXMLCoreProps 解析 docProps/core.xml 为文档级元数据 DocMeta。
+//   - parseOOXMLCoreProps 解析 docProps/core.xml 为文档级元数据 sourceMeta。
 //
 // 三个 OOXML 后端（docx/pptx/xlsx）共用，避免各后端重复实现。
-package docling
+package cooldoc
 
 import (
 	"archive/zip"
@@ -27,10 +27,13 @@ const maxMediaDataURIBytes = 8 << 20 // 8MB
 // （含点，如 ".png"），决定 MIME 类型。超过 maxMediaDataURIBytes 或空字节
 // 返回空串（调用方保持 URI 为空），未知扩展名按 application/octet-stream。
 func mediaToDataURI(ext string, data []byte) string {
+	return mediaDataURI(ooxmlMediaMime(ext), data)
+}
+
+func mediaDataURI(mimeType string, data []byte) string {
 	if len(data) == 0 || len(data) > maxMediaDataURIBytes {
 		return ""
 	}
-	mimeType := ooxmlMediaMime(ext)
 	var b strings.Builder
 	b.Grow(len("data:;base64,") + len(mimeType) + base64.StdEncoding.EncodedLen(len(data)))
 	b.WriteString("data:")
@@ -70,8 +73,8 @@ func ooxmlMediaMime(ext string) string {
 }
 
 // ooxmlCorePropsMeta 从 OOXML zip 容器读取 docProps/core.xml 并解析为
-// DocMeta；部件缺失或读取失败返回 nil（元数据尽力而为，不影响主解析）。
-func ooxmlCorePropsMeta(reader *zip.Reader) *DocMeta {
+// sourceMeta；部件缺失或读取失败返回 nil（元数据尽力而为，不影响主解析）。
+func ooxmlCorePropsMeta(reader *zip.Reader) *sourceMeta {
 	raw, err := readZipFileBytes(reader, "docProps/core.xml")
 	if err != nil {
 		return nil
@@ -80,13 +83,13 @@ func ooxmlCorePropsMeta(reader *zip.Reader) *DocMeta {
 }
 
 // parseOOXMLCoreProps 解析 OOXML docProps/core.xml（DC/DCTERMS 命名空间）为
-// DocMeta：dc:title/dc:creator/dc:subject/dc:language/dcterms:created；
+// sourceMeta：dc:title/dc:creator/dc:subject/dc:language/dcterms:created；
 // 畸形 XML 返回已解析部分，全部字段为空时返回 nil（避免空 meta 对象序列化）。
-func parseOOXMLCoreProps(xmlBytes []byte) *DocMeta {
+func parseOOXMLCoreProps(xmlBytes []byte) *sourceMeta {
 	if len(xmlBytes) == 0 {
 		return nil
 	}
-	var meta DocMeta
+	var meta sourceMeta
 	dec := xml.NewDecoder(bytes.NewReader(xmlBytes))
 	var inTitle, inCreator, inSubject, inLanguage, inCreated bool
 	for {
@@ -136,7 +139,7 @@ func parseOOXMLCoreProps(xmlBytes []byte) *DocMeta {
 			}
 		}
 	}
-	if meta == (DocMeta{}) {
+	if meta == (sourceMeta{}) {
 		return nil
 	}
 	return &meta

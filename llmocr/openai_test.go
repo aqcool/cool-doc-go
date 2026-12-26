@@ -95,3 +95,15 @@ func TestOpenAIClientErrors(t *testing.T) {
 		t.Fatal("expect api key error")
 	}
 }
+
+func TestCooldocModelEnv(t *testing.T) {
+	t.Setenv(EnvAPIKey, "test")
+	t.Setenv("COOLDOC_OCR_MODEL", "my-model")
+	client, err := NewOpenAIClientFromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if client.config.Model != "my-model" {
+		t.Fatal("COOLDOC_OCR_MODEL was ignored")
+	}
+}

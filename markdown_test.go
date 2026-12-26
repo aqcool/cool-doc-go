@@ -1,4 +1,4 @@
-package docling
+package cooldoc
 
 import (
 	"strings"
@@ -94,7 +94,7 @@ func TestParseMarkdownContentItems_SetextHeading(t *testing.T) {
 	if strings.Contains(items[0].Text, "===") {
 		t.Fatalf("setext underline leaked into heading text: %q", items[0].Text)
 	}
-	// Docling JSON 把 H2 归一为 level=1，content_list 继续输出展示层级 2。
+	// 解析器把 H2 归一为 level=1，content_list 继续输出展示层级 2。
 	found := false
 	for _, item := range items {
 		if item.Text == "子标题" {
@@ -215,9 +215,9 @@ func TestParseMarkdownContentItems_EmptyAndFallback(t *testing.T) {
 	}
 }
 
-// TestParseMarkdownOfficialHeadingsImagesAndInlineMeta 验证标题按官方平铺，
-// H2/H3 的 level 分别为 1/2；图片产出 PictureItem；行内样式和链接写入文本元数据。
-func TestParseMarkdownOfficialHeadingsImagesAndInlineMeta(t *testing.T) {
+// TestParseMarkdownHeadingsImagesAndInlineMeta 验证标题按原文顺序排列，
+// H2/H3 的 level 分别为 1/2；图片产出 pictureNode；行内样式和链接写入文本元数据。
+func TestParseMarkdownHeadingsImagesAndInlineMeta(t *testing.T) {
 	src := `# 文档标题
 
 ## 第一节
@@ -231,7 +231,7 @@ func TestParseMarkdownOfficialHeadingsImagesAndInlineMeta(t *testing.T) {
 ### 子节
 
 子节正文。`
-	doc, err := ParseMarkdown([]byte(src))
+	doc, err := buildMarkdown([]byte(src))
 	if err != nil {
 		t.Fatalf("ParseMarkdown: %v", err)
 	}
@@ -258,7 +258,7 @@ func TestParseMarkdownOfficialHeadingsImagesAndInlineMeta(t *testing.T) {
 	if len(doc.Pictures[0].Captions) != 1 {
 		t.Fatalf("picture caption ref missing: %+v", doc.Pictures[0])
 	}
-	items := ToContentList(doc, SourceGolight)
+	items := ToContentList(doc.document(), SourceGolight)
 	for _, item := range items {
 		if item.Text == "子节正文。" && strings.Join(item.SectionPath, ">") != "文档标题>第一节>子节" {
 			t.Fatalf("flat heading path not derived: %+v", item)

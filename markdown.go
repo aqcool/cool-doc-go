@@ -1,8 +1,7 @@
-// markdown.go 实现 Markdown 到官方 DoclingDocument 的结构化转换。
-package docling
+// markdown.go 实现 Markdown 到Document 的结构化转换。
+package cooldoc
 
 import (
-	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -14,16 +13,18 @@ import (
 	"github.com/yuin/goldmark/text"
 )
 
-// ParseMarkdown 用 goldmark（GFM 扩展）把 Markdown 解析为 DoclingDocument，
+// ParseMarkdown 用 goldmark（GFM 扩展）把 Markdown 解析为 Document，
 // 复刻 Docling md_backend 的 label 规则：一级标题→title、其余标题→section_header、
 // 围栏代码块→code（带语言）、列表→list_group+list_item（嵌套列表挂上一列表项，
 // 对齐 md_backend 嵌套组织）、GFM 表格→table（首行 column_header，行列为表内偏移）。
 // 标题按 Docling Markdown 后端平铺到 body：H1→title，H2-H6→level 1-5；
 // content_list 的章节路径由 ToContentList 根据平铺标题顺序推导。
 // 输入为空白或解析后无有效内容时返回元素为空的文档（不视为错误），由调用方回退。
-func ParseMarkdown(data []byte) (*DoclingDocument, error) {
+func ParseMarkdown(data []byte) (*Document, error) { return finishLayout(buildMarkdown(data)) }
+
+func buildMarkdown(data []byte) (*layoutBuilder, error) {
 	source := data
-	doc := NewDoclingDocument("markdown")
+	doc := newLayout("markdown")
 	astDoc := newKnowledgeMarkdownParser().Parser().Parse(text.NewReader(source))
 
 	for node := astDoc.FirstChild(); node != nil; node = node.NextSibling() {
@@ -45,13 +46,7 @@ func ParseMarkdown(data []byte) (*DoclingDocument, error) {
 			if len(rows) == 0 {
 				continue
 			}
-			// 数据行直接入网格（分隔行已在提取阶段跳过）；
-			// 清洗与分隔行生成统一由渲染链（renderTableMarkdown）处理，
-			// 此处不得提前 Postprocess——否则分隔行会入网格并被二次插入
-			if len(rows) == 0 {
-				continue
-			}
-			doc.AddTable(tableCellsFromRows(rows), int64(len(rows)), int64(len(rows[0])), nil, nil)
+			doc.addRowTable(&Table{Rows: rows, HeaderRows: 1}, nil, nil)
 		case *ast.FencedCodeBlock:
 			code := fencedCodeText(n, source)
 			if strings.TrimSpace(code) == "" {
@@ -70,7 +65,7 @@ func ParseMarkdown(data []byte) (*DoclingDocument, error) {
 		case *ast.HTMLBlock:
 			htmlSource := strings.TrimSpace(renderMarkdownBlockText(n, source))
 			if htmlSource != "" {
-				if sub, err := ParseHTML([]byte(htmlSource)); err == nil {
+				if sub, err := buildHTML([]byte(htmlSource)); err == nil {
 					mergeOCRSubDocument(doc, sub, 0)
 				}
 			}
@@ -111,19 +106,8 @@ func ParseMarkdown(data []byte) (*DoclingDocument, error) {
 	return doc, nil
 }
 
-// flatHeadingMetaKey 标记由顺序推导章节路径的官方平铺标题。
-const flatHeadingMetaKey = "docling__flat_heading"
-
-// markFlatHeading 给 Markdown/HTML 平铺标题写入命名空间元数据，避免把 PDF
-// 封面标题等同样挂 body 的非章节标题误用于 content_list 路径。
-func markFlatHeading(doc *DoclingDocument, ref RefItem) {
-	if ref.Kind != refTexts || ref.Idx < 0 || ref.Idx >= int64(len(doc.Texts)) {
-		return
-	}
-	if doc.Texts[ref.Idx].Meta == nil {
-		doc.Texts[ref.Idx].Meta = BaseMeta{}
-	}
-	doc.Texts[ref.Idx].Meta[flatHeadingMetaKey] = json.RawMessage("true")
+func markFlatHeading(doc *layoutBuilder, ref nodeRef) {
+	doc.Texts[ref.Idx].FlatHeading = true
 }
 
 // markdownImages 收集块中的图片节点，保持源码出现顺序。
@@ -140,7 +124,7 @@ func markdownImages(node ast.Node) []*ast.Image {
 	return images
 }
 
-// markdownInlineMeta 提取块内统一样式和首个链接。Docling TextItem 只允许
+// markdownInlineMeta 提取块内统一样式和首个链接。Docling textNode 只允许
 // 一组格式与链接字段，因此混合行内内容按“出现过即标记”的稳定策略保存。
 func markdownInlineMeta(node ast.Node) (*Formatting, string) {
 	formatting := &Formatting{}
@@ -175,8 +159,8 @@ func markdownInlineMeta(node ast.Node) (*Formatting, string) {
 }
 
 // addPicturePlaceholder 追加无法直接读取像素数据的外部图片占位，并把标题
-// 说明保存为官方 captions 引用。
-func addPicturePlaceholder(doc *DoclingDocument, uri, caption string, parent *RefItem) RefItem {
+// 说明保存为图片说明。
+func addPicturePlaceholder(doc *layoutBuilder, uri, caption string, parent *nodeRef) nodeRef {
 	uri = strings.TrimSpace(uri)
 	ext := strings.ToLower(filepath.Ext(strings.SplitN(strings.SplitN(uri, "?", 2)[0], "#", 2)[0]))
 	mimeType := documentMIMEForExt(ext)
@@ -188,10 +172,10 @@ func addPicturePlaceholder(doc *DoclingDocument, uri, caption string, parent *Re
 	ref := doc.AddPicture(&ImageRef{Mimetype: mimeType, Dpi: defaultImageDPI, Size: &ImageSize{}, URI: uri}, nil, parent)
 	caption = strings.TrimSpace(caption)
 	if caption != "" {
-		captionRef := RefItem{Kind: refTexts, Idx: int64(len(doc.Texts))}
-		doc.Texts = append(doc.Texts, TextItem{
-			SelfRef: captionRef.String(), Parent: &ref, Children: []RefItem{},
-			ContentLayer: LayerBody, Label: LabelCaption, Prov: []ProvenanceItem{},
+		captionRef := nodeRef{Kind: refTexts, Idx: int64(len(doc.Texts))}
+		doc.Texts = append(doc.Texts, textNode{
+			Parent: &ref, Children: []nodeRef{},
+			ContentLayer: LayerBody, Label: LabelCaption, Prov: []sourcePosition{},
 			Orig: caption, Text: caption,
 		})
 		doc.Pictures[ref.Idx].Captions = append(doc.Pictures[ref.Idx].Captions, captionRef)
@@ -201,7 +185,7 @@ func addPicturePlaceholder(doc *DoclingDocument, uri, caption string, parent *Re
 
 // appendMarkdownList 把 goldmark 列表转为 list_group + 逐项 list_item；
 // 列表项内的嵌套列表建子分组挂到该列表项下（对齐 md_backend 嵌套组织）。
-func appendMarkdownList(doc *DoclingDocument, group RefItem, list *ast.List, source []byte) {
+func appendMarkdownList(doc *layoutBuilder, group nodeRef, list *ast.List, source []byte) {
 	ordered := list.IsOrdered()
 	start := 1
 	if list.Start > 0 {
@@ -238,27 +222,6 @@ func markdownListItemText(li ast.Node, source []byte) string {
 		collectMarkdownBlockLines(child, source, &lines)
 	}
 	return strings.TrimSpace(strings.Join(lines, "\n"))
-}
-
-// tableCellsFromRows 把行列表转为 DoclingTableCell 网格：首行 column_header，
-// 偏移 start 闭 end 开（普通单元格 end=start+1）。
-func tableCellsFromRows(rows [][]string) []DoclingTableCell {
-	cells := make([]DoclingTableCell, 0, len(rows)*len(rows[0]))
-	for r, row := range rows {
-		for c, text := range row {
-			cells = append(cells, DoclingTableCell{
-				Text:              text,
-				RowSpan:           1,
-				ColSpan:           1,
-				StartRowOffsetIdx: int64(r),
-				EndRowOffsetIdx:   int64(r + 1),
-				StartColOffsetIdx: int64(c),
-				EndColOffsetIdx:   int64(c + 1),
-				ColumnHeader:      r == 0,
-			})
-		}
-	}
-	return cells
 }
 
 // fencedCodeText 取围栏代码块的代码内容（不含围栏行与语言标记），

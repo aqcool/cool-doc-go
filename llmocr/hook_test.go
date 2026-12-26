@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/unitedrhino/docling"
+	"github.com/aqcool/cool-doc-go"
 )
 
 // fakeClient 捕获请求并返回固定应答。
@@ -32,7 +32,7 @@ func TestOCRHookImageInput(t *testing.T) {
 	client := &fakeClient{response: "# 标题\n正文"}
 	png := []byte("fake-png-bytes")
 	hook := NewOCRHook(client, Options{})
-	result, err := hook(docling.OCRRequest{
+	result, err := hook(cooldoc.OCRRequest{
 		PageNo:       1,
 		MIMEType:     "image/png",
 		Filename:     "scan.png",
@@ -64,12 +64,12 @@ func TestOCRHookImageInput(t *testing.T) {
 	}
 }
 
-// TestOCRHookPDFSinglePage 验证 PDF 请求优先使用 Docling 提供的 PageData。
+// TestOCRHookPDFSinglePage 验证 PDF 请求优先使用 CoolDoc 提供的 PageData。
 func TestOCRHookPDFSinglePage(t *testing.T) {
 	client := &fakeClient{response: "识别文本"}
 	pageData := []byte("%PDF-1.4\nsingle-page\n%%EOF")
 	hook := NewOCRHook(client, Options{})
-	if _, err := hook(docling.OCRRequest{
+	if _, err := hook(cooldoc.OCRRequest{
 		PageNo: 2, MIMEType: "application/pdf", Data: []byte("original-pdf"), PageData: pageData,
 	}); err != nil {
 		t.Fatalf("hook: %v", err)
@@ -90,7 +90,7 @@ func TestOCRHookPDFOriginalFallback(t *testing.T) {
 	client := &fakeClient{response: "识别文本"}
 	hook := NewOCRHook(client, Options{})
 	original := []byte("%PDF-1.4\noriginal\n%%EOF")
-	if _, err := hook(docling.OCRRequest{PageNo: 3, MIMEType: "application/pdf", Data: original}); err != nil {
+	if _, err := hook(cooldoc.OCRRequest{PageNo: 3, MIMEType: "application/pdf", Data: original}); err != nil {
 		t.Fatalf("hook: %v", err)
 	}
 	if !strings.Contains(client.requests[0].Prompt, "原始多页 PDF") ||
@@ -105,7 +105,7 @@ func TestOCRHookBudget(t *testing.T) {
 	hook := NewOCRHook(client, Options{MaxPages: 1})
 	png := []byte("p")
 	for i := 0; i < 3; i++ {
-		result, err := hook(docling.OCRRequest{PageNo: 1, MIMEType: "image/png", Data: png})
+		result, err := hook(cooldoc.OCRRequest{PageNo: 1, MIMEType: "image/png", Data: png})
 		if err != nil {
 			t.Fatalf("call %d: %v", i, err)
 		}
@@ -120,17 +120,17 @@ func TestOCRHookBudget(t *testing.T) {
 
 // TestVisualHookDecode 验证视觉结果去围栏解码与提示词上下文。
 func TestVisualHookDecode(t *testing.T) {
-	items := docling.PDFVisualResult{Items: []docling.PDFVisualItem{{
-		Label: docling.LabelTitle, Text: "标题", Level: 1, Confidence: 0.9,
+	items := cooldoc.PDFVisualResult{Items: []cooldoc.PDFVisualItem{{
+		Label: cooldoc.LabelTitle, Text: "标题", Level: 1, Confidence: 0.9,
 	}}}
 	raw, _ := json.Marshal(items)
 	client := &fakeClient{response: "```json\n" + string(raw) + "\n```"}
 	hook := NewPDFVisualHook(client, Options{})
-	request := docling.PDFVisualRequest{
+	request := cooldoc.PDFVisualRequest{
 		PageNo: 1, MIMEType: "application/pdf", Data: []byte("original"), PageData: []byte("single-page"),
 		Width: 612, Height: 792,
-		Quality: docling.PDFPageQuality{NeedsVisual: true, Reasons: []string{"low_text"}},
-		Prompt:  docling.PDFStructuredVisualPrompt,
+		Quality: cooldoc.PDFPageQuality{NeedsVisual: true, Reasons: []string{"low_text"}},
+		Prompt:  cooldoc.PDFStructuredVisualPrompt,
 	}
 	result, err := hook(request)
 	if err != nil {
@@ -151,13 +151,13 @@ func TestVisualHookDecode(t *testing.T) {
 func TestVisualHookEmbeddedImages(t *testing.T) {
 	client := &fakeClient{response: `{"items":[]}`}
 	hook := NewPDFVisualHook(client, Options{})
-	embedded := docling.PDFVisualImage{
-		Image: &docling.ImageRef{URI: "data:image/png;base64,QUJD", Mimetype: "image/png"},
-		BBox:  &docling.DoclingBBox{L: 10, B: 20, R: 110, T: 120},
+	embedded := cooldoc.PDFVisualImage{
+		Image: &cooldoc.ImageRef{URI: "data:image/png;base64,QUJD", Mimetype: "image/png"},
+		BBox:  &cooldoc.SourceBox{L: 10, B: 20, R: 110, T: 120},
 	}
-	if _, err := hook(docling.PDFVisualRequest{
+	if _, err := hook(cooldoc.PDFVisualRequest{
 		PageNo: 1, MIMEType: "application/pdf", Data: []byte("original"), PageData: []byte("single-page"),
-		EmbeddedImages: []docling.PDFVisualImage{embedded},
+		EmbeddedImages: []cooldoc.PDFVisualImage{embedded},
 		Prompt:         "协议",
 	}); err != nil {
 		t.Fatalf("hook: %v", err)

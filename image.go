@@ -1,8 +1,5 @@
-// image.go 实现图片格式输入（PNG/JPEG/BMP/WEBP）解析为 DoclingDocument：
-// 魔数识别格式后构造单页文档（一页一图，ImageRef 内嵌 data URI）；
-// 无 OCR 时仍产出包含像素尺寸/DPI 的 PictureItem；配置 OCRHook 或兼容的
-// PageOCRHook 时，识别结果经清洗校验后由 ParseMarkdown 结构化并入文档。
-package docling
+// 图片解析保留原始字节的 data URI 和像素尺寸。
+package cooldoc
 
 import (
 	"bytes"
@@ -19,44 +16,29 @@ import (
 // defaultImageDPI 是图片未携带可解析物理分辨率时使用的屏幕基准 DPI。
 const defaultImageDPI int64 = 72
 
-// ParseImage 解析图片字节为 DoclingDocument（无 OCR 钩子的便捷版）。
-func ParseImage(data []byte) (*DoclingDocument, error) {
-	return ParseImageWithOptions(data, PDFOptions{})
-}
+// ParseImage 解析图片尺寸和资源。
+func ParseImage(data []byte) (*Document, error) { return ParseImageWithOptions(data, PDFOptions{}) }
 
-// ParseImageWithOptions 解析图片字节为单页 DoclingDocument：魔数检测
-// PNG/JPEG/BMP/WEBP（其余格式拒绝）；始终产出单页 PictureItem。新旧 OCR
-// 钩子存在时以 pageNo=1 调用，失败或无效不影响图片文档返回。
-func ParseImageWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) {
+// ParseImageWithOptions 在图片后追加可选的 OCR 结果。
+func ParseImageWithOptions(data []byte, opt PDFOptions) (*Document, error) {
 	ext := detectImageExt(data)
 	if ext == "" {
-		return nil, fmt.Errorf("docling: 不支持的图片格式（仅支持 PNG/JPEG/BMP/WEBP）")
+		return nil, fmt.Errorf("cooldoc: 不支持的图片格式（仅支持 PNG/JPEG/BMP/WEBP）")
 	}
 	config, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return nil, fmt.Errorf("docling: 无法读取图片尺寸: %w", err)
+		return nil, fmt.Errorf("cooldoc: 无法读取图片尺寸: %w", err)
 	}
 	if config.Width <= 0 || config.Height <= 0 {
-		return nil, fmt.Errorf("docling: 图片尺寸无效: %dx%d", config.Width, config.Height)
+		return nil, fmt.Errorf("cooldoc: 图片尺寸无效: %dx%d", config.Width, config.Height)
 	}
 	mimeType := ooxmlMediaMime(ext)
 	if opt.MIMEType == "" {
 		opt.MIMEType = mimeType
 	}
-	size := &ImageSize{Width: float64(config.Width), Height: float64(config.Height)}
-	doc := NewDoclingDocument("image")
-	doc.AddPage(1, size.Width, size.Height)
-	prov := []ProvenanceItem{{
-		PageNo: 1,
-		BBox:   &DoclingBBox{L: 0, T: 0, R: size.Width, B: size.Height, CoordOrigin: CoordOriginTopLeft},
-	}}
-	doc.AddPicture(&ImageRef{
-		Mimetype: mimeType,
-		Dpi:      defaultImageDPI,
-		Size:     size,
-		URI:      imageToDataURI(ext, data),
-	}, prov, nil)
-	doc.Meta = &DocMeta{PageCount: 1}
+	doc := NewDocument()
+	doc.Pages = []Page{{Width: float64(config.Width), Height: float64(config.Height)}}
+	doc.add(Block{Type: BlockImage, URI: imageToDataURI(ext, data), Regions: []Region{{Page: 1, Box: &[4]float32{0, 0, 1, 1}}}})
 	if !hasOCRHook(opt) {
 		return doc, nil
 	}
@@ -64,11 +46,17 @@ func ParseImageWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error
 	if !ok {
 		return doc, nil
 	}
-	if sub, subErr := ParseMarkdown([]byte(ocrText)); subErr == nil &&
-		len(sub.Texts)+len(sub.Tables) > 0 {
-		mergeOCRSubDocument(doc, sub, 1)
-	}
+	doc.appendImageOCR(ocrText)
 	return doc, nil
+}
+
+func (doc *Document) appendImageOCR(ocrText string) {
+	if sub, err := ParseMarkdown([]byte(ocrText)); err == nil {
+		for i := range sub.Blocks {
+			sub.Blocks[i].Regions = []Region{{Page: 1}}
+		}
+		doc.appendSection(sub)
+	}
 }
 
 // imageToDataURI 把图片字节编码为 data URI（输入字节本已在内存，

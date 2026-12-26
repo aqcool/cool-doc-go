@@ -1,9 +1,9 @@
-// pdf_test.go 验证 PDF 解析主路径（ParsePDF → DoclingDocument）：
+// pdf_test.go 验证 PDF 解析主路径（ParsePDF → Document）：
 // 手写最小文本型 PDF fixture（PDF 1.4 语法：catalog/pages/font/page/stream/xref），
 // 覆盖标题启发式与层级父挂接、正文元素 prov（页号/BOTTOMLEFT bbox/charspan）、
 // 页面尺寸登记（含负偏移 MediaBox）、扫描件兜底（无 prov text、全空文档报错）、
 // 单页超长正文分段与 prov bbox 并集。
-package docling
+package cooldoc
 
 import (
 	"encoding/json"
@@ -145,15 +145,15 @@ func TestParsePDFCropBoxDropsInvisibleTextAndNormalizesProvenance(t *testing.T) 
 			"BT /F1 10 Tf 150 250 Td (visible text) Tj ET",
 		mediaBox: "[0 0 600 800]", cropBox: "[100 200 500 700]", userUnit: 2,
 	}})
-	doc, err := ParsePDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
+	doc, err := buildPDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
 	if err != nil {
 		t.Fatalf("parse crop text fixture: %v", err)
 	}
-	if strings.Contains(doc.Text(), "hidden crop text") || !strings.Contains(doc.Text(), "visible text") {
-		t.Fatalf("cropped document text=%q", doc.Text())
+	if strings.Contains(doc.document().Text(), "hidden crop text") || !strings.Contains(doc.document().Text(), "visible text") {
+		t.Fatalf("cropped document text=%q", doc.document().Text())
 	}
-	page := doc.Pages["1"]
-	if page.Size == nil || page.Size.Width != 800 || page.Size.Height != 1000 {
+	page := doc.Pages[0]
+	if page.Width != 800 || page.Height != 1000 {
 		t.Fatalf("scaled crop page=%+v", page)
 	}
 	if len(doc.Texts) != 1 || len(doc.Texts[0].Prov) != 1 || doc.Texts[0].Prov[0].BBox == nil {
@@ -232,13 +232,13 @@ func TestPDFHeadingRankChecksEveryLine(t *testing.T) {
 	}
 }
 
-// TestParsePDFDoclingStructure 验证主路径：标题启发式识别与层级父挂接、
+// TestParsePDFLayoutStructure 验证主路径：标题启发式识别与层级父挂接、
 // 正文元素 prov（页号/BOTTOMLEFT bbox/charspan）、页面尺寸登记，
 // 以及树结构可被简化器消费（正文携带祖先标题章节路径）。
 // fixture 坐标约定：正文 10pt/标题 18pt、14pt，字体全 500 字宽（字符宽 0.5×字号）。
 // 首页正文凑足 15 行（不小于 knowledgePDFCoverMaxHomeLines），
 // 避免首页命中封面主标题识别（其要求首页行数 <15）。
-func TestParsePDFDoclingStructure(t *testing.T) {
+func TestParsePDFLayoutStructure(t *testing.T) {
 	var sb strings.Builder
 	sb.WriteString("BT /F1 18 Tf 72 720 Td (Introduction) Tj ET\n")
 	sb.WriteString("BT /F1 10 Tf 72 690 Td (This is the first body line.) Tj ET\n")
@@ -255,7 +255,7 @@ func TestParsePDFDoclingStructure(t *testing.T) {
 			mediaBox: "[-20 -30 592 762]",
 		},
 	})
-	doc, err := ParsePDF(data)
+	doc, err := buildPDF(data)
 	if err != nil {
 		t.Fatalf("ParsePDF: %v", err)
 	}
@@ -273,10 +273,10 @@ func TestParsePDFDoclingStructure(t *testing.T) {
 		t.Fatalf("texts[2] = %+v, want Details level 2", h2)
 	}
 	// 一级标题挂 body；二级标题挂最近一级标题（跳级不补分组）
-	if h1.Parent == nil || h1.Parent.String() != "#/body" {
+	if h1.Parent == nil || h1.Parent.String() != "body-1" {
 		t.Fatalf("h1 parent = %+v, want #/body", h1.Parent)
 	}
-	if h2.Parent == nil || h2.Parent.String() != "#/texts/0" {
+	if h2.Parent == nil || h2.Parent.String() != "texts-1" {
 		t.Fatalf("h2 parent = %+v, want #/texts/0", h2.Parent)
 	}
 
@@ -302,7 +302,7 @@ func TestParsePDFDoclingStructure(t *testing.T) {
 	if body1.Label != LabelText || body1.Text != wantText {
 		t.Fatalf("texts[1] = %+v, want %q", body1, wantText)
 	}
-	if body1.Parent == nil || body1.Parent.String() != "#/texts/0" {
+	if body1.Parent == nil || body1.Parent.String() != "texts-1" {
 		t.Fatalf("body1 parent = %+v, want #/texts/0", body1.Parent)
 	}
 	if len(body1.Prov) != 1 {
@@ -328,7 +328,7 @@ func TestParsePDFDoclingStructure(t *testing.T) {
 	if body2.Text != "Body under details." {
 		t.Fatalf("texts[3] text = %q, want 'Body under details.'", body2.Text)
 	}
-	if body2.Parent == nil || body2.Parent.String() != "#/texts/2" {
+	if body2.Parent == nil || body2.Parent.String() != "texts-3" {
 		t.Fatalf("body2 parent = %+v, want #/texts/2", body2.Parent)
 	}
 	if len(body2.Prov) != 1 || body2.Prov[0].PageNo != 2 {
@@ -336,18 +336,18 @@ func TestParsePDFDoclingStructure(t *testing.T) {
 	}
 
 	// 页面尺寸：MediaBox 右上-左下差值（页 2 为负偏移 MediaBox）
-	p1, ok := doc.Pages["1"]
-	if !ok || p1.Size == nil || p1.Size.Width != 612 || p1.Size.Height != 792 {
+	p1 := doc.Pages[0]
+	if p1.Width != 612 || p1.Height != 792 {
 		t.Fatalf("page 1 = %+v, want 612x792", p1)
 	}
-	p2 := doc.Pages["2"]
-	if p2.Size == nil || p2.Size.Width != 612 || p2.Size.Height != 792 {
+	p2 := doc.Pages[1]
+	if p2.Width != 612 || p2.Height != 792 {
 		t.Fatalf("page 2 = %+v, want 612x792 (from negative-offset MediaBox)", p2)
 	}
 
 	// 树结构可被简化器消费：正文块携带祖先标题章节路径
 	var body2Path string
-	for _, it := range ToContentList(doc, SourceGolight) {
+	for _, it := range ToContentList(doc.document(), SourceGolight) {
 		if it.Text == "Body under details." {
 			body2Path = strings.Join(it.SectionPath, ">")
 		}
@@ -367,7 +367,7 @@ func TestParsePDFBodyChunkSegments(t *testing.T) {
 		fmt.Fprintf(&sb, "BT /F1 10 Tf 72 %g Td (Body line padding text %03d) Tj ET\n", y, i)
 	}
 	data := buildTestPDF(t, []testPDFPage{{content: sb.String()}})
-	doc, err := ParsePDF(data)
+	doc, err := buildPDF(data)
 	if err != nil {
 		t.Fatalf("ParsePDF: %v", err)
 	}
@@ -408,8 +408,8 @@ func TestParsePDFFallbackBlocks(t *testing.T) {
 		{line: pdfLine{Text: "OCR fallback page one", PageIdx: 1, Fallback: true}},
 		{line: pdfLine{Text: "big fake heading", MaxFontSize: 30, PageIdx: 2, Fallback: true}},
 	})
-	doc := NewDoclingDocument("pdf")
-	buildPDFDoclingDocument(blocks, doc)
+	doc := newLayout("pdf")
+	buildPDFLayout(blocks, doc)
 	if len(doc.Texts) != 3 {
 		t.Fatalf("expected 3 texts (1 heading + 2 fallback blocks), got %d: %+v", len(doc.Texts), doc.Texts)
 	}
@@ -421,7 +421,7 @@ func TestParsePDFFallbackBlocks(t *testing.T) {
 		if len(tx.Prov) != 0 {
 			t.Fatalf("texts[%d] prov = %+v, want empty (fallback has no coordinates)", i+1, tx.Prov)
 		}
-		if tx.Parent == nil || tx.Parent.String() != "#/texts/0" {
+		if tx.Parent == nil || tx.Parent.String() != "texts-1" {
 			t.Fatalf("texts[%d] parent = %+v, want #/texts/0", i+1, tx.Parent)
 		}
 	}
@@ -456,7 +456,7 @@ func TestParsePDFPageHeaderFooter(t *testing.T) {
 		}
 		pages = append(pages, testPDFPage{content: content})
 	}
-	doc, err := ParsePDF(buildTestPDF(t, pages))
+	doc, err := buildPDF(buildTestPDF(t, pages))
 	if err != nil {
 		t.Fatalf("ParsePDF: %v", err)
 	}
@@ -469,7 +469,7 @@ func TestParsePDFPageHeaderFooter(t *testing.T) {
 		if tx.Label != LabelPageHeader || tx.Text != "Quarterly Protocol Header" {
 			t.Fatalf("texts[%d] = %+v, want page_header 'Quarterly Protocol Header'", idx, tx)
 		}
-		if tx.Parent == nil || tx.Parent.String() != "#/furniture" || tx.ContentLayer != LayerFurniture {
+		if tx.Parent == nil || tx.Parent.String() != "furniture-1" || tx.ContentLayer != LayerFurniture {
 			t.Fatalf("texts[%d] parent/layer = %+v/%s, want furniture", idx, tx.Parent, tx.ContentLayer)
 		}
 	}
@@ -478,7 +478,7 @@ func TestParsePDFPageHeaderFooter(t *testing.T) {
 		if tx.Label != LabelPageFooter || tx.Text != "Fixed Footer Notice" {
 			t.Fatalf("texts[%d] = %+v, want page_footer 'Fixed Footer Notice'", idx, tx)
 		}
-		if tx.Parent == nil || tx.Parent.String() != "#/furniture" || tx.ContentLayer != LayerFurniture {
+		if tx.Parent == nil || tx.Parent.String() != "furniture-1" || tx.ContentLayer != LayerFurniture {
 			t.Fatalf("texts[%d] parent/layer = %+v/%s, want furniture", idx, tx.Parent, tx.ContentLayer)
 		}
 	}
@@ -498,12 +498,12 @@ func TestParsePDFPageHeaderFooter(t *testing.T) {
 		}
 	}
 	// 页眉页脚不进章节路径：页 2 正文路径只有 Overview，且挂 Overview 下
-	if doc.Texts[5].Parent == nil || doc.Texts[5].Parent.String() != "#/texts/4" {
+	if doc.Texts[5].Parent == nil || doc.Texts[5].Parent.String() != "texts-5" {
 		t.Fatalf("page2 body parent = %+v, want #/texts/4 (Overview)", doc.Texts[5].Parent)
 	}
 	var headerItemOK, footerItemOK bool
 	var bodyPath string
-	for _, it := range ToContentList(doc, SourceGolight) {
+	for _, it := range ToContentList(doc.document(), SourceGolight) {
 		switch it.Text {
 		case "Quarterly Protocol Header":
 			headerItemOK = it.Type == ItemTypeText && it.Label == "page_header"
@@ -522,7 +522,7 @@ func TestParsePDFPageHeaderFooter(t *testing.T) {
 }
 
 // TestParsePDFTableMixedWithBody 验证坐标表格在正文流中的原位结构化：连续三行
-// 三列生成一个 TableItem，被消费的单元格文字不再重复生成 TextItem，表格前后
+// 三列生成一个 tableNode，被消费的单元格文字不再重复生成 textNode，表格前后
 // 正文仍按页面阅读顺序保留。
 func TestParsePDFTableMixedWithBody(t *testing.T) {
 	content := "BT /F1 10 Tf 50 740 Td (Report introduction.) Tj ET\n" +
@@ -536,7 +536,7 @@ func TestParsePDFTableMixedWithBody(t *testing.T) {
 		"BT /F1 10 Tf 200 660 Td (West) Tj ET\n" +
 		"BT /F1 10 Tf 350 660 Td (88) Tj ET\n" +
 		"BT /F1 10 Tf 50 620 Td (Report conclusion.) Tj ET\n"
-	doc, err := ParsePDF(buildTestPDF(t, []testPDFPage{{content: content}}))
+	doc, err := buildPDF(buildTestPDF(t, []testPDFPage{{content: content}}))
 	if err != nil {
 		t.Fatalf("ParsePDF: %v", err)
 	}
@@ -556,7 +556,7 @@ func TestParsePDFTableMixedWithBody(t *testing.T) {
 			t.Fatalf("table text duplicated in text item: %+v", text)
 		}
 	}
-	items := ToContentList(doc, SourceGolight)
+	items := ToContentList(doc.document(), SourceGolight)
 	if len(items) != 3 || items[0].Text != "Report introduction." ||
 		items[1].Type != ItemTypeTable || !strings.Contains(items[1].TableBody, "Alice") ||
 		items[2].Text != "Report conclusion." {
@@ -582,7 +582,7 @@ func TestParsePDFDocumentIndexTOC(t *testing.T) {
 		fmt.Fprintf(&sb, "BT /F1 14 Tf 72 %g Td (%s............%s) Tj ET\n", float64(700-20*i), e.title, e.page)
 	}
 	sb.WriteString("BT /F1 10 Tf 72 600 Td (Body after toc region.) Tj ET\n")
-	doc, err := ParsePDF(buildTestPDF(t, []testPDFPage{{content: page0}, {content: sb.String()}}))
+	doc, err := buildPDF(buildTestPDF(t, []testPDFPage{{content: page0}, {content: sb.String()}}))
 	if err != nil {
 		t.Fatalf("ParsePDF: %v", err)
 	}
@@ -611,7 +611,7 @@ func TestParsePDFDocumentIndexTOC(t *testing.T) {
 	}
 	// 简化器产物：目录行归通用 text 且 label 透传，章节路径为空（组名不入路径）
 	var tocItems int
-	for _, it := range ToContentList(doc, SourceGolight) {
+	for _, it := range ToContentList(doc.document(), SourceGolight) {
 		if it.Label != "document_index" {
 			continue
 		}
@@ -647,7 +647,7 @@ func TestParsePDFCoverTitle(t *testing.T) {
 			content: "BT /F1 10 Tf 72 600 Td (Tail body page.) Tj ET\n",
 		},
 	})
-	doc, err := ParsePDF(data)
+	doc, err := buildPDF(data)
 	if err != nil {
 		t.Fatalf("ParsePDF: %v", err)
 	}
@@ -658,7 +658,7 @@ func TestParsePDFCoverTitle(t *testing.T) {
 	if title.Label != LabelTitle || title.Text != "My Great Protocol Title" {
 		t.Fatalf("texts[0] = %+v, want title 'My Great Protocol Title'", title)
 	}
-	if title.Parent == nil || title.Parent.String() != "#/body" {
+	if title.Parent == nil || title.Parent.String() != "body-1" {
 		t.Fatalf("title parent = %+v, want #/body", title.Parent)
 	}
 	if p := title.Prov; len(p) != 1 || p[0].PageNo != 1 || p[0].BBox.T != 720 {
@@ -672,19 +672,17 @@ func TestParsePDFCoverTitle(t *testing.T) {
 	// 后续页面标题正常：ChapterOne level 1 挂 body（26pt title 不挤占层级）
 	h := doc.Texts[2]
 	if h.Label != LabelSectionHeader || h.TextLevel != 1 || h.Text != "Chapter One" {
-		t.Fatalf("texts[2] = %+v, want 'Chapter One' level 1", h)
+		t.Fatalf("texts[2] = %+v, want title and chapter level 1", h)
 	}
-	if h.Parent == nil || h.Parent.String() != "#/body" {
+	if h.Parent == nil || h.Parent.String() != "body-1" {
 		t.Fatalf("heading parent = %+v, want #/body", h.Parent)
 	}
-	if doc.Texts[3].Parent == nil || doc.Texts[3].Parent.String() != "#/texts/2" {
+	if doc.Texts[3].Parent == nil || doc.Texts[3].Parent.String() != "texts-3" {
 		t.Fatalf("page2 body parent = %+v, want #/texts/2", doc.Texts[3].Parent)
 	}
-	// title 按简化器现状入栈：title 自身路径含自身；封面正文与后续章节
-	// 的路径由树祖先链推导（title 是 body 直接子节点，不在其祖先链上，
-	// 后续内容仅携带章节标题链）
+	// 平铺的布局中，文档标题为后续章节提供上下文。
 	var titlePath, coverPath, tailPath string
-	for _, it := range ToContentList(doc, SourceGolight) {
+	for _, it := range ToContentList(doc.document(), SourceGolight) {
 		switch {
 		case it.Text == "My Great Protocol Title":
 			titlePath = strings.Join(it.SectionPath, ">")
@@ -697,11 +695,11 @@ func TestParsePDFCoverTitle(t *testing.T) {
 	if titlePath != "My Great Protocol Title" {
 		t.Fatalf("title path = %q, want My Great Protocol Title (title kept in path stack)", titlePath)
 	}
-	if coverPath != "" {
-		t.Fatalf("cover line path = %q, want empty (title not an ancestor of body siblings)", coverPath)
+	if coverPath != titlePath {
+		t.Fatalf("cover line path = %q, want document title", coverPath)
 	}
-	if tailPath != "Chapter One" {
-		t.Fatalf("tail body path = %q, want 'Chapter One'", tailPath)
+	if tailPath != titlePath+">Chapter One" {
+		t.Fatalf("tail body path = %q, want title and chapter", tailPath)
 	}
 }
 
@@ -733,7 +731,7 @@ func TestTextGarbageRatio(t *testing.T) {
 // 填充 Item.Label；formula 由 type=equation 表达、text/paragraph 不填；
 // label 缺省时 JSON 序列化不出现在产物（向后兼容）。
 func TestContentListLabelPassthrough(t *testing.T) {
-	doc := NewDoclingDocument("test")
+	doc := newLayout("test")
 	doc.AddText(LabelPageHeader, "h", nil, nil)
 	doc.AddText(LabelPageFooter, "f", nil, nil)
 	doc.AddText(LabelDocumentIndex, "idx", nil, nil)
@@ -746,7 +744,7 @@ func TestContentListLabelPassthrough(t *testing.T) {
 	doc.AddText(LabelParagraph, "para", nil, nil)
 	doc.AddText(LabelText, "plain", nil, nil)
 	got := map[string]Item{}
-	for _, it := range ToContentList(doc, SourceGolight) {
+	for _, it := range ToContentList(doc.document(), SourceGolight) {
 		got[it.Text] = it
 	}
 	checks := []struct {
@@ -759,7 +757,7 @@ func TestContentListLabelPassthrough(t *testing.T) {
 		{"idx", "document_index", ItemTypeText},
 		{"item", "list_item", ItemTypeText},
 		{"```go\ncode\n```", "code", ItemTypeText},
-		{"cb", "checkbox_selected", ItemTypeText},
+		{"[x] cb", "list_item", ItemTypeText},
 		{"cap", "caption", ItemTypeText},
 		{"x=1", "", ItemTypeEquation},
 		{"para", "", ItemTypeText},

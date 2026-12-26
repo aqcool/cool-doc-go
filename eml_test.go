@@ -1,13 +1,12 @@
-// eml_test.go 验证 EML 解析：Subject/引用头与 DocMeta、multipart 递归
+// eml_test.go 验证 EML 解析：Subject/引用头、multipart 递归
 // （text/plain + text/html + message/rfc822 嵌套）、base64 正文解码、
 // 畸形输入报错与 ParseByExt 注册。
-package docling
+package cooldoc
 
 import (
 	"encoding/base64"
 	"strings"
 	"testing"
-	"time"
 )
 
 // buildMultipartEML 构造 multipart/mixed 样例邮件：text/plain + text/html +
@@ -43,8 +42,7 @@ func buildMultipartEML(t *testing.T, extraParts ...string) []byte {
 	return []byte(b.String())
 }
 
-// TestParseEMLEndToEnd 验证完整链路：Subject 标题项与 Meta（Title/Author/
-// CreatedAt）、From/To/Date 键值文本项、三类 part 的正文并入与嵌套邮件递归，
+// TestParseEMLEndToEnd 验证完整链路：Subject 标题项、From/To/Date 键值文本项、三类 part 的正文并入与嵌套邮件递归，
 // 以及 ParseByExt 对 .eml 的注册。
 func TestParseEMLEndToEnd(t *testing.T) {
 	doc, err := ParseEML(buildMultipartEML(t))
@@ -52,8 +50,8 @@ func TestParseEMLEndToEnd(t *testing.T) {
 		t.Fatalf("ParseEML: %v", err)
 	}
 	// 标题项：Subject 解码为中文且产出 label=title 的首个元素
-	if len(doc.Texts) == 0 || doc.Texts[0].Label != LabelTitle || doc.Texts[0].Text != "项目周报" {
-		t.Fatalf("subject title wrong: %+v", doc.Texts)
+	if len(doc.Blocks) == 0 || doc.Blocks[0].Type != BlockTitle || doc.Blocks[0].Text != "项目周报" {
+		t.Fatalf("subject title wrong: %+v", doc.Blocks)
 	}
 	// 引用头键值文本项
 	joined := doc.Text()
@@ -66,18 +64,7 @@ func TestParseEMLEndToEnd(t *testing.T) {
 			t.Fatalf("missing header item %q in:\n%s", want, joined)
 		}
 	}
-	// Meta：Author 取 From 显示名，CreatedAt 归一 RFC3339 UTC
-	if doc.Meta == nil {
-		t.Fatal("meta should not be nil")
-	}
-	if doc.Meta.Title != "项目周报" || doc.Meta.Subject != "项目周报" || doc.Meta.Author != "Zhang San" {
-		t.Fatalf("meta wrong: %+v", doc.Meta)
-	}
-	wantTime, _ := time.Parse(time.RFC3339, "2026-09-07T02:00:00Z")
-	gotTime, err := time.Parse(time.RFC3339, doc.Meta.CreatedAt)
-	if err != nil || !gotTime.Equal(wantTime) {
-		t.Fatalf("CreatedAt = %q, want 2026-09-07T02:00:00Z (%v)", doc.Meta.CreatedAt, err)
-	}
+	checkDocument(t, "mail", doc)
 	// 正文：text/plain 原文、text/html 提取文本、嵌套邮件 Subject 标题与正文
 	for _, want := range []string{"本周进展：完成 P0 能力补齐。", "风险说明：接口联调延期。", "内层邮件正文。"} {
 		if !strings.Contains(joined, want) {
@@ -85,13 +72,13 @@ func TestParseEMLEndToEnd(t *testing.T) {
 		}
 	}
 	var sawForwardTitle bool
-	for _, txt := range doc.Texts {
-		if txt.Label == LabelTitle && txt.Text == "转发周报" {
+	for _, txt := range doc.Blocks {
+		if txt.Type == BlockTitle && txt.Text == "转发周报" {
 			sawForwardTitle = true
 		}
 	}
 	if !sawForwardTitle {
-		t.Fatalf("nested eml subject title missing: %+v", doc.Texts)
+		t.Fatalf("nested eml subject title missing: %+v", doc.Blocks)
 	}
 	// ParseByExt 注册 .eml
 	if _, err := ParseByExt("邮件.eml", buildMultipartEML(t)); err != nil {
@@ -164,8 +151,8 @@ func TestParseEMLPlainFallback(t *testing.T) {
 	if !strings.Contains(doc.Text(), "这是正文第一行。") || !strings.Contains(doc.Text(), "这是第二行。") {
 		t.Fatalf("plain body missing:\n%s", doc.Text())
 	}
-	if doc.Meta == nil || doc.Meta.Title != "simple" {
-		t.Fatalf("meta wrong: %+v", doc.Meta)
+	if len(doc.Blocks) == 0 || doc.Blocks[0].Type != BlockTitle || doc.Blocks[0].Text != "simple" {
+		t.Fatalf("title missing: %+v", doc.Blocks)
 	}
 }
 

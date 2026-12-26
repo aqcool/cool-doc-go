@@ -1,18 +1,21 @@
 // cad_test.go 覆盖 CAD（DWG/DXF）解析后端：格式识别分派（DWG 版本串 /
 // DXF ASCII / DXF 二进制哨兵 / 非法数据拒绝）、文档结构（页数=图框数或
-// 兜底 1 页、图名节标题、PictureItem PNG data URI、文本 provenance）、
-// ParseByExt 路由与 origin MIME、Markdown/JSON 导出，并沿用仓库约定
-// 接入可选的官方 Docling Core schema 校验（DOCLING_PYTHON）。
-package docling
+// 兜底 1 页、图名节标题、pictureNode PNG data URI、文本 provenance）、
+// ParseByExt 路由及 Markdown 和 JSON 导出。
+package cooldoc
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
+
+	"golang.org/x/image/font/opentype"
 )
 
 // readCADFixture 读取仓库 testdata 下的 CAD 样例；样例随仓库分发，
@@ -85,7 +88,7 @@ func TestParseCADRejectsGarbage(t *testing.T) {
 }
 
 // TestParseCADWholeFallback 验证无图框样例的兜底结构：单页整图、图名
-// 节标题、整幅渲染 PNG 的 PictureItem 与带 provenance 的图纸文本。
+// 节标题、整幅渲染 PNG 的 pictureNode 与带 provenance 的图纸文本。
 // lw_example2018.dwg 另有图纸文本可断言文本条数与 bbox 结构。
 func TestParseCADWholeFallback(t *testing.T) {
 	cases := []struct {
@@ -99,7 +102,7 @@ func TestParseCADWholeFallback(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.filename, func(t *testing.T) {
 			data := readCADFixture(t, tc.filename)
-			doc, err := ParseCADWithOptions(data, PDFOptions{Filename: tc.filename})
+			doc, err := buildCADWithOptions(data, PDFOptions{Filename: tc.filename})
 			if err != nil {
 				t.Fatalf("解析失败: %v", err)
 			}
@@ -112,12 +115,12 @@ func TestParseCADWholeFallback(t *testing.T) {
 			if len(doc.Pages) != 1 {
 				t.Fatalf("兜底页数 = %d, 期望 1", len(doc.Pages))
 			}
-			page := doc.Pages["1"]
-			if page.Size == nil || page.Size.Width <= 0 || page.Size.Height <= 0 {
-				t.Fatalf("页面尺寸无效: %+v", page.Size)
+			page := doc.Pages[0]
+			if page.Width <= 0 || page.Height <= 0 {
+				t.Fatalf("页面尺寸无效: %+v", page)
 			}
 			if doc.Meta == nil || doc.Meta.PageCount != 1 {
-				t.Fatalf("DocMeta.PageCount 应为 1: %+v", doc.Meta)
+				t.Fatalf("sourceMeta.PageCount 应为 1: %+v", doc.Meta)
 			}
 			// 图名节标题：section_header 恰 1 个且与分组名一致
 			headers := 0
@@ -140,22 +143,22 @@ func TestParseCADWholeFallback(t *testing.T) {
 			if len(doc.Groups) != 1 || doc.Groups[0].Name != doc.Texts[0].Text {
 				t.Fatalf("应存在与图名一致的 section 分组: groups=%d", len(doc.Groups))
 			}
-			// PictureItem：整幅渲染 PNG，URI 为 data URI，尺寸与页面一致
+			// pictureNode：整幅渲染 PNG，URI 为 data URI，尺寸与页面一致
 			if len(doc.Pictures) != 1 {
-				t.Fatalf("PictureItem 数 = %d, 期望 1", len(doc.Pictures))
+				t.Fatalf("pictureNode 数 = %d, 期望 1", len(doc.Pictures))
 			}
 			pic := doc.Pictures[0]
 			if pic.Image == nil || pic.Image.Mimetype != "image/png" {
-				t.Fatalf("PictureItem 应为 image/png: %+v", pic.Image)
+				t.Fatalf("pictureNode 应为 image/png: %+v", pic.Image)
 			}
 			if !strings.HasPrefix(pic.Image.URI, "data:image/png;base64,") {
 				t.Fatalf("URI 前缀错误: %q", pic.Image.URI[:min(40, len(pic.Image.URI))])
 			}
-			if pic.Image.Size == nil || pic.Image.Size.Width != page.Size.Width || pic.Image.Size.Height != page.Size.Height {
-				t.Fatalf("图片尺寸应与页面一致: %+v vs %+v", pic.Image.Size, page.Size)
+			if pic.Image.Size == nil || pic.Image.Size.Width != page.Width || pic.Image.Size.Height != page.Height {
+				t.Fatalf("图片尺寸应与页面一致: %+v vs %+v", pic.Image.Size, page)
 			}
 			if len(pic.Prov) != 1 || pic.Prov[0].PageNo != 1 || pic.Prov[0].BBox == nil {
-				t.Fatalf("PictureItem prov 应整页归第 1 页: %+v", pic.Prov)
+				t.Fatalf("pictureNode prov 应整页归第 1 页: %+v", pic.Prov)
 			}
 			// 图纸文本：条数下限 + provenance bbox 结构
 			texts := 0
@@ -184,7 +187,7 @@ func TestParseCADWholeFallback(t *testing.T) {
 // 图框序号对齐、每页图名标题 + 渲染 PNG + 框内文本按图框归属。
 func TestParseCADMultiSheet(t *testing.T) {
 	data := readCADFixture(t, "frame_two.dxf")
-	doc, err := ParseCADWithOptions(data, PDFOptions{Filename: "frame_two.dxf"})
+	doc, err := buildCADWithOptions(data, PDFOptions{Filename: "frame_two.dxf"})
 	if err != nil {
 		t.Fatalf("解析失败: %v", err)
 	}
@@ -192,7 +195,7 @@ func TestParseCADMultiSheet(t *testing.T) {
 		t.Fatalf("页数 = %d, 期望 2（图框数）", len(doc.Pages))
 	}
 	if doc.Meta == nil || doc.Meta.PageCount != 2 {
-		t.Fatalf("DocMeta.PageCount 应为 2: %+v", doc.Meta)
+		t.Fatalf("sourceMeta.PageCount 应为 2: %+v", doc.Meta)
 	}
 	// 每页一个 section 分组（图名）+ 一张渲染 PNG
 	if len(doc.Groups) != 2 || len(doc.Pictures) != 2 {
@@ -204,12 +207,12 @@ func TestParseCADMultiSheet(t *testing.T) {
 		if pageNo != int64(i+1) {
 			t.Fatalf("图片页号 = %d, 期望 %d", pageNo, i+1)
 		}
-		page := doc.Pages[pageNoKey(pageNo)]
+		page := doc.Pages[pageNo-1]
 		if pic.Image == nil || pic.Image.Mimetype != "image/png" ||
 			!strings.HasPrefix(pic.Image.URI, "data:image/png;base64,") {
 			t.Fatalf("图片 %d 应为 PNG data URI: %+v", i, pic.Image)
 		}
-		if pic.Image.Size == nil || pic.Image.Size.Width != page.Size.Width || pic.Image.Size.Height != page.Size.Height {
+		if pic.Image.Size == nil || pic.Image.Size.Width != page.Width || pic.Image.Size.Height != page.Height {
 			t.Fatalf("图片 %d 尺寸应与页面一致", i)
 		}
 	}
@@ -223,8 +226,8 @@ func TestParseCADMultiSheet(t *testing.T) {
 					t.Fatalf("文本 %q 应归第 %d 页, 实际第 %d 页", needle, wantPage, tx.Prov[0].PageNo)
 				}
 				bbox := tx.Prov[0].BBox
-				page := doc.Pages[pageNoKey(wantPage)]
-				if bbox == nil || bbox.L < 0 || bbox.T < 0 || bbox.R > page.Size.Width+1 || bbox.B > page.Size.Height+1 {
+				page := doc.Pages[wantPage-1]
+				if bbox == nil || bbox.L < 0 || bbox.T < 0 || bbox.R > page.Width+1 || bbox.B > page.Height+1 {
 					t.Fatalf("文本 %q bbox 应落在页面内: %+v", needle, bbox)
 				}
 				return
@@ -236,7 +239,7 @@ func TestParseCADMultiSheet(t *testing.T) {
 	assertTextOnPage("SHEET-TWO DIAGRAM", 2)
 
 	// Markdown 导出（export 路径）含图名与图纸文本
-	md := doc.ToMarkdown()
+	md := doc.document().ToMarkdown()
 	if !strings.Contains(md, "# FRAME") {
 		t.Fatalf("Markdown 应含图名标题: %.200s", md)
 	}
@@ -245,26 +248,17 @@ func TestParseCADMultiSheet(t *testing.T) {
 	}
 
 	// JSON 导出合法
-	raw, err := json.Marshal(doc)
+	raw, err := json.Marshal(doc.document())
 	if err != nil {
 		t.Fatalf("JSON 序列化失败: %v", err)
 	}
 	if !json.Valid(raw) {
 		t.Fatal("JSON 导出非法")
 	}
-	// 沿用仓库约定接入可选官方 schema 校验（未配置 DOCLING_PYTHON 时跳过）
-	validateDocumentWithDoclingCore110ForTest(t, "cad-frame-two", doc)
+	checkLayoutRoundTrip(t, "cad-frame-two", doc)
 }
 
-// pageNoKey 页号 → pages map 键（字符串化数字，Docling 协议口径，
-// 与 AddPage 的 fmt.Sprintf("%d") 一致）。
-func pageNoKey(pageNo int64) string {
-	return strconv.FormatInt(pageNo, 10)
-}
-
-// TestParseByExtCADRouting 验证统一入口按扩展名路由到 CAD 后端：
-// origin MIME 按 .dwg/.dxf/.dxfb 区分，文档名取主干名，非法 DWG 数据
-// 明确报错。
+// TestParseByExtCADRouting 验证 CAD 扩展名路由和错误处理。
 func TestParseByExtCADRouting(t *testing.T) {
 	dwg := readCADFixture(t, "lw_example2018.dwg")
 	dxf := readCADFixture(t, "frame_two.dxf")
@@ -272,13 +266,11 @@ func TestParseByExtCADRouting(t *testing.T) {
 	cases := []struct {
 		filename    string
 		data        []byte
-		wantMIME    string
 		wantErrText string
 	}{
-		{filename: "平面图.dwg", data: dwg, wantMIME: "image/vnd.dwg"},
-		{filename: "平面图.dxf", data: dxf, wantMIME: "image/vnd.dxf"},
-		// .dxfb 与 .dxf 同 MIME：二进制只是编码差异
-		{filename: "平面图.dxfb", data: dxf, wantMIME: "image/vnd.dxf"},
+		{filename: "平面图.dwg", data: dwg},
+		{filename: "平面图.dxf", data: dxf},
+		{filename: "平面图.dxfb", data: dxf},
 		{filename: "bad.dwg", data: []byte("junk"), wantErrText: "无法识别 CAD 格式"},
 	}
 	for _, tc := range cases {
@@ -293,11 +285,8 @@ func TestParseByExtCADRouting(t *testing.T) {
 			if err != nil {
 				t.Fatalf("解析失败: %v", err)
 			}
-			if doc.Origin == nil || doc.Origin.Mimetype != tc.wantMIME {
-				t.Fatalf("origin MIME = %+v, 期望 %q", doc.Origin, tc.wantMIME)
-			}
-			if doc.Name != "平面图" {
-				t.Fatalf("doc.Name = %q, 期望主干名 %q", doc.Name, "平面图")
+			if len(doc.Pages) == 0 || len(doc.Blocks) == 0 {
+				t.Fatal("missing CAD layout")
 			}
 		})
 	}
@@ -314,11 +303,66 @@ func TestParseCADBinaryDXFRouting(t *testing.T) {
 	}
 }
 
-// TestExamplesCadGolden 是 examples/cad 对照集的端到端回归：sample.dwg
-// 经 ParseByExtToMarkdown 的输出必须与 sample.expected.md 逐字一致。
-// 样例源文件是真实 DWG 二进制（非代码构造），因此不进 examples_test.go
-// 的 examplesSources 合成清单，独立在此对照；-update 复用全局
-// updateExamples 标志重建期望输出，源文件保持原样。
+func TestCADFont(t *testing.T) {
+	path, cleanup := cadFontPath()
+	data, err := os.ReadFile(path)
+	cleanup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("未清理临时字体")
+	}
+	font, err := opentype.Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range "图纸建筑结构说明，。ABC123φΦΩ⌀±°℃" {
+		idx, err := font.GlyphIndex(nil, r)
+		if err != nil || idx == 0 {
+			t.Errorf("缺少字形 %c: %v", r, err)
+		}
+	}
+}
+
+func TestCADChineseLabels(t *testing.T) {
+	dxf := strings.Replace(string(readCADFixture(t, "frame_two.dxf")), "AC1009", "AC1021", 1)
+	render := func(label string) string {
+		doc, err := ParseCAD([]byte(strings.Replace(dxf, "SHEET-ONE PLAN", label, 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(doc.ToMarkdown(), label) {
+			t.Fatalf("未提取标注 %q", label)
+		}
+		for _, b := range doc.Blocks {
+			if b.Type == BlockImage && b.URI != "" {
+				return b.URI
+			}
+		}
+		t.Fatal("缺少图框预览")
+		return ""
+	}
+	if render("建筑图") == render("结构图") {
+		t.Fatal("不同中文标注渲染成相同图像")
+	}
+}
+
+func TestCADFontFallback(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+	for _, key := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(key, missing)
+	}
+	doc, err := ParseCAD(readCADFixture(t, "frame_two.dxf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Pages) != 2 || !strings.Contains(doc.ToMarkdown(), "SHEET-ONE PLAN") {
+		t.Fatal("临时目录不可写时应保留图框和文字")
+	}
+}
+
+// 真实 DWG 样例独立于可合成的 examplesSources，-update 仅更新 Markdown。
 func TestExamplesCadGolden(t *testing.T) {
 	const (
 		dir      = "examples/cad"
@@ -329,10 +373,11 @@ func TestExamplesCadGolden(t *testing.T) {
 	if err != nil {
 		t.Fatalf("读取样例 %s: %v", sample, err)
 	}
-	markdown, err := ParseByExtToMarkdown(sample, data)
+	doc, err := ParseByExt(sample, data)
 	if err != nil {
 		t.Fatalf("解析样例: %v", err)
 	}
+	markdown := doc.ToMarkdown()
 	expectedPath := filepath.Join(dir, expected)
 	if *updateExamples {
 		if err := os.WriteFile(expectedPath, []byte(markdown), 0o644); err != nil {
@@ -344,7 +389,66 @@ func TestExamplesCadGolden(t *testing.T) {
 	if err != nil {
 		t.Fatalf("读取期望输出（首次生成请运行 go test -run TestExamplesCadGolden -update）: %v", err)
 	}
-	if markdown != string(want) {
-		t.Fatalf("Markdown 输出与 %s 不一致（重跑 go test -run TestExamplesCadGolden -update 重建）", expected)
+	t.Run("文字", func(t *testing.T) {
+		// 仅剥离图像载荷，保留 Markdown 图片位置、标题和所有重复行。
+		before, rest, ok := strings.Cut(string(want), "![](")
+		_, after, end := strings.Cut(rest, ")")
+		if !ok || !end || len(doc.Blocks) < 2 || markdown != before+"![]("+doc.Blocks[1].URI+")"+after {
+			t.Errorf("Markdown 文字或图片位置与 %s 不一致", expected)
+		}
+	})
+	t.Run("图框", func(t *testing.T) {
+		if len(doc.Pages) != 1 || doc.Pages[0].Name != "整图" || len(doc.Blocks) < 3 {
+			t.Fatalf("整图页异常: pages=%v, blocks=%d", doc.Pages, len(doc.Blocks))
+		}
+		if h := doc.Blocks[0]; h.Type != BlockHeading || h.Level != 1 || h.Text != "整图" || doc.Blocks[1].Type != BlockImage {
+			t.Fatal("整图应以一级标题和图纸预览开头")
+		}
+		for i, b := range doc.Blocks {
+			if len(b.Regions) != 1 || b.Regions[0].Page != 1 || i >= 2 && b.Type != BlockText {
+				t.Errorf("块 %d 类型或归属异常: %s %v", i, b.Type, b.Regions)
+			}
+		}
+	})
+	if len(doc.Blocks) < 2 || len(doc.Pages) == 0 {
+		t.Fatal("缺少预览图或对应页面")
 	}
+	payload, ok := strings.CutPrefix(doc.Blocks[1].URI, "data:image/png;base64,")
+	img, decodeErr := png.Decode(base64.NewDecoder(base64.StdEncoding, strings.NewReader(payload)))
+	t.Run("图片有效性", func(t *testing.T) {
+		if !ok || decodeErr != nil {
+			t.Fatalf("无效 PNG data URI: %v", decodeErr)
+		}
+		size := img.Bounds().Size()
+		if size != image.Pt(16384, 6575) || doc.Pages[0].Width != float64(size.X) || doc.Pages[0].Height != float64(size.Y) {
+			t.Fatalf("图纸预览尺寸 %v，页面 %+v", size, doc.Pages[0])
+		}
+	})
+	t.Run("渲染效果", func(t *testing.T) {
+		if decodeErr != nil {
+			t.Fatal(decodeErr)
+		}
+		// 左上图线、右侧大字、右下留白分别取样，容许字体和抗锯齿差异。
+		for _, area := range []struct {
+			box      image.Rectangle
+			min, max int
+		}{
+			{image.Rect(0, 0, 1024, 822), 1000, 2100},
+			{image.Rect(12288, 2466, 13312, 3288), 900, 3500},
+			{image.Rect(13312, 4110, 14336, 4932), 0, 10},
+		} {
+			ink := 0
+			for y := area.box.Min.Y; y < area.box.Max.Y; y += 4 {
+				for x := area.box.Min.X; x < area.box.Max.X; x += 4 {
+					r, g, b, _ := img.At(x, y).RGBA()
+					if min(r, g, b) < 0xf000 {
+						ink++
+					}
+				}
+			}
+			if ink < area.min || ink > area.max {
+				t.Errorf("区域 %v 非白采样点 %d，期望 %d..%d", area.box, ink, area.min, area.max)
+			}
+		}
+	})
 }

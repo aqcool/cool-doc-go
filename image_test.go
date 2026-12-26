@@ -1,6 +1,6 @@
 // image_test.go 验证图片格式输入：魔数识别（含拒绝未知格式）、无 OCR 时
 // 保留结构化图片、新旧 OCR 钩子兼容、识别结果校验与 ParseByExt 注册。
-package docling
+package cooldoc
 
 import (
 	"bytes"
@@ -10,22 +10,17 @@ import (
 )
 
 // TestParseImageWithoutOCRKeepsStructuredPicture 验证未配置 OCR 时仍返回带
-// 像素尺寸、DPI 和图片引用的结构化 PictureItem。
+// 像素尺寸、DPI 和图片引用的结构化 pictureNode。
 func TestParseImageWithoutOCRKeepsStructuredPicture(t *testing.T) {
 	doc, err := ParseImage(minimalPNG)
 	if err != nil {
 		t.Fatalf("ParseImage: %v", err)
 	}
-	if len(doc.Pictures) != 1 || doc.Pictures[0].Image == nil {
-		t.Fatalf("picture missing: %+v", doc.Pictures)
+	if len(doc.Blocks) != 1 || doc.Blocks[0].Type != BlockImage || !strings.HasPrefix(doc.Blocks[0].URI, "data:image/png;base64,") || *doc.Blocks[0].Regions[0].Box != ([4]float32{0, 0, 1, 1}) {
+		t.Fatalf("image: %+v", doc.Blocks)
 	}
-	image := doc.Pictures[0].Image
-	if image.Mimetype != "image/png" || image.Dpi <= 0 || image.Size == nil ||
-		image.Size.Width != 1 || image.Size.Height != 1 {
-		t.Fatalf("image metadata wrong: %+v", image)
-	}
-	if page := doc.Pages["1"]; page.Size == nil ||
-		page.Size.Width != 1 || page.Size.Height != 1 {
+	checkDocument(t, "png", doc)
+	if page := doc.Pages[0]; page.Width != 1 || page.Height != 1 {
 		t.Fatalf("page metadata wrong: %+v", doc.Pages)
 	}
 }
@@ -99,14 +94,14 @@ func TestParseImageWithOCRHook(t *testing.T) {
 	if !called {
 		t.Fatal("OCR hook not called")
 	}
-	if len(doc.Pictures) != 1 || doc.Pictures[0].Image == nil ||
-		!strings.HasPrefix(doc.Pictures[0].Image.URI, "data:image/png;base64,") {
-		t.Fatalf("picture wrong: %+v", doc.Pictures)
+	if countBlocks(doc, BlockImage) != 1 ||
+		!strings.HasPrefix(doc.Blocks[0].URI, "data:image/png;base64,") {
+		t.Fatalf("picture wrong: %+v", doc.Blocks)
 	}
 	var sawHeading, sawBody bool
-	for _, txt := range doc.Texts {
+	for _, txt := range doc.Blocks {
 		// Markdown 一级标题产出 label=title（二级及以上才是 section_header）
-		if (txt.Label == LabelTitle || txt.Label == LabelSectionHeader) && txt.Text == "识别标题" {
+		if (txt.Type == BlockTitle || txt.Type == BlockHeading) && txt.Text == "识别标题" {
 			sawHeading = true
 		}
 		if txt.Text == "识别到的正文。" {
@@ -114,10 +109,7 @@ func TestParseImageWithOCRHook(t *testing.T) {
 		}
 	}
 	if !sawHeading || !sawBody {
-		t.Fatalf("OCR text not merged as items: %+v", doc.Texts)
-	}
-	if doc.Meta == nil || doc.Meta.PageCount != 1 {
-		t.Fatalf("meta wrong: %+v", doc.Meta)
+		t.Fatalf("OCR text not merged as items: %+v", doc.Blocks)
 	}
 	if len(doc.Pages) != 1 {
 		t.Fatalf("expected single page, got %+v", doc.Pages)
@@ -134,8 +126,8 @@ func TestParseImageHookFailureKeepsPicture(t *testing.T) {
 	if err != nil {
 		t.Fatalf("hook failure should not error: %v", err)
 	}
-	if len(doc.Pictures) != 1 || len(doc.Texts) != 0 {
-		t.Fatalf("picture-only doc expected, pictures=%d texts=%d", len(doc.Pictures), len(doc.Texts))
+	if countBlocks(doc, BlockImage) != 1 || countBlocks(doc, BlockText) != 0 {
+		t.Fatalf("picture-only doc expected, pictures=%d texts=%d", countBlocks(doc, BlockImage), countBlocks(doc, BlockText))
 	}
 }
 
@@ -165,7 +157,7 @@ func TestParseImageRejectsUnknownFormat(t *testing.T) {
 func TestParseByExtImage(t *testing.T) {
 	for _, name := range []string{"a.png", "b.JPG", "c.jpeg", "d.bmp", "e.webp"} {
 		doc, err := ParseByExt(name, minimalPNG)
-		if err != nil || len(doc.Pictures) != 1 {
+		if err != nil || len(doc.Blocks) != 1 || doc.Blocks[0].Type != BlockImage {
 			t.Fatalf("%s should dispatch to ParseImage, got doc=%+v err=%v", name, doc, err)
 		}
 	}

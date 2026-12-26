@@ -23,7 +23,7 @@ const (
 	// EnvAPIKey 是鉴权密钥（必需）。
 	EnvAPIKey = "OPENAI_API_KEY"
 	// EnvModel 是多模态模型名（默认 gpt-4o）。
-	EnvModel = "DOCLING_OCR_MODEL"
+	EnvModel = "COOLDOC_OCR_MODEL"
 )
 
 // 默认值。

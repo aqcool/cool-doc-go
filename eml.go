@@ -1,14 +1,5 @@
-// eml.go 实现 EML（RFC 5322 邮件，含 MIME 多部分）解析为 DoclingDocument：
-//   - 头解析：Subject 经 RFC 2047 解码后产出标题项并填 Meta.Title/Subject，
-//     From 显示名填 Meta.Author、Date 填 Meta.CreatedAt（RFC3339 UTC），
-//     From/To/Date 引用头以"键: 值"文本项产出；
-//   - 正文按 MIME 递归拆解（深度上限 emlMaxDepth）：multipart 逐 part 递归，
-//     text/html 复用 ParseHTML、text/plain 复用 ParseText、message/rfc822
-//     附件递归 ParseEML，其余二进制附件跳过；
-//   - Content-Transfer-Encoding 显式解码 base64 / quoted-printable，
-//     字符集尽力转换（utf-8/us-ascii/iso-8859-1）；
-//   - 各 part 解析失败仅跳过该 part（不阻断整体），顶层头解析失败返回 error。
-package docling
+// EML 的邮件头和 MIME 正文按原文顺序写入布局。
+package cooldoc
 
 import (
 	"bytes"
@@ -20,7 +11,6 @@ import (
 	"mime/quotedprintable"
 	"net/mail"
 	"strings"
-	"time"
 
 	"golang.org/x/text/encoding/htmlindex"
 	"golang.org/x/text/transform"
@@ -30,62 +20,38 @@ import (
 // 恶意的深嵌套邮件；超过深度的部分跳过。
 const emlMaxDepth = 16
 
-// ParseEML 解析 EML 邮件（RFC 5322 头 + MIME 正文）为 DoclingDocument。
+// ParseEML 解析 EML 邮件（RFC 5322 头 + MIME 正文）为 Document。
 // 产出结构：Subject 标题项 → From/To/Date 引用头键值文本项 → 各 part 正文
 // （按 MIME 顺序并入 body）；顶层头解析失败返回 error，正文 part 解析失败
 // 时跳过该 part（不视为错误）。
-func ParseEML(data []byte) (*DoclingDocument, error) {
-	return parseEML(data, 0)
-}
+func ParseEML(data []byte) (*Document, error) { return parseEML(data, 0) }
 
 // parseEML ParseEML 的递归入口：depth 用于嵌套深度防护（message/rfc822
 // 附件递归时 +1）。
-func parseEML(data []byte, depth int) (*DoclingDocument, error) {
+func parseEML(data []byte, depth int) (*Document, error) {
 	if depth > emlMaxDepth {
-		return nil, fmt.Errorf("docling: eml 嵌套深度超过 %d 层", emlMaxDepth)
+		return nil, fmt.Errorf("cooldoc: eml 嵌套深度超过 %d 层", emlMaxDepth)
 	}
 	msg, err := mail.ReadMessage(bytes.NewReader(data))
 	if err != nil {
-		return nil, fmt.Errorf("docling: 解析 eml 头失败: %w", err)
+		return nil, fmt.Errorf("cooldoc: 解析 eml 头失败: %w", err)
 	}
-	doc := NewDoclingDocument("eml")
-	w := &emlWalker{doc: doc, depth: depth}
+	doc := NewDocument()
+	w := &emlWalker{doc: doc}
 	w.parseHeaders(msg.Header)
 	// 正文各 part 失败在 parsePart 内部消化：整体不因单个 part 失败而报错
 	_ = w.parsePart(msg.Body, msg.Header, depth)
 	return doc, nil
 }
 
-// emlWalker EML 解析状态：目标文档与当前递归深度。
+// emlWalker EML 解析状态：目标文档。
 type emlWalker struct {
-	doc   *DoclingDocument
-	depth int
+	doc *Document
 }
 
-// parseHeaders 解析邮件头：Subject 产出标题项并填 Meta.Title/Subject，
-// From 显示名填 Meta.Author、Date 填 Meta.CreatedAt，From/To/Date 引用头
-// 产出键值文本项。头值经 RFC 2047 编码头解码，解码失败保留原值。
 func (w *emlWalker) parseHeaders(h mail.Header) {
-	meta := &DocMeta{}
-	subject := emlDecodeHeader(h.Get("Subject"))
-	if subject != "" {
-		meta.Title = subject
-		meta.Subject = subject
-		w.doc.AddTitle(subject, nil, nil)
-	}
-	if addrs, err := h.AddressList("From"); err == nil {
-		names := make([]string, 0, len(addrs))
-		for _, a := range addrs {
-			if a.Name != "" {
-				names = append(names, a.Name)
-			} else {
-				names = append(names, a.Address)
-			}
-		}
-		meta.Author = strings.Join(names, ", ")
-	}
-	if date, err := h.Date(); err == nil {
-		meta.CreatedAt = date.UTC().Format(time.RFC3339)
+	if subject := emlDecodeHeader(h.Get("Subject")); subject != "" {
+		w.doc.add(Block{Type: BlockTitle, Text: subject})
 	}
 	// 引用头以键值文本项产出，保留邮件可追溯性（谁发的/发给谁/何时）
 	for _, kv := range []struct{ key, val string }{
@@ -94,11 +60,8 @@ func (w *emlWalker) parseHeaders(h mail.Header) {
 		{"Date", emlDecodeHeader(h.Get("Date"))},
 	} {
 		if kv.val != "" {
-			w.doc.AddText(LabelText, kv.key+": "+kv.val, nil, nil)
+			w.doc.add(Block{Type: BlockText, Text: kv.key + ": " + kv.val})
 		}
-	}
-	if *meta != (DocMeta{}) {
-		w.doc.Meta = meta
 	}
 }
 
@@ -109,7 +72,7 @@ func (w *emlWalker) parseHeaders(h mail.Header) {
 // 参数 body 为该 part 的原始内容流（未解码），depth 为当前 MIME 深度。
 func (w *emlWalker) parsePart(body io.Reader, header mail.Header, depth int) error {
 	if depth > emlMaxDepth {
-		return fmt.Errorf("docling: eml MIME 嵌套超过 %d 层", emlMaxDepth)
+		return fmt.Errorf("cooldoc: eml MIME 嵌套超过 %d 层", emlMaxDepth)
 	}
 	mediaType, params, err := mime.ParseMediaType(strings.TrimSpace(header.Get("Content-Type")))
 	if err != nil {
@@ -119,14 +82,14 @@ func (w *emlWalker) parsePart(body io.Reader, header mail.Header, depth int) err
 	if strings.HasPrefix(mediaType, "multipart/") {
 		boundary := params["boundary"]
 		if boundary == "" {
-			return fmt.Errorf("docling: eml multipart 缺少 boundary")
+			return fmt.Errorf("cooldoc: eml multipart 缺少 boundary")
 		}
 		return w.walkMultipart(body, mediaType, boundary, depth)
 	}
 	// 附件负载不作为正文解析，只保留解码后的文件名和 MIME，避免 text/plain
 	// 附件污染正文，同时保持邮件内容可追溯。
 	if filename := emlAttachmentFilename(header, params); filename != "" {
-		w.doc.AddText(LabelText, filename+" ("+mediaType+")", nil, nil)
+		w.doc.add(Block{Type: BlockText, Text: filename + " (" + mediaType + ")"})
 		return nil
 	}
 	// 叶子 part：先按 CTE 解码，再按类型分派
@@ -141,7 +104,7 @@ func (w *emlWalker) parsePart(body io.Reader, header mail.Header, depth int) err
 		if subErr != nil {
 			return subErr
 		}
-		mergeOCRSubDocument(w.doc, sub, 0)
+		w.doc.appendSection(sub)
 		return nil
 	case mediaType == "text/html":
 		subData, readErr := emlReadText(decoded, params["charset"])
@@ -152,18 +115,16 @@ func (w *emlWalker) parsePart(body io.Reader, header mail.Header, depth int) err
 		if subErr != nil {
 			return subErr
 		}
-		mergeOCRSubDocument(w.doc, sub, 0)
+		w.doc.appendSection(sub)
 		return nil
 	case mediaType == "text/plain":
 		subData, readErr := emlReadText(decoded, params["charset"])
 		if readErr != nil {
 			return readErr
 		}
-		sub, subErr := ParseText(subData)
-		if subErr != nil {
-			return subErr
+		if text := plainText(subData); text != "" {
+			w.doc.add(Block{Type: BlockText, Text: text})
 		}
-		mergeOCRSubDocument(w.doc, sub, 0)
 		return nil
 	default:
 		// 其余类型（二进制附件等）跳过：知识库场景仅消费文本正文
@@ -305,7 +266,7 @@ func emlCharsetReader(charset string, input io.Reader) (io.Reader, error) {
 	}
 	encoding, err := htmlindex.Get(charset)
 	if err != nil || encoding == nil {
-		return nil, fmt.Errorf("docling: 不支持的邮件字符集 %s", charset)
+		return nil, fmt.Errorf("cooldoc: 不支持的邮件字符集 %s", charset)
 	}
 	return transform.NewReader(input, encoding.NewDecoder()), nil
 }

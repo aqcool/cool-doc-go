@@ -1,11 +1,8 @@
 // office_object.go 统一保存 OOXML 复杂对象的语义、关系来源和可选预览。
-// SmartArt、艺术字与嵌入对象均按 Docling 1.10 的 PictureItem 表示；
-// 非官方信息只写入带 docling__ 前缀的 PictureMeta 扩展字段。
-package docling
+package cooldoc
 
 import (
 	"bytes"
-	"encoding/json"
 	"encoding/xml"
 	"io"
 	"path"
@@ -57,32 +54,9 @@ func officeObjectCaption(record officeObjectRecord) string {
 	return officeObjectClassName(record.kind)
 }
 
-// officeObjectExtra 把 OOXML 来源字段编码为命名空间扩展，避免污染官方协议。
-func officeObjectExtra(record officeObjectRecord) map[string]json.RawMessage {
-	extra := map[string]json.RawMessage{}
-	values := map[string]string{
-		"docling__office_object_type":         officeObjectClassName(record.kind),
-		"docling__office_object_name":         record.name,
-		"docling__office_object_relationship": record.relationship,
-		"docling__office_object_target":       record.target,
-		"docling__office_object_program":      record.program,
-		"docling__office_object_geometry":     record.geometry,
-	}
-	for key, value := range values {
-		if value == "" {
-			continue
-		}
-		encoded, err := json.Marshal(value)
-		if err == nil {
-			extra[key] = encoded
-		}
-	}
-	return extra
-}
-
-// addOfficeObjectPicture 把复杂 Office 对象追加为官方 PictureItem，并把
+// addOfficeObjectPicture 把复杂 Office 对象追加为图片节点，并把
 // 可见语义放入 caption 引用，保证 content_list 与分块链路可以检索。
-func addOfficeObjectPicture(doc *DoclingDocument, record officeObjectRecord, prov []ProvenanceItem, parent *RefItem, layer ContentLayer) RefItem {
+func addOfficeObjectPicture(doc *layoutBuilder, record officeObjectRecord, prov []sourcePosition, parent *nodeRef, layer ContentLayer) nodeRef {
 	confidence := 1.0
 	if record.preview == nil {
 		record.preview = renderOfficeObjectSVG(record)
@@ -92,19 +66,19 @@ func addOfficeObjectPicture(doc *DoclingDocument, record officeObjectRecord, pro
 	picture.ContentLayer = layer
 	picture.Meta = &PictureMeta{
 		Classification: &PictureClassificationMetaField{Predictions: []PictureClassificationPrediction{{
-			PredictionMeta: PredictionMeta{Confidence: &confidence, CreatedBy: "docling-ooxml"},
+			PredictionMeta: PredictionMeta{Confidence: &confidence, CreatedBy: "cooldoc-ooxml"},
 			ClassName:      officeObjectClassName(record.kind),
 		}}},
-		Extra: officeObjectExtra(record),
+		ObjectTarget: record.target,
 	}
 	caption := officeObjectCaption(record)
 	if caption == "" {
 		return ref
 	}
-	captionRef := RefItem{Kind: refTexts, Idx: int64(len(doc.Texts))}
-	doc.Texts = append(doc.Texts, TextItem{
-		SelfRef: captionRef.String(), Parent: &ref, Children: []RefItem{},
-		ContentLayer: layer, Label: LabelCaption, Prov: []ProvenanceItem{},
+	captionRef := nodeRef{Kind: refTexts, Idx: int64(len(doc.Texts))}
+	doc.Texts = append(doc.Texts, textNode{
+		Parent: &ref, Children: []nodeRef{},
+		ContentLayer: layer, Label: LabelCaption, Prov: []sourcePosition{},
 		Orig: caption, Text: caption,
 	})
 	picture.Captions = append(picture.Captions, captionRef)

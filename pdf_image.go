@@ -1,7 +1,7 @@
 // pdf_image.go 纯 Go 解析 PDF 页面 Image XObject 的绘制位置与覆盖率，
-// 并通过 pdfcpu 将可安全解码的图片保存为带 data URI 的 PictureItem 中间行。
+// 并通过 pdfcpu 将可安全解码的图片保存为带 data URI 的 pictureNode 中间行。
 // 几何识别与像素解码相互独立：解码失败仍保留图片质量信号用于视觉路由。
-package docling
+package cooldoc
 
 import (
 	"bytes"
@@ -55,7 +55,7 @@ type pdfImagePlacement struct {
 	Name        string             // Name 是页面或 Form 资源字典中的 XObject 名称。
 	PixelWidth  int64              // PixelWidth 是图片资源声明的像素宽度。
 	PixelHeight int64              // PixelHeight 是图片资源声明的像素高度。
-	BBox        *DoclingBBox       // BBox 是当前 CTM 映射后的 BOTTOMLEFT 页面边界框。
+	BBox        *SourceBox         // BBox 是当前 CTM 映射后的 BOTTOMLEFT 页面边界框。
 	InlineImage *pdfExtractedImage // InlineImage 是可证明格式的 BI/ID/EI 像素资产。
 }
 
@@ -92,7 +92,7 @@ func pdfVisualImagesForPage(pictures []pdfLine, pageIdx int64) []PDFVisualImage 
 	for _, candidate := range candidates {
 		images = append(images, PDFVisualImage{
 			Image: candidate.Picture,
-			BBox: &DoclingBBox{
+			BBox: &SourceBox{
 				L: candidate.MinX, B: candidate.MinY, R: candidate.MaxX, T: candidate.MaxY,
 				CoordOrigin: CoordOriginBottomLeft,
 			},
@@ -1912,13 +1912,13 @@ func popPDFOperands(stack *pdf.Stack) []pdf.Value {
 }
 
 // pdfImageBBox 计算单位图片方形的旋转/倾斜后外接矩形并裁剪到页面。
-func pdfImageBBox(matrix pdfAffine, pageWidth, pageHeight float64) *DoclingBBox {
+func pdfImageBBox(matrix pdfAffine, pageWidth, pageHeight float64) *SourceBox {
 	points := [4][2]float64{}
 	points[0][0], points[0][1] = transformPDFPoint(matrix, 0, 0)
 	points[1][0], points[1][1] = transformPDFPoint(matrix, 1, 0)
 	points[2][0], points[2][1] = transformPDFPoint(matrix, 0, 1)
 	points[3][0], points[3][1] = transformPDFPoint(matrix, 1, 1)
-	bbox := &DoclingBBox{L: points[0][0], R: points[0][0], B: points[0][1], T: points[0][1], CoordOrigin: CoordOriginBottomLeft}
+	bbox := &SourceBox{L: points[0][0], R: points[0][0], B: points[0][1], T: points[0][1], CoordOrigin: CoordOriginBottomLeft}
 	for _, point := range points[1:] {
 		bbox.L = math.Min(bbox.L, point[0])
 		bbox.R = math.Max(bbox.R, point[0])
@@ -2257,7 +2257,7 @@ func pdfExtractedImageMIME(fileType string, data []byte) string {
 }
 
 // effectivePDFImageDPI 依据图片像素和页面显示尺寸估算有效 DPI。
-func effectivePDFImageDPI(pixelWidth, pixelHeight int64, bbox *DoclingBBox) int64 {
+func effectivePDFImageDPI(pixelWidth, pixelHeight int64, bbox *SourceBox) int64 {
 	if bbox == nil || pixelWidth <= 0 || pixelHeight <= 0 || bbox.R <= bbox.L || bbox.T <= bbox.B {
 		return defaultImageDPI
 	}
@@ -2333,13 +2333,13 @@ func mergePDFPictureLines(lines, pictures []pdfLine) []pdfLine {
 	return result
 }
 
-// attachPDFPictureToVisualResult 将原始图片资产挂到同区域的视觉 PictureItem，
+// attachPDFPictureToVisualResult 将原始图片资产挂到同区域的视觉 pictureNode，
 // 避免一个图既作为无说明原图、又作为带说明视觉图重复进入多模态知识库。
 func attachPDFPictureToVisualResult(lines []pdfLine, picture pdfLine) bool {
 	if picture.Picture == nil {
 		return false
 	}
-	pictureBBox := &DoclingBBox{
+	pictureBBox := &SourceBox{
 		L: picture.MinX, B: picture.MinY, R: picture.MaxX, T: picture.MaxY,
 		CoordOrigin: CoordOriginBottomLeft,
 	}
@@ -2366,7 +2366,7 @@ func attachPDFPictureToVisualResult(lines []pdfLine, picture pdfLine) bool {
 }
 
 // pdfBBoxIntersectionRatio 返回交集面积占较小矩形面积的比例。
-func pdfBBoxIntersectionRatio(left, right *DoclingBBox) float64 {
+func pdfBBoxIntersectionRatio(left, right *SourceBox) float64 {
 	if left == nil || right == nil {
 		return 0
 	}

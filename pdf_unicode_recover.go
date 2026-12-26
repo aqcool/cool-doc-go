@@ -1,6 +1,6 @@
 // pdf_unicode_recover.go 承接 Unicode 恢复的版面编排层：判断页面是否值得
 // 恢复、执行恢复并与既有文本行按乱码率择优。字节级字符映射见 internal/pdfenc。
-package docling
+package cooldoc
 
 import (
 	"math"
@@ -10,7 +10,7 @@ import (
 
 	"github.com/ledongthuc/pdf"
 
-	"github.com/unitedrhino/docling/internal/pdfenc"
+	"github.com/aqcool/cool-doc-go/internal/pdfenc"
 )
 
 // recoverPDFUnicodeLines 用字体解码结果修复单页文本；字符序列可核对时保留

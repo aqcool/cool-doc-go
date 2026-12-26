@@ -5,11 +5,11 @@
 // pdfcpu 不解码这两类编码：JPEG 2000 原始 codestream 被透传为 image/jp2
 // 资产，JBIG2 段流被透传为 image/jbig2 资产，此前均无法进入检索与多模态
 // 链路。任何解码失败都由后续统一图片校验跳过该资源，正文解析不受影响。
-package docling
+package cooldoc
 
 import (
+	"github.com/aqcool/cool-doc-go/internal/pdfenc"
 	pdfcpumodel "github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
-	"github.com/unitedrhino/docling/internal/pdfenc"
 )
 
 // decodePDFJPXImage 把 pdfcpu 透传的 JPEG 2000 图片解码为 PNG。仅处理

@@ -1,25 +1,1216 @@
 # NSIS Users Manual
 
-Check  for news, information, support, examples, tutorials and more.
+Check http://nsis.sf.net for news, information, support, examples, tutorials and more.
 
-Quick links: FAQ - A list of frequently asked questions NSIS Wiki - Examples, functions, tutorials, plug-ins, software and more Forum - Post questions or discuss NSIS features
+Quick links:
+FAQ - A list of frequently asked questions
+NSIS Wiki - Examples, functions, tutorials, plug-ins, software and more
+Forum - Post questions or discuss NSIS features
 
 Copyright (C) 1999-2025 Contributors
 
 - Chapter 1: Introduction to NSIS
+  - About NSIS
+  - Main Features
+  - Feature List
+  - Unicode installers
+
 - Chapter 2: Tutorial: The Basics
+  - Introduction
+  - Script Files
+  - Scripting structure
+    - Installer Attributes
+    - Pages
+    - Sections
+    - Functions
+    - Working with Scripts
+      - Logical Code Structures
+      - Variables
+      - Debugging Scripts
+
+    - Script Execution
+    - Compiler Commands
+
+  - Compiler
+  - Modern UI
+  - Plug-ins
+  - More
+
 - Chapter 3: Command Line Usage
+  - MakeNSIS Usage
+    - Options
+    - Notes
+    - Environment variables
+    - Examples
+
+  - Installer Usage
+    - Common Options
+    - Uninstaller Specific Options
+    - Examples
+
+
 - Chapter 4: Scripting Reference
+  - Script File Format
+  - Variables
+    - User Variables
+      - Var
+
+    - Other Writable Variables
+    - Constants
+    - Constants Used in Strings
+
+  - Labels
+  - Relative Jumps
+  - Pages
+    - Ordering
+    - Page Options
+    - Callbacks
+    - Page
+    - UninstPage
+    - PageEx
+    - PageExEnd
+    - PageCallbacks
+
+  - Sections
+    - Section Commands
+      - AddSize
+      - Section
+      - SectionEnd
+      - SectionInstType
+      - SectionIn
+      - SectionGroup
+      - SectionGroupEnd
+
+    - Uninstall Section
+
+  - Functions
+    - Function Commands
+      - Function
+      - FunctionEnd
+
+    - Callback Functions
+      - Install Callbacks
+        - .onGUIInit
+        - .onInit
+        - .onInstFailed
+        - .onInstSuccess
+        - .onGUIEnd
+        - .onMouseOverSection
+        - .onRebootFailed
+        - .onSelChange
+        - .onUserAbort
+        - .onVerifyInstDir
+
+      - Uninstall Callbacks
+        - un.onGUIInit
+        - un.onInit
+        - un.onUninstFailed
+        - un.onUninstSuccess
+        - un.onGUIEnd
+        - un.onRebootFailed
+        - un.onSelChange
+        - un.onUserAbort
+
+
+
+  - Installer Attributes
+    - General Attributes
+      - AddBrandingImage
+      - AllowRootDirInstall
+      - AutoCloseWindow
+      - BGFont
+      - BGGradient
+      - BrandingText
+      - Caption
+      - ChangeUI
+      - CheckBitmap
+      - CompletedText
+      - ComponentText
+      - CRCCheck
+      - DetailsButtonText
+      - DirText
+      - DirVar
+      - DirVerify
+      - FileErrorText
+      - Icon
+      - InstallButtonText
+      - InstallColors
+      - InstallDir
+      - InstallDirRegKey
+      - InstProgressFlags
+      - InstType
+      - LicenseBkColor
+      - LicenseData
+      - LicenseForceSelection
+      - LicenseText
+      - ManifestDPIAware
+      - ManifestLongPathAware
+      - ManifestSupportedOS
+      - MiscButtonText
+      - Name
+      - OutFile
+      - PEAddResource
+      - PERemoveResource
+      - RequestExecutionLevel
+      - SetFont
+      - ShowInstDetails
+      - ShowUninstDetails
+      - SilentInstall
+      - SilentUnInstall
+      - SpaceTexts
+      - SubCaption
+      - UninstallButtonText
+      - UninstallCaption
+      - UninstallIcon
+      - UninstallSubCaption
+      - UninstallText
+      - WindowIcon
+      - XPStyle
+
+    - Compiler Flags
+      - AllowSkipFiles
+      - FileBufSize
+      - SetCompress
+      - SetCompressor
+      - SetCompressorDictSize
+      - SetDatablockOptimize
+      - SetDateSave
+      - SetOverwrite
+      - Unicode
+
+    - Version Information
+      - VIAddVersionKey
+      - VIProductVersion
+      - VIFileVersion
+
+
+  - Instructions
+    - Basic Instructions
+      - Delete
+      - Exec
+      - ExecShell
+      - ExecShellWait
+      - ExecWait
+      - File
+      - Rename
+      - ReserveFile
+      - RMDir
+      - SetOutPath
+
+    - Registry, INI, File Instructions
+      - DeleteINISec
+      - DeleteINIStr
+      - DeleteRegKey
+      - DeleteRegValue
+      - EnumRegKey
+      - EnumRegValue
+      - ExpandEnvStrings
+      - FlushINI
+      - ReadEnvStr
+      - ReadINIStr
+      - ReadRegDWORD
+      - ReadRegStr
+      - WriteINIStr
+      - WriteRegBin
+      - WriteRegNone
+      - WriteRegDWORD
+      - WriteRegStr
+      - WriteRegExpandStr
+      - WriteRegMultiStr
+      - SetRegView
+
+    - General Purpose Instructions
+      - CallInstDLL
+      - CopyFiles
+      - CreateDirectory
+      - CreateShortcut
+      - GetWinVer
+      - GetDLLVersion
+      - GetDLLVersionLocal
+      - GetFileTime
+      - GetFileTimeLocal
+      - GetKnownFolderPath
+      - GetFullPathName
+      - GetTempFileName
+      - SearchPath
+      - SetFileAttributes
+      - RegDLL
+      - UnRegDLL
+
+    - Flow Control Instructions
+      - Abort
+      - Call
+      - ClearErrors
+      - GetCurrentAddress
+      - GetFunctionAddress
+      - GetLabelAddress
+      - Goto
+      - IfAbort
+      - IfErrors
+      - IfFileExists
+      - IfRebootFlag
+      - IfSilent
+      - IfShellVarContextAll
+      - IfRtlLanguage
+      - IntCmp
+      - IntCmpU
+      - Int64Cmp
+      - Int64CmpU
+      - IntPtrCmp
+      - IntPtrCmpU
+      - MessageBox
+      - Return
+      - Quit
+      - SetErrors
+      - StrCmp
+      - StrCmpS
+
+    - File Instructions
+      - FileClose
+      - FileOpen
+      - FileRead
+      - FileReadUTF16LE
+      - FileReadByte
+      - FileReadWord
+      - FileSeek
+      - FileWrite
+      - FileWriteUTF16LE
+      - FileWriteByte
+      - FileWriteWord
+      - FindClose
+      - FindFirst
+      - FindNext
+
+    - Uninstaller Instructions
+      - WriteUninstaller
+
+    - Miscellaneous Instructions
+      - GetErrorLevel
+      - GetInstDirError
+      - InitPluginsDir
+      - Nop
+      - SetErrorLevel
+      - SetShellVarContext
+      - Sleep
+
+    - String Manipulation Instructions
+      - StrCpy
+      - StrLen
+
+    - Stack Support
+      - Exch
+      - Pop
+      - Push
+
+    - Integer Support
+      - IntFmt
+      - Int64Fmt
+      - IntOp
+      - IntPtrOp
+
+    - Reboot Instructions
+      - Reboot
+      - SetRebootFlag
+
+    - Install Logging Instructions
+      - LogSet
+      - LogText
+
+    - Section Management
+      - SectionSetFlags
+      - SectionGetFlags
+      - SectionSetText
+      - SectionGetText
+      - SectionSetInstTypes
+      - SectionGetInstTypes
+      - SectionSetSize
+      - SectionGetSize
+      - SetCurInstType
+      - GetCurInstType
+      - InstTypeSetText
+      - InstTypeGetText
+
+    - User Interface Instructions
+      - BringToFront
+      - CreateFont
+      - DetailPrint
+      - EnableWindow
+      - FindWindow
+      - GetDlgItem
+      - HideWindow
+      - IsWindow
+      - LoadAndSetImage
+      - LockWindow
+      - SendMessage
+      - SetAutoClose
+      - SetBrandingImage
+      - SetDetailsView
+      - SetDetailsPrint
+      - SetCtlColors
+      - SetSilent
+      - ShowWindow
+
+    - Multiple Languages Instructions
+      - LoadLanguageFile
+      - LangString
+      - LicenseLangString
+
+
+  - Multiple Languages
+    - Language Selection
+    - LangDLL Plug-in
+    - RTL Languages
+
+  - Plug-in DLLs
+    - Using Plug-in Commands
+    - Calling plug-ins manually
+
+  - Silent Installers/Uninstallers
+
 - Chapter 5: Compile Time Commands
+  - Compiler Utility Commands
+    - !include
+    - !addincludedir
+    - !addplugindir
+    - !appendfile
+    - !cd
+    - !delfile
+    - !echo
+    - !error
+    - !assert
+    - !execute
+    - !makensis
+    - !packhdr
+    - !finalize
+    - !uninstfinalize
+    - !system
+    - !tempfile
+    - !getdllversion
+    - !gettlbversion
+    - !warning
+    - !pragma
+    - !verbose
+
+  - Predefines
+    - ${__COUNTER__}
+    - ${__FILE__}
+    - ${__FILEDIR__}
+    - ${__LINE__}
+    - ${__DATE__}
+    - ${__TIME__}
+    - ${__TIMESTAMP__}
+    - ${NSIS_VERSION}
+    - ${NSIS_PACKEDVERSION}
+    - ${NSIS_CHAR_SIZE}
+    - ${NSIS_PTR_SIZE}
+    - ${U+1}...${U+10FFFF}
+    - Scope Predefines
+      - ${__GLOBAL__}
+      - ${__SECTION__}
+      - ${__FUNCTION__}
+      - ${__PAGEEX__}
+      - ${__UNINSTALL__}
+      - ${__MACRO__}
+
+
+  - Read environment variables
+    - $%envVarName%
+
+  - Conditional Compilation
+    - !define
+    - !undef
+    - !ifdef
+    - !ifndef
+    - !if
+    - !ifmacrodef
+    - !ifmacrondef
+    - !else
+    - !endif
+    - !insertmacro
+    - !macro
+    - !macroend
+    - !macroundef
+    - !searchparse
+    - !searchreplace
+
+
 - Appendix A: Modern User Interface
 - Appendix B: DLL/TLB Library Setup
+  - Introduction
+  - Library Installation
+    - Introduction
+    - Parameters
+    - Options
+      - LIBRARY_X64
+      - LIBRARY_SHELL_EXTENSION
+      - LIBRARY_COM
+      - LIBRARY_IGNORE_VERSION
+      - LIBRARY_INSTALL_EQUAL_VERSION
+
+    - Notes
+    - Example
+      - Unshared DLL
+      - Shared DLL
+
+
+  - Library Uninstallation
+    - Introduction
+    - Parameters
+    - Options
+      - LIBRARY_X64
+      - LIBRARY_SHELL_EXTENSION
+      - LIBRARY_COM
+
+    - Example
+
+  - Visual Basic 6 Run-Time Files
+
 - Appendix C: Useful Scripts
+  - Get Internet Explorer version
+  - Is .NET Framework installed?
+  - Is Macromedia Flash Player installed?
+  - Connect to the Internet
+  - Prevent Multiple Instances
+  - More
+
 - Appendix D: Useful Information
+  - Error Levels
+  - Add uninstall information to Add/Remove Programs
+  - Calling an external DLL using the System.dll plug-in
+  - Dump Content of Log Window to File
+  - How to Read REG_MULTI_SZ Values
+  - Predefined Macros for Unicode support
+
 - Appendix E: Useful Headers
+  - File Functions Header
+    - Introduction
+    - Locate
+    - GetSize
+    - DriveSpace
+    - GetDrives
+    - GetTime
+    - GetFileAttributes
+    - GetFileVersion
+    - GetExeName
+    - GetExePath
+    - GetParameters
+    - GetOptions
+    - GetOptionsS
+    - GetRoot
+    - GetParent
+    - GetFileName
+    - GetBaseName
+    - GetFileExt
+    - BannerTrimPath
+    - DirState
+    - RefreshShellIcons
+
+  - Text Functions Header
+    - Introduction
+    - LineFind
+    - LineRead
+    - FileReadFromEnd
+    - LineSum
+    - FileJoin
+    - TextCompare
+    - TextCompareS
+    - ConfigRead
+    - ConfigReadS
+    - ConfigWrite
+    - ConfigWriteS
+    - FileRecode
+    - TrimNewLines
+
+  - Word Functions Header
+    - Introduction
+    - WordFind
+    - WordFindS
+    - WordFind2X
+    - WordFind2XS
+    - WordFind3X
+    - WordFind3XS
+    - WordReplace
+    - WordReplaceS
+    - WordAdd
+    - WordAddS
+    - WordInsert
+    - WordInsertS
+    - StrFilter
+    - StrFilterS
+    - VersionCompare
+    - VersionConvert
+
+
 - Appendix F: Changelog and Release Notes
+  - 3.11
+    - Release Notes
+    - Changelog
+      - Security
+      - Minor Changes
+      - Translations
+
+
+  - 3.10
+    - Changelog
+      - Minor Changes
+
+
+  - 3.09
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Translations
+      - Build System
+
+
+  - 3.08
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Minor Changes
+
+
+  - 3.07
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Translations
+
+
+  - 3.06.1
+    - Release Notes
+    - Changelog
+      - Major Changes
+
+
+  - 3.06
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Translations
+      - Build System
+
+
+  - 3.05
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Translations
+
+
+  - 3.04
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Translations
+
+
+  - 3.03
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Translations
+      - Build System
+
+
+  - 3.02.1
+    - Changelog
+      - Translations
+
+
+  - 3.02
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Translations
+
+
+  - 3.01
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Translations
+
+
+  - 3.0
+    - Release Notes
+    - Changelog
+      - Minor Changes
+      - Translations
+
+
+  - 3.0 Release Candidate 2
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Translations
+
+
+  - 3.0 Release Candidate 1
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Translations
+
+
+  - 3.0 Beta 3
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Translations
+
+
+  - 3.0 Beta 2
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Build System
+
+
+  - 3.0 Beta 1
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Translations
+
+
+  - 3.0 Beta 0
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Minor Changes
+
+
+  - 3.0 Alpha 2
+    - Release Notes
+      - Known Issues
+
+    - Changelog
+      - Major Changes
+      - Minor Changes
+
+
+  - 3.0 Alpha 1
+    - Release Notes
+      - Known Issues
+
+    - Changelog
+      - Major Changes
+      - Minor Changes
+
+
+  - 3.0 Alpha 0
+    - Release Notes
+      - Known Issues
+
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Translations
+
+
+  - 2.51
+    - Changelog
+      - Minor Changes
+      - Translations
+
+
+  - 2.50
+    - Changelog
+      - Major Changes
+      - Minor Changes
+
+
+  - 2.49
+    - Changelog
+
+  - 2.48
+    - Changelog
+
+  - 2.47
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Minor Changes
+
+
+  - 2.46
+    - Changelog
+      - Minor Changes
+      - Translations
+      - Build System
+
+
+  - 2.45
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Modern UI
+      - Translations
+      - Build System
+
+
+  - 2.44
+    - Changelog
+      - Major Changes
+      - Minor Changes
+
+
+  - 2.43
+    - Release Notes
+    - Changelog
+      - Minor Changes
+      - Utilities and Plug-ins
+      - Translations
+      - Plug-in API
+      - Build System
+
+
+  - 2.42
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Translations
+      - Build System
+
+
+  - 2.41
+    - Changelog
+      - Minor Changes
+      - Translations
+      - Build System
+
+
+  - 2.40
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Translations
+
+
+  - 2.39
+    - Changelog
+      - Major Changes
+      - Minor Changes
+
+
+  - 2.38
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Modern UI
+      - Translations
+
+
+  - 2.37
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Utilities and Plug-ins
+      - Translation
+      - Build System
+
+
+  - 2.36
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Modern UI
+      - nsDialogs
+      - Minor Changes
+      - Utilities and Plug-ins
+      - Translation
+      - Build System
+
+
+  - 2.35
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Utilities and Plug-ins
+
+
+  - 2.34
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Utilities and Plug-ins
+      - Translations
+      - Build System
+
+
+  - 2.33
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Utilities and Plug-ins
+      - Translations
+      - Build System
+
+
+  - 2.32
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Utilities and Plug-ins
+      - Translations
+      - Build System
+
+
+  - 2.31
+    - Release Notes
+    - Changelog
+      - Minor Changes
+      - Utilities and Plug-ins
+      - Translations
+      - Build System
+
+
+  - 2.30
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Utilities and Plug-ins
+      - Translations
+      - Build System
+
+
+  - 2.29
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Utilities and Plug-ins
+      - Translations
+      - Build System
+
+
+  - 2.28
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Utilities and Plug-ins
+      - Translations
+      - Build System
+
+
+  - 2.27
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Build System
+
+
+  - 2.26
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - New/Changed Commands
+      - Utilities and Plug-ins
+      - Translations
+      - Build System
+
+
+  - 2.25
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - New/Changed Commands
+      - Utilities and Plug-ins
+      - Translations
+      - Build System
+
+
+  - 2.24
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - New/Changed Commands
+      - Utilities and Plug-ins
+      - Translations
+      - Build System
+
+
+  - 2.23
+    - Changelog
+      - Minor Changes
+      - Utilities and Plug-ins
+      - Build System
+
+
+  - 2.22
+    - Release Notes
+    - Changelog
+      - Minor Changes
+      - New/Changed Commands
+      - Translations
+      - Build System
+
+
+  - 2.21
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - New/Changed Commands
+      - Translations
+      - Build System
+
+
+  - 2.20
+    - Changelog
+      - Minor Changes
+      - Translations
+      - Build System
+
+
+  - 2.19
+    - Changelog
+      - Minor Changes
+      - New/Changed Commands
+      - Plug-ins
+      - Translations
+
+
+  - 2.18
+    - Changelog
+      - Minor Changes
+      - Translations
+
+
+  - 2.17
+    - Changelog
+      - Minor Changes
+      - Translations
+
+
+  - 2.16
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - New/Changed Commands
+      - Minor Changes
+      - Translations
+      - Build System
+
+
+  - 2.15
+    - Changelog
+      - New/Changed Commands
+      - Minor Changes
+      - Translations
+      - Build System
+
+
+  - 2.14
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Minor Changes
+
+
+  - 2.13
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - New/Changed Commands
+      - Minor Changes
+      - Utilities and Plug-ins
+      - Translations
+      - Build System
+
+
+  - 2.12
+    - Changelog
+      - Major Changes
+      - New/Changed Commands
+      - Minor Changes
+      - Utilities and Plug-ins
+      - Translations
+      - Build System
+
+
+  - 2.11
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - New/Changed Commands
+      - Minor Changes
+      - Utilities and Plug-ins
+      - Translations
+      - Build System
+
+
+  - 2.10
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Translations
+      - Build System
+
+
+  - 2.09
+    - Changelog
+      - Major Changes
+      - New/Changed Commands
+      - Minor Changes
+      - Translations
+      - Build System
+
+
+  - 2.08
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Build System
+
+
+  - 2.07
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - New/Changed Commands
+      - Minor Changes
+      - Include Files
+      - Utilities and Plug-ins
+      - Translations
+
+
+  - 2.06
+    - Changelog
+      - Major Changes
+      - New/Changed Commands
+      - Minor Changes
+      - Utilities and Plug-ins
+
+
+  - 2.05
+    - Release Notes
+    - Changelog
+      - New/Changed Commands
+      - Minor Changes
+
+
+  - 2.04
+    - Changelog
+      - Major Changes
+      - Minor Changes
+
+
+  - 2.03
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - New/Changed Commands
+      - Minor Changes
+
+
+  - 2.02
+    - Changelog
+      - Major Changes
+      - New/Changed Commands
+      - Minor Changes
+      - Utilities and Plug-ins
+
+
+  - 2.01
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - New/Changed Commands
+      - Minor Changes
+      - Utilities and Plug-ins
+
+
+  - 2.0
+    - Release Notes
+    - Changelog
+      - Changes from 1.98
+      - Changes from RC4
+
+
+  - 2.0 Release Candidate 4
+    - Changelog
+      - Major Changes
+      - Minor Changes
+      - Utilities and Plug-ins
+
+
+  - 2.0 Release Candidate 3
+    - Changelog
+      - Minor Changes
+      - Utilities and Plug-ins
+
+
+  - 2.0 Release Candidate 2
+    - Changelog
+      - Minor Changes
+      - Utilities and Plug-ins
+
+
+  - 2.0 Release Candidate 1
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - Utilities and Plug-ins
+
+
+  - 2.0 Beta 4
+    - Release Notes
+    - Changelog
+      - Major Changes
+      - New/Changed Commands
+      - Minor Changes
+      - Utilities and Plug-ins
+
+
+  - 2.0 Beta 3
+  - 2.0 Beta 2
+  - 2.0 Beta 1
+  - 2.0 Beta 0
+  - 2.0 Alpha 7
+  - 2.0 Alpha 6
+  - 2.0 Alpha 5
+  - 2.0 Alpha 4
+  - 2.0 Alpha 3
+  - 2.0 Alpha 2
+  - 2.0 Alpha 1
+  - 2.0 Alpha 0
+  - Older Versions
+
 - Appendix G: Building NSIS
+  - Building in General
+  - Building on Windows
+  - Building on POSIX
+  - Nightly Builds
+
 - Appendix H: Credits
+  - Programmers
+  - Testers
+  - Designers
+  - Translators
+  - Writers
+
 - Appendix I: License
+  - Copyright
+  - Applicable licenses
+  - zlib/libpng license
+  - bzip2 license
+  - Common Public License version 1.0
+  - Special exception for LZMA compression module
+
 
 # Chapter 1: Introduction to NSIS
 
@@ -107,6 +1298,27 @@ Previous | Contents | Next
 - A preprocessor with support for defined symbols, macro's, conditional compilation, standard predefines
 - A lovely coding experience with elements of PHP and assembly (includes user variables, a stack, real flow control, etc.)
 - Installers have their own VMs that let you write code that can support:
+  - File extraction (with configurable overwrite parameters)
+  - File/directory copying, renaming, deletion, searching
+  - Plug-in DLL calling
+  - DLL/ActiveX control registration/deregistration
+  - Executable execution (shell execute and wait options)
+  - Shortcut creation
+  - Registry key reading/setting/enumerating/deleting
+  - INI file reading/writing
+  - Generic text file reading/writing
+  - Powerful string and integer manipulation
+  - Window finding based on class name or title
+  - User interface manipulation (font/text setting)
+  - Window message sending
+  - User interaction with message boxes or custom pages
+  - Branching, comparisons, etc.
+  - Error checking
+  - Reboot support, including delete or rename on reboot
+  - Installer behaviour commands (such as show/hide/wait/etc)
+  - User functions in script
+  - Callback functions for user actions
+
 - Completely free for any use. See license .
 
 Previous | Contents | Next
@@ -124,6 +1336,14 @@ Previous | Contents | Next
 - Introduction
 - Script Files
 - Scripting structure
+  - Installer Attributes
+  - Pages
+  - Sections
+  - Functions
+  - Working with Scripts
+  - Script Execution
+  - Compiler Commands
+
 - Compiler
 - Modern UI
 - Plug-ins
@@ -168,7 +1388,7 @@ Previous | Contents | Next
 
 A NSIS script contains Installer Attributes, Pages and Sections/Functions. You can also use Compiler Commands for compile-time operations. The OutFile instruction is required and tells NSIS where to write the installer, you also need at least one section.
 
-# 2.3.1 Installer Attributes
+## 2.3.1 Installer Attributes
 
 Installer Attributes determine the behavior and the look and feel of your installer. With these attributes you can change texts that will be shown during the installation, the number of installation types etc. Most of these commands can only be set and are not changeable during runtime.
 
@@ -176,7 +1396,7 @@ Other basic instructions are Name and InstallDir .
 
 For more information about installer attributes, have a look at Installer Attributes .
 
-# 2.3.2 Pages
+## 2.3.2 Pages
 
 A non-silent installer has a set of wizard pages to let the user configure the installer. You can set which pages to display using the Page command (or PageEx for more advanced settings). A typical set of pages looks like this:
 
@@ -191,7 +1411,7 @@ UninstPage instfiles
 
 For the installer, this typical set of pages will display a license agreement, allow selection of components to install, allow selection of an installation directory, and finally install the selected components in the instfiles page. For the uninstaller, it will display a confirmation page, and uninstall in the instfiles page.
 
-# 2.3.3 Sections
+## 2.3.3 Sections
 
 It's common for installers to have several things the user can install. For example in the NSIS distribution installer you can choose to install additional tools, plug-ins, examples and more. Each of these components has its own piece of code. If the user selects to install this component then the installer will execute that code. In the script, that code is defined in sections. Each section corresponds to one component on the components page. The section's name is the displayed component name and the section code will be executed if that component is selected. It is possible to build your installer with only one section but if you want to use the components page and let the user choose what to install, you'll have to use more than one section.
 
@@ -221,7 +1441,7 @@ SectionEnd
 
 For more information about sections see Sections .
 
-# 2.3.4 Functions
+## 2.3.4 Functions
 
 Functions can contain script code, just like sections. The difference between sections and functions is the way they are called. There are two types of functions, user functions and callback functions.
 
@@ -241,9 +1461,9 @@ Abort has a special meaning in callback functions. Each callback function has it
 
 For more information about functions see Functions .
 
-# 2.3.5 Working with Scripts
+## 2.3.5 Working with Scripts
 
-## 2.3.5.1 Logical Code Structures
+### 2.3.5.1 Logical Code Structures
 
 Conditionally executing code, or executing code in a loop can be done using StrCmp , IntCmp , IfErrors , Goto and more. However, there's a much easier way do this. The LogicLib provides some very simple macros that allow easy construction of complex logical structures. Its syntax, explained in LogicLib.nsh , is similar to other programming languages and can prove to be simpler for beginners and advanced users alike.
 
@@ -332,7 +1552,7 @@ To use the LogicLib the following line needs to be added near the top of the scr
 
 More examples can be found in LogicLib.nsi .
 
-## 2.3.5.2 Variables
+### 2.3.5.2 Variables
 
 You can declare your own variables ($VARNAME) with the Var command. Variables are global and can be used in any Section or Function .
 
@@ -368,17 +1588,17 @@ Function bla
 FunctionEnd
 ```
 
-## 2.3.5.3 Debugging Scripts
+### 2.3.5.3 Debugging Scripts
 
 The more you work with NSIS the more complex the scripts will become. This will increase the potential of mistakes, especially when dealing with lots of variables. There are a few possibilities to help you debugging the code. To display the contents of variables you should use MessageBoxes or DetailPrint . To get a brief overview about all variables you should use the plug-in DumpState . By default all actions of the Installer are printed out in the Log Window. You can access the log if you right-click in the Log Window and select "Copy Details To Clipboard". There is also a way to write it directly to a file, see here .
 
-# 2.3.6 Script Execution
+## 2.3.6 Script Execution
 
 When a user runs an installer or uninstaller, pages are displayed in the order they were defined in the script. When the instfiles page is reached, sections, corresponding to the selected components, are executed in the order they were defined in the script. If the components page is not displayed, all sections are executed, assuming they were not unselected or somehow disabled by the script.
 
 Beside code in sections, there's also code in callback functions. If defined, they might be executed before the sections code. For example, the .onInit callback function is executed before anything else in the script. There are also page callback functions which are executed at certain points of the page display process.
 
-# 2.3.7 Compiler Commands
+## 2.3.7 Compiler Commands
 
 Compiler commands will be executed at compile time on your computer. They can be used for conditional compilation, to include header files, to execute applications, to change the working directory and more. The most common usage is defines. Defines are compile time constants. You can define your product's version number and use it in your script. For example:
 
@@ -471,7 +1691,16 @@ Previous | Contents | Next
 # Chapter 3: Command Line Usage
 
 - MakeNSIS Usage
+  - Options
+  - Notes
+  - Environment variables
+  - Examples
+
 - Installer Usage
+  - Common Options
+  - Uninstaller Specific Options
+  - Examples
+
 
 Previous | Contents | Next
 
@@ -485,7 +1714,7 @@ If you want to use MakeNSIS on the command line, the syntax of makensis is:
 makensis [ option | script.nsi | - ] [...]
 ```
 
-# 3.1.1 Options
+## 3.1.1 Options
 
 - /LICENSE displays license information.
 - The /V switch followed by a number between 0 and 4 will set the verbosity of output accordingly. 0=no output, 1=errors only, 2=warnings and errors, 3=info, warnings, and errors, 4=all output.
@@ -505,19 +1734,19 @@ makensis [ option | script.nsi | - ] [...]
 - Using the /X switch one or more times will execute the code you specify following it. Example: "/XAutoCloseWindow false"
 - Specifying a dash (-) for the script name will tell makensis to use the standard input as a source.
 
-# 3.1.2 Notes
+## 3.1.2 Notes
 
 - Parameters are processed in order. makensis /Ddef script.nsi is not the same as makensis script.nsi /Ddef .
 - If multiple scripts are specified, they are treated as one concatenated script.
 
-# 3.1.3 Environment variables
+## 3.1.3 Environment variables
 
 makensis checks a number of environment variables that tell it where to locate the things it needs in order to create installers. These variables include:
 
 - NSISDIR, NSISCONFDIR - Places where nsis data and config files are installed. NSISDIR alters the script variable ${NSISDIR}. See section 4.2.3 for more info.
 - APPDATA (on Windows) or HOME (on other platforms) - Location of the per-user configuration file.
 
-# 3.1.4 Examples
+## 3.1.4 Examples
 
 Basic usage:
 
@@ -555,17 +1784,17 @@ Previous | Contents | Next
 
 Generated installers and uninstallers accept a few options on the command line. These options give the user a bit more control over the installation process.
 
-# 3.2.1 Common Options
+## 3.2.1 Common Options
 
 - /NCRC disables the CRC check, unless CRCCheck force was used in the script.
 - /S runs the installer or uninstaller silently. See section 4.12 for more information.
 - /D sets the default installation directory ( $INSTDIR ), overriding InstallDir and InstallDirRegKey . It must be the last parameter used in the command line and must not contain any quotes, even if the path contains spaces. Only absolute paths are supported.
 
-# 3.2.2 Uninstaller Specific Options
+## 3.2.2 Uninstaller Specific Options
 
 - _?= sets $INSTDIR. It also stops the uninstaller from copying itself to the temporary directory and running from there. It can be used along with ExecWait to wait for the uninstaller to finish. It must be the last parameter used in the command line and must not contain any quotes, even if the path contains spaces.
 
-# 3.2.3 Examples
+## 3.2.3 Examples
 
 ```
 installer.exe /NCRC
@@ -600,15 +1829,62 @@ Previous | Contents | Next
 
 - Script File Format
 - Variables
+  - User Variables
+  - Other Writable Variables
+  - Constants
+  - Constants Used in Strings
+
 - Labels
 - Relative Jumps
 - Pages
+  - Ordering
+  - Page Options
+  - Callbacks
+  - Page
+  - UninstPage
+  - PageEx
+  - PageExEnd
+  - PageCallbacks
+
 - Sections
+  - Section Commands
+  - Uninstall Section
+
 - Functions
+  - Function Commands
+  - Callback Functions
+
 - Installer Attributes
+  - General Attributes
+  - Compiler Flags
+  - Version Information
+
 - Instructions
+  - Basic Instructions
+  - Registry, INI, File Instructions
+  - General Purpose Instructions
+  - Flow Control Instructions
+  - File Instructions
+  - Uninstaller Instructions
+  - Miscellaneous Instructions
+  - String Manipulation Instructions
+  - Stack Support
+  - Integer Support
+  - Reboot Instructions
+  - Install Logging Instructions
+  - Section Management
+  - User Interface Instructions
+  - Multiple Languages Instructions
+
 - Multiple Languages
+  - Language Selection
+  - LangDLL Plug-in
+  - RTL Languages
+
 - Plug-in DLLs
+  - Using Plug-in Commands
+  - Calling plug-ins manually
+
 - Silent Installers/Uninstallers
 
 Previous | Contents | Next
@@ -755,13 +2031,13 @@ Previous | Contents | Next
 
 All variables are global and can be used in Sections or Functions. Note that by default, variables are limited to 1024 characters. To extend this limit, build NSIS with a bigger value of the NSIS_MAX_STRLEN build setting or use the special build .
 
-# 4.2.1 User Variables
+## 4.2.1 User Variables
 
 $VARNAME
 
 User variables must be declared with the Var command. You can use these variables to store values, work with string manipulation etc.
 
-## 4.2.1.1 Var
+### 4.2.1.1 Var
 
 ```
 [/GLOBAL] var_name
@@ -780,7 +2056,7 @@ Function testVar
 FunctionEnd
 ```
 
-# 4.2.2 Other Writable Variables
+## 4.2.2 Other Writable Variables
 
 $0, $1, $2, $3, $4, $5, $6, $7, $8, $9, $R0, $R1, $R2, $R3, $R4, $R5, $R6, $R7, $R8, $R9
 
@@ -808,7 +2084,7 @@ $LANGUAGE
 
 The identifier of the language that is currently used. For example, English is 1033. You can only change this variable in .onInit .
 
-# 4.2.3 Constants
+## 4.2.3 Constants
 
 Constants can also be used in the InstallDir attribute.
 
@@ -1004,7 +2280,7 @@ $USER.. and $COMMON..
 
 A handful of constants are available as aliases that are not affected by SetShellVarContext : $USERTEMPLATES , $USERSTARTMENU , $USERSMPROGRAMS , $USERDESKTOP , $COMMONTEMPLATES , $COMMONSTARTMENU , $COMMONSMPROGRAMS , $COMMONDESKTOP and $COMMONPROGRAMDATA .
 
-# 4.2.4 Constants Used in Strings
+## 4.2.4 Constants Used in Strings
 
 $$
 
@@ -1079,7 +2355,7 @@ The script controls the page order, appearance, and behavior. You can skip pages
 
 There are two basic commands regarding pages, Page and UninstPage . The first adds a page to the installer, the second adds a page to the uninstaller. On top of those two there is the PageEx command which allows you to add a page to either one and with greater amount of options. PageEx allows you to set options to the specific page you are adding instead of using the default that's set outside of PageEx .
 
-# 4.5.1 Ordering
+## 4.5.1 Ordering
 
 The page order is set simply by the order Page , UninstPage and PageEx appear in the script. For example:
 
@@ -1098,7 +2374,7 @@ You can specify the same page type more than once.
 
 For backwards compatibility with old NSIS scripts, the following installer pages will be added if no installer page commands are used: license (if LicenseText and LicenseData were specified), components (if ComponentText was specified and there is more than one visible section), directory (if DirText was specified) and instfiles. When there are no uninstaller page commands the following uninstaller pages will be added: uninstall confirmation page (if UninstallText was specified) and instfiles. This method is deprecated, converting scripts to use page commands is highly recommended because you can use the new standard language strings.
 
-# 4.5.2 Page Options
+## 4.5.2 Page Options
 
 Each page has its unique set of data that defines how it will look and act. This section describes what data each type of page uses and how you can set it. Callback functions are described below and are not dealt with in this section.
 
@@ -1132,7 +2408,7 @@ Uninstall confirmation page
 
 Use Caption to set the page caption.
 
-# 4.5.3 Callbacks
+## 4.5.3 Callbacks
 
 Each built-in page has three callback functions: the pre-function, the show function and the leave-function. The pre-function is called right before the page is created, the show-function is called right after it has been created but before it is shown and the leave-function is called right after the user has pressed the next button (before actually leaving the page).
 
@@ -1174,7 +2450,7 @@ Page license skipLicense "" stayInLicense
  FunctionEnd
 ```
 
-# 4.5.4 Page
+## 4.5.4 Page
 
 ```
 custom [creator_function] [leave_function] [caption] [/ENABLECANCEL]
@@ -1194,7 +2470,7 @@ internal_page_type can be:
 
 The last page of the installer has its cancel button disabled to prevent confusion. To enable it anyway, use /ENABLECANCEL .
 
-# 4.5.5 UninstPage
+## 4.5.5 UninstPage
 
 ```
 custom [creator_function] [leave_function] [caption] [/ENABLECANCEL]
@@ -1206,7 +2482,7 @@ Adds an uninstaller page. See the above sections for more information about buil
 
 See Page for possible values of internal_page_type .
 
-# 4.5.6 PageEx
+## 4.5.6 PageEx
 
 ```
 [un.](custom|uninstConfirm|license|components|directory|instfiles)
@@ -1228,11 +2504,11 @@ PageEx license
  PageExEnd
 ```
 
-# 4.5.7 PageExEnd
+## 4.5.7 PageExEnd
 
 Ends a PageEx block.
 
-# 4.5.8 PageCallbacks
+## 4.5.8 PageCallbacks
 
 ```
 ([creator_function] [leave_function]) | ([pre_function] [show_function] [leave_function])
@@ -1256,9 +2532,9 @@ Each NSIS installer contains one or more sections. Each of these sections are cr
 - Sections are executed in order by the resulting installer, and if a component page is used, the user will have the option of disabling/enabling each visible section.
 - If a section's name is 'Uninstall' or is prefixed with 'un.', it's an uninstaller section.
 
-# 4.6.1 Section Commands
+## 4.6.1 Section Commands
 
-## 4.6.1.1 AddSize
+### 4.6.1.1 AddSize
 
 ```
 size_kb
@@ -1272,7 +2548,7 @@ AddSize 500
 SectionEnd
 ```
 
-## 4.6.1.2 Section
+### 4.6.1.2 Section
 
 ```
 [/o] [([!]|[-])section_name] [section_index_output]
@@ -1327,11 +2603,11 @@ Section test2 sec2_id
 SectionEnd
 ```
 
-## 4.6.1.3 SectionEnd
+### 4.6.1.3 SectionEnd
 
 This command closes the current open section.
 
-## 4.6.1.4 SectionInstType
+### 4.6.1.4 SectionInstType
 
 ```
 insttype_index [insttype_index [...]] [RO]
@@ -1352,7 +2628,7 @@ SectionInstType ${IT_FULL}
 SectionEnd
 ```
 
-## 4.6.1.5 SectionIn
+### 4.6.1.5 SectionIn
 
 ```
 insttype_index [insttype_index [...]] [RO]
@@ -1360,7 +2636,7 @@ insttype_index [insttype_index [...]] [RO]
 
 Works like SectionInstType except that the first install type defined using InstType is indexed 1, the next 2 and so on.
 
-## 4.6.1.6 SectionGroup
+### 4.6.1.6 SectionGroup
 
 ```
 [/e] section_group_name [index_output]
@@ -1377,11 +2653,11 @@ SectionEnd
 SectionGroupEnd
 ```
 
-## 4.6.1.7 SectionGroupEnd
+### 4.6.1.7 SectionGroupEnd
 
 Closes a section group opened with SectionGroup .
 
-# 4.6.2 Uninstall Section
+## 4.6.2 Uninstall Section
 
 A special Section named 'Uninstall' must be created in order to generate an uninstaller. This section should remove all files, registry keys etc etc that were installed by the installer, from the system. Here is an example of a simple uninstall section:
 
@@ -1406,9 +2682,9 @@ Functions are similar to Sections in that they contain zero or more instructions
 
 Functions must be declared outside of Sections or other Functions.
 
-# 4.7.1 Function Commands
+## 4.7.1 Function Commands
 
-## 4.7.1.1 Function
+### 4.7.1.1 Function
 
 ```
 [function_name]
@@ -1426,17 +2702,17 @@ Section
 SectionEnd
 ```
 
-## 4.7.1.2 FunctionEnd
+### 4.7.1.2 FunctionEnd
 
 This command closes the current open function.
 
-# 4.7.2 Callback Functions
+## 4.7.2 Callback Functions
 
 You can create callback functions (which have special names), that will be called by the installer at certain points in the install. Below is a list of available callbacks:
 
-## 4.7.2.1 Install Callbacks
+### 4.7.2.1 Install Callbacks
 
-### 4.7.2.1.1 .onGUIInit
+#### 4.7.2.1.1 .onGUIInit
 
 This callback will be called just before the first page is loaded and the installer dialog is shown, allowing you to tweak the user interface.
 
@@ -1455,7 +2731,7 @@ Example:
  FunctionEnd
 ```
 
-### 4.7.2.1.2 .onInit
+#### 4.7.2.1.2 .onInit
 
 This callback will be called when the installer is nearly finished initializing. If the '.onInit' function calls Abort , the installer will quit instantly.
 
@@ -1481,7 +2757,7 @@ Function .onInit
  FunctionEnd
 ```
 
-### 4.7.2.1.3 .onInstFailed
+#### 4.7.2.1.3 .onInstFailed
 
 This callback is called when the user hits the 'cancel' button after the install has failed (if it could not extract a file, or the install script used the Abort command).
 
@@ -1493,7 +2769,7 @@ Function .onInstFailed
   FunctionEnd
 ```
 
-### 4.7.2.1.4 .onInstSuccess
+#### 4.7.2.1.4 .onInstSuccess
 
 This callback is called when the install was successful, right before the install window closes (which may be after the user clicks 'Close' if AutoCloseWindow or SetAutoClose is set to false).
 
@@ -1507,11 +2783,11 @@ Function .onInstSuccess
   FunctionEnd
 ```
 
-### 4.7.2.1.5 .onGUIEnd
+#### 4.7.2.1.5 .onGUIEnd
 
 This callback is called right after the installer window closes. Use it to free any user interface related plug-ins if needed.
 
-### 4.7.2.1.6 .onMouseOverSection
+#### 4.7.2.1.6 .onMouseOverSection
 
 This callback is called whenever the mouse position over the sections tree has changed. This allows you to set a description for each section for example. The section id on which the mouse is over currently is stored, temporarily, in $0.
 
@@ -1530,7 +2806,7 @@ Function .onMouseOverSection
   FunctionEnd
 ```
 
-### 4.7.2.1.7 .onRebootFailed
+#### 4.7.2.1.7 .onRebootFailed
 
 This callback is called if Reboot fails. WriteUninstaller , plug-ins , File and WriteRegBin should not be used in this callback.
 
@@ -1542,13 +2818,13 @@ Function .onRebootFailed
  FunctionEnd
 ```
 
-### 4.7.2.1.8 .onSelChange
+#### 4.7.2.1.8 .onSelChange
 
 Called when the selection changes on the component page . Useful for using with SectionSetFlags and SectionGetFlags .
 
 Selection changes include both section selection and installation type changes. The section id of the changed section is stored in $0. $0 is -1 if the installation type changed. You only get notifications for changes initiated by the user and only one notification per action even if the action also affected child sections and/or parent groups.
 
-### 4.7.2.1.9 .onUserAbort
+#### 4.7.2.1.9 .onUserAbort
 
 This callback is called when the user hits the 'cancel' button, and the install hasn't already failed. If this function calls Abort , the install will not be aborted.
 
@@ -1562,7 +2838,7 @@ Function .onUserAbort
  FunctionEnd
 ```
 
-### 4.7.2.1.10 .onVerifyInstDir
+#### 4.7.2.1.10 .onVerifyInstDir
 
 This callback enables control over whether or not an installation path is valid for your installer. This code will be called every time the user changes the install directory, so it shouldn't do anything crazy with MessageBox or the like. If this function calls Abort , the installation path in $INSTDIR is deemed invalid.
 
@@ -1576,15 +2852,15 @@ Function .onVerifyInstDir
   FunctionEnd
 ```
 
-## 4.7.2.2 Uninstall Callbacks
+### 4.7.2.2 Uninstall Callbacks
 
-### 4.7.2.2.1 un.onGUIInit
+#### 4.7.2.2.1 un.onGUIInit
 
 This callback will be called just before the first page is loaded and the installer dialog is shown, allowing you to tweak the user interface.
 
 Have a look at .onGUIInit for an example.
 
-### 4.7.2.2.2 un.onInit
+#### 4.7.2.2.2 un.onInit
 
 This callback will be called when the uninstaller is nearly finished initializing. If the ' un.onInit ' function calls Abort , the uninstaller will quit instantly. Note that this function can verify and/or modify $INSTDIR if necessary.
 
@@ -1609,7 +2885,7 @@ Function un.onInit
   FunctionEnd
 ```
 
-### 4.7.2.2.3 un.onUninstFailed
+#### 4.7.2.2.3 un.onUninstFailed
 
 This callback is called when the user hits the 'cancel' button after the uninstall has failed (if it used the Abort command or otherwise failed).
 
@@ -1621,7 +2897,7 @@ Function un.onUninstFailed
   FunctionEnd
 ```
 
-### 4.7.2.2.4 un.onUninstSuccess
+#### 4.7.2.2.4 un.onUninstSuccess
 
 This callback is called when the uninstall was successful, right before the install window closes (which may be after the user clicks 'Close' if SetAutoClose is set to false)..
 
@@ -1633,11 +2909,11 @@ Function un.onUninstSuccess
   FunctionEnd
 ```
 
-### 4.7.2.2.5 un.onGUIEnd
+#### 4.7.2.2.5 un.onGUIEnd
 
 This callback is called right after the uninstaller window closes. Use it to free any user interface related plug-ins if needed.
 
-### 4.7.2.2.6 un.onRebootFailed
+#### 4.7.2.2.6 un.onRebootFailed
 
 This callback is called if Reboot fails. WriteUninstaller , plug-ins , File and WriteRegBin should not be used in this callback.
 
@@ -1649,13 +2925,13 @@ Function un.onRebootFailed
  FunctionEnd
 ```
 
-### 4.7.2.2.7 un.onSelChange
+#### 4.7.2.2.7 un.onSelChange
 
 Called when the selection changes on the component page . Useful for using with SectionSetFlags and SectionGetFlags .
 
 Selection changes include both section selection and installation type changes. The section id of the changed section is stored in $0. $0 is -1 if the installation type changed. You only get notifications for changes initiated by the user and only one notification per action even if the action also affected child sections and/or parent groups.
 
-### 4.7.2.2.8 un.onUserAbort
+#### 4.7.2.2.8 un.onUserAbort
 
 This callback is called when the user hits the 'cancel' button and the uninstall hasn't already failed. If this function calls Abort , the install will not be aborted.
 
@@ -1673,13 +2949,13 @@ Previous | Contents | Next
 
 # 4.8 Installer Attributes
 
-# 4.8.1 General Attributes
+## 4.8.1 General Attributes
 
 The commands below all adjust attributes of the installer. These attributes control how the installer looks and functions, including which pages are present in the installer, which text is displayed in each part of each page, the name of the installer, the icon the installer uses, the default installation directory and more. Note that these attributes can be set anywhere in the file except in a Section or Function .
 
 Defaults are bold and underlined
 
-## 4.8.1.1 AddBrandingImage
+### 4.8.1.1 AddBrandingImage
 
 ```
 (left|right|top|bottom) (width|height) [padding]
@@ -1697,7 +2973,7 @@ AddBrandingImage bottom 35
 AddBrandingImage left 100 5
 ```
 
-## 4.8.1.2 AllowRootDirInstall
+### 4.8.1.2 AllowRootDirInstall
 
 ```
 true|false
@@ -1705,7 +2981,7 @@ true|false
 
 Controls whether or not installs are allowed in the root directory of a drive, or directly into a network share. Set to 'true' to change the safe behavior, which prevents users from selecting C:\ or \\Server\Share as an install (and later on, uninstall) directory. For additional directory selection page customizability, see .onVerifyInstDir .
 
-## 4.8.1.3 AutoCloseWindow
+### 4.8.1.3 AutoCloseWindow
 
 ```
 true|false
@@ -1713,7 +2989,7 @@ true|false
 
 Sets whether or not the install window automatically closes when completed. This is overridable from a section using SetAutoClose .
 
-## 4.8.1.4 BGFont
+### 4.8.1.4 BGFont
 
 ```
 [font_face [height [weight] [/ITALIC] [/UNDERLINE] [/STRIKE]]]
@@ -1721,7 +2997,7 @@ Sets whether or not the install window automatically closes when completed. This
 
 Specifies the font used to show the text on the background gradient. To set the color use BGGradient . The default font will be used if no parameters are specified. The default font is bold and italic Times New Roman.
 
-## 4.8.1.5 BGGradient
+### 4.8.1.5 BGGradient
 
 ```
 [off|(topc botc [textcolor|notext])]
@@ -1729,7 +3005,7 @@ Specifies the font used to show the text on the background gradient. To set the 
 
 Specifies whether or not to use a gradient background window. If 'off', the installer will not show a background window, if no parameters are specified, the default black to blue gradient is used, and otherwise the top_color or bottom_color are used to make a gradient. Top_color and bottom_color are specified using the form RRGGBB (in hexadecimal, as in HTML, only minus the leading '#', since # can be used for comments). 'textcolor' can be specified as well, or 'notext' can be specified to turn the big background text off.
 
-## 4.8.1.6 BrandingText
+### 4.8.1.6 BrandingText
 
 ```
 /TRIM(LEFT|RIGHT|CENTER) text
@@ -1739,7 +3015,7 @@ Sets the text that is shown at the bottom of the install window (by default it i
 
 Accepts variables. If variables are used, they must be initialized on .onInit .
 
-## 4.8.1.7 Caption
+### 4.8.1.7 Caption
 
 ```
 caption
@@ -1751,7 +3027,7 @@ When used inside a PageEx block: Sets the subcaption of the current page.
 
 Accepts variables. If variables are used, they must be initialized on .onInit or .onGUIInit .
 
-## 4.8.1.8 ChangeUI
+### 4.8.1.8 ChangeUI
 
 ```
 dialog ui_file.exe
@@ -1771,7 +3047,7 @@ Replaces dialog ( IDD_LICENSE , IDD_DIR , IDD_SELCOM , IDD_INST , IDD_INSTFILES 
 ChangeUI all "${NSISDIR}\Contrib\UIs\sdbarker_tiny.exe"
 ```
 
-## 4.8.1.9 CheckBitmap
+### 4.8.1.9 CheckBitmap
 
 ```
 bitmap.bmp
@@ -1781,7 +3057,7 @@ Specifies the bitmap with the checkbox images used in the component-selection pa
 
 This bitmap should have a size of 96x16 pixels, no more than 8bpp (256 colors) and contain six 16x16 images for the different states (in order: selection mask, not checked, checked, greyed out, unchecked & read-only, checked & read-only). Use magenta as mask color (this area will be transparent).
 
-## 4.8.1.10 CompletedText
+### 4.8.1.10 CompletedText
 
 ```
 text
@@ -1791,7 +3067,7 @@ Replaces the default text ("Completed") that is printed at the end of the instal
 
 Accepts variables. If variables are used, they must be initialized before the message is printed.
 
-## 4.8.1.11 ComponentText
+### 4.8.1.11 ComponentText
 
 ```
 [text [subtext] [subtext2]]
@@ -1809,7 +3085,7 @@ The default string will be used if a string is empty ("").
 
 Accepts variables. If variables are used, they must be initialized before the components page is created.
 
-## 4.8.1.12 CRCCheck
+### 4.8.1.12 CRCCheck
 
 ```
 on|off|force
@@ -1817,7 +3093,7 @@ on|off|force
 
 Specifies whether or not the installer will perform a CRC on itself before allowing an install. Note that if the user uses /NCRC on the command line when executing the installer, and you didn't specify 'force', the CRC will not occur, and the user will be allowed to install a (potentially) corrupted installer.
 
-## 4.8.1.13 DetailsButtonText
+### 4.8.1.13 DetailsButtonText
 
 ```
 show_details_text
@@ -1827,7 +3103,7 @@ Replaces the default details button text of "Show details", if parameter is spec
 
 Accepts variables. If variables are used, they must be initialized before the install log (instfiles) page is created.
 
-## 4.8.1.14 DirText
+### 4.8.1.14 DirText
 
 ```
 [text] [subtext] [browse_button_text] [browse_dlg_text]
@@ -1847,7 +3123,7 @@ The default string will be used if a string is empty ("").
 
 Accepts variables. If variables are used, they must be initialized before the directory page is created.
 
-## 4.8.1.15 DirVar
+### 4.8.1.15 DirVar
 
 ```
 user_var(dir input/output)
@@ -1869,7 +3145,7 @@ Section
 SectionEnd
 ```
 
-## 4.8.1.16 DirVerify
+### 4.8.1.16 DirVerify
 
 ```
 auto|leave
@@ -1884,7 +3160,7 @@ PageEx directory
 PageExEnd
 ```
 
-## 4.8.1.17 FileErrorText
+### 4.8.1.17 FileErrorText
 
 ```
 file_error_text [noignore_file_error_text]
@@ -1894,7 +3170,7 @@ Replaces the default text that comes up when a file cannot be written to. This s
 
 Accepts variables. If variables are used, they must be initialized before File is used.
 
-## 4.8.1.18 Icon
+### 4.8.1.18 Icon
 
 ```
 [path\]icon.ico
@@ -1902,7 +3178,7 @@ Accepts variables. If variables are used, they must be initialized before File i
 
 Sets the icon of the installer. Every image in the icon file will be included in the installer. Use UninstallIcon to set the uninstaller icon.
 
-## 4.8.1.19 InstallButtonText
+### 4.8.1.19 InstallButtonText
 
 ```
 install_button_text
@@ -1912,7 +3188,7 @@ If parameter is specified, overrides the default install button text (of "Instal
 
 Accepts variables. If variables are used, they must be initialized before the install button shows.
 
-## 4.8.1.20 InstallColors
+### 4.8.1.20 InstallColors
 
 ```
 /windows | (foreground_color background_color)
@@ -1920,7 +3196,7 @@ Accepts variables. If variables are used, they must be initialized before the in
 
 Sets the colors to use for the install info screen (the default is 00FF00 000000. Use the form RRGGBB (in hexadecimal, as in HTML, only minus the leading '#', since # can be used for comments). Note that if "/windows" is specified as the only parameter, the default windows colors will be used.
 
-## 4.8.1.21 InstallDir
+### 4.8.1.21 InstallDir
 
 ```
 definstdir
@@ -1928,7 +3204,7 @@ definstdir
 
 Sets the default installation directory. See the variables section for variables that can be used to make this string (especially $PROGRAMFILES). Note that the part of this string following the last \ will be used if the user selects 'browse', and may be appended back on to the string at install time (to disable this, end the directory with a \ (which will require the entire parameter to be enclosed with quotes). If this doesn't make any sense, play around with the browse button a bit.
 
-## 4.8.1.22 InstallDirRegKey
+### 4.8.1.22 InstallDirRegKey
 
 ```
 root_key subkey key_name
@@ -1943,7 +3219,7 @@ InstallDirRegKey HKLM Software\NSIS ""
 InstallDirRegKey HKLM Software\ACME\Thingy InstallLocation
 ```
 
-## 4.8.1.23 InstProgressFlags
+### 4.8.1.23 InstProgressFlags
 
 ```
 [flag [...]]
@@ -1951,7 +3227,7 @@ InstallDirRegKey HKLM Software\ACME\Thingy InstallLocation
 
 Valid values for flag are "smooth" (smooth the progress bar) or "colored" (color the progress bar with the colors set by InstallColors . Examples: "InstProgressFlags" (default old-school windows look), "InstProgressFlags smooth" (new smooth look), "InstProgressFlags smooth colored" (colored smooth look whee). Note: neither "smooth" or "colored" work with XPStyle on when the installer runs on Windows XP with a modern theme.
 
-## 4.8.1.24 InstType
+### 4.8.1.24 InstType
 
 ```
 install_type_name [index_output] | /[UNINST]NOCUSTOM | /CUSTOMSTRING=str | /[UNINST]COMPONENTSONLYONCUSTOM
@@ -1963,7 +3239,7 @@ Accepts variables for type names. If variables are used, they must be initialize
 
 SectionInstType is used to bind Section s to install types.
 
-## 4.8.1.25 LicenseBkColor
+### 4.8.1.25 LicenseBkColor
 
 ```
 color | /gray | /windows
@@ -1971,7 +3247,7 @@ color | /gray | /windows
 
 Sets the background color of the license data. Color is specified using the form RRGGBB (in hexadecimal, as in HTML, only minus the leading '#', since # can be used for comments). Default is '/gray'. You can also use the Windows OS defined color by using '/windows'.
 
-## 4.8.1.26 LicenseData
+### 4.8.1.26 LicenseData
 
 ```
 licdata.(txt|rtf)
@@ -1983,7 +3259,7 @@ If you are using a RTF file it is recommended that you edit it with WordPad and 
 
 Use LicenseLangString to show a different license for every language.
 
-## 4.8.1.27 LicenseForceSelection
+### 4.8.1.27 LicenseForceSelection
 
 ```
 (checkbox [accept_text] | radiobuttons [accept_text] [decline_text] | off)
@@ -2001,7 +3277,7 @@ LicenseForceSelection radiobuttons "" "i decline"
 LicenseForceSelection off
 ```
 
-## 4.8.1.28 LicenseText
+### 4.8.1.28 LicenseText
 
 ```
 [text [button_text]]
@@ -2017,7 +3293,7 @@ The default string will be used if a string is empty ("").
 
 Accepts variables. If variables are used, they must be initialized before the license page is created.
 
-## 4.8.1.29 ManifestDPIAware
+### 4.8.1.29 ManifestDPIAware
 
 ```
 notset|true|false
@@ -2027,7 +3303,7 @@ Declare that the installer is DPI-aware. A DPI-aware application is not scaled b
 
 See MSDN for more information about DPI-aware applications.
 
-## 4.8.1.30 ManifestLongPathAware
+### 4.8.1.30 ManifestLongPathAware
 
 ```
 notset|true|false
@@ -2039,7 +3315,7 @@ Note: Instructions like CopyFiles and CreateShortcut do not support long paths!
 
 Note: Has no effect if the "Enable Win32 long paths" policy is not enabled.
 
-## 4.8.1.31 ManifestSupportedOS
+### 4.8.1.31 ManifestSupportedOS
 
 ```
 none|all|WinVista|Win7|Win8|Win8.1|Win10|{GUID} [...]
@@ -2049,7 +3325,7 @@ Declare that the installer is compatible with the specified Windows version(s). 
 
 Windows 8.1 and later will fake its version number if you don't declare support for that particular version. You can read more about the other changes in behavior on MSDN .
 
-## 4.8.1.32 MiscButtonText
+### 4.8.1.32 MiscButtonText
 
 ```
 [back_button_text [next_button_text] [cancel_button_text] [close_button_text]]
@@ -2059,7 +3335,7 @@ Replaces the default text strings for the four buttons (< Back, Next >, Cancel a
 
 Accepts variables. If variables are used, they must be initialized in .onInit .
 
-## 4.8.1.33 Name
+### 4.8.1.33 Name
 
 ```
 name [name_doubled_ampersands]
@@ -2075,7 +3351,7 @@ If you have ampersands in the name and use a LangString for the name, you will h
 
 Accepts variables. If variables are used, they must be initialized in .onInit .
 
-## 4.8.1.34 OutFile
+### 4.8.1.34 OutFile
 
 ```
 [path\]install.exe
@@ -2083,7 +3359,7 @@ Accepts variables. If variables are used, they must be initialized in .onInit .
 
 Specifies the output file that the MakeNSIS should write the installer to. This is just the file that MakeNSIS writes, it doesn't affect the contents of the installer.
 
-## 4.8.1.35 PEAddResource
+### 4.8.1.35 PEAddResource
 
 ```
 [/OVERWRITE|/REPLACE] file restype resname [reslang]
@@ -2098,7 +3374,7 @@ PEAddResource "myimage.png" "PNG" "#1234"
 PEAddResource "res://$%WINDIR%/Explorer.exe/#Icon/#101" "#Icon" "#1337"
 ```
 
-## 4.8.1.36 PERemoveResource
+### 4.8.1.36 PERemoveResource
 
 ```
 [/NOERRORS] restype resname reslang|ALL
@@ -2110,7 +3386,7 @@ Removes a resource added with PEAddResource .
 PERemoveResource "#Icon" "#200" ALL
 ```
 
-## 4.8.1.37 RequestExecutionLevel
+### 4.8.1.37 RequestExecutionLevel
 
 ```
 none|user|highest|admin
@@ -2122,7 +3398,7 @@ It's recommended that every application is marked with a required execution leve
 
 More information about this topic can be found on MSDN .
 
-## 4.8.1.38 SetFont
+### 4.8.1.38 SetFont
 
 ```
 [/LANG=lang_id] font_face_name font_size
@@ -2139,7 +3415,7 @@ SetFont /LANG=${LANG_ENGLISH} "English Font" 9
 
 There are two LangString s named ^Font and ^FontSize which contain the font and font size for every language.
 
-## 4.8.1.39 ShowInstDetails
+### 4.8.1.39 ShowInstDetails
 
 ```
 hide|show|nevershow
@@ -2147,7 +3423,7 @@ hide|show|nevershow
 
 Sets whether or not the details of the install are shown. Can be 'hide' to hide the details by default, allowing the user to view them, or 'show' to show them by default, or 'nevershow', to prevent the user from ever seeing them. Note that sections can override this using SetDetailsView .
 
-## 4.8.1.40 ShowUninstDetails
+### 4.8.1.40 ShowUninstDetails
 
 ```
 hide|show|nevershow
@@ -2155,7 +3431,7 @@ hide|show|nevershow
 
 Sets whether or not the details of the uninstall are shown. Can be 'hide' to hide the details by default, allowing the user to view them, or 'show' to show them by default, or 'nevershow', to prevent the user from ever seeing them. Note that sections can override this using SetDetailsView .
 
-## 4.8.1.41 SilentInstall
+### 4.8.1.41 SilentInstall
 
 ```
 normal|silent|silentlog
@@ -2165,7 +3441,7 @@ Specifies whether or not the installer should be silent. If it is 'silent' or 's
 
 See section 4.12 for more information.
 
-## 4.8.1.42 SilentUnInstall
+### 4.8.1.42 SilentUnInstall
 
 ```
 normal|silent
@@ -2175,7 +3451,7 @@ Specifies whether or not the uninstaller should be silent. If it is 'silent' the
 
 See section 4.12 for more information.
 
-## 4.8.1.43 SpaceTexts
+### 4.8.1.43 SpaceTexts
 
 ```
 [req_text [avail_text]]
@@ -2185,7 +3461,7 @@ If parameters are specified, overrides the space required and space available te
 
 Accepts variables. If variables are used, they must be initialized before the components page is created.
 
-## 4.8.1.44 SubCaption
+### 4.8.1.44 SubCaption
 
 ```
 [page_number subcaption]
@@ -2197,7 +3473,7 @@ You can also set a subcaption (or override the default) using Caption inside a P
 
 Accepts variables. If variables are used, they must be initialized before the relevant page is created.
 
-## 4.8.1.45 UninstallButtonText
+### 4.8.1.45 UninstallButtonText
 
 ```
 text
@@ -2207,7 +3483,7 @@ Changes the text of the button that by default says "Uninstall" in the uninstall
 
 Accepts variables. If variables are used, they must be initialized before the uninstall button shows.
 
-## 4.8.1.46 UninstallCaption
+### 4.8.1.46 UninstallCaption
 
 ```
 caption
@@ -2217,7 +3493,7 @@ Sets what the titlebars of the uninstaller will display. By default it is '$(^Na
 
 Accepts variables. If variables are used, they must be initialized in un.onInit .
 
-## 4.8.1.47 UninstallIcon
+### 4.8.1.47 UninstallIcon
 
 ```
 [path\]icon.ico
@@ -2225,7 +3501,7 @@ Accepts variables. If variables are used, they must be initialized in un.onInit 
 
 Sets the icon of the uninstaller.
 
-## 4.8.1.48 UninstallSubCaption
+### 4.8.1.48 UninstallSubCaption
 
 ```
 page_number subcaption
@@ -2237,7 +3513,7 @@ You can also set a subcaption (or override the default) using Caption inside a P
 
 Accepts variables. If variables are used, they must be initialized before the relevant page is created.
 
-## 4.8.1.49 UninstallText
+### 4.8.1.49 UninstallText
 
 ```
 text [subtext]
@@ -2251,7 +3527,7 @@ subtext: Text next to the uninstall location
 
 Accepts variables. If variables are used, they must be initialized before the uninstaller confirm page is created.
 
-## 4.8.1.50 WindowIcon
+### 4.8.1.50 WindowIcon
 
 ```
 on|off
@@ -2259,7 +3535,7 @@ on|off
 
 Sets whether or not the installer's icon is displayed on certain pages.
 
-## 4.8.1.51 XPStyle
+### 4.8.1.51 XPStyle
 
 ```
 on|off
@@ -2267,7 +3543,7 @@ on|off
 
 Sets whether or not a XP visual style manifest will be added to the installer. This manifest makes the installers controls use the new visual styles when running on Windows XP and later. This affects the uninstaller too.
 
-# 4.8.2 Compiler Flags
+## 4.8.2 Compiler Flags
 
 The following commands affect how the compiler generates code and compresses data. Unless otherwise noted, these commands are valid anywhere in the script and affect every line below where each one is placed (until overridden by another command). They cannot be jumped over using flow control instructions .
 
@@ -2294,7 +3570,7 @@ ${Else}
 ${EndIf}
 ```
 
-## 4.8.2.1 AllowSkipFiles
+### 4.8.2.1 AllowSkipFiles
 
 ```
 on|off
@@ -2302,7 +3578,7 @@ on|off
 
 This command specifies whether the user should be able to skip a file or not. A user has an option to skip a file if SetOverwrite is set to on (default) and the installer fails to open a file for writing when trying to extract a file. If off is used the ignore button which allows the user to skip the file will not be shown and the user will only have an option to abort the installation (Cancel button) or retry opening the file for writing (Retry button). If on is used the user will have an option to skip the file (error flag will be set - see SetOverwrite ).
 
-## 4.8.2.2 FileBufSize
+### 4.8.2.2 FileBufSize
 
 ```
 buffer_size_in_mb
@@ -2310,7 +3586,7 @@ buffer_size_in_mb
 
 This command sets the size of the compiler's internal file buffers. This command allows you to control the compiler's memory usage by limiting how much of a given file it will load into memory at once. Since the compiler needs both input and output, twice the memory size specified could be used at any given time for file buffers. This command does not limit the compression buffers which could take another couple of MB, neither does it limit the compiler's other internal buffers, but those shouldn't normally top 1MB anyway. Specifying a very small number could decrease performance. Specifying a very large number could exhaust system resources and force the compiler to cancel the compilation process. The default value is 32MB.
 
-## 4.8.2.3 SetCompress
+### 4.8.2.3 SetCompress
 
 ```
 auto|force|off
@@ -2320,7 +3596,7 @@ This command sets the compress flag which is used by the installer to determine 
 
 Note that this option has no effect when solid compression is used.
 
-## 4.8.2.4 SetCompressor
+### 4.8.2.4 SetCompressor
 
 ```
 [/SOLID] [/FINAL] zlib|bzip2|lzma
@@ -2340,7 +3616,7 @@ If /FINAL is used, subsequent calls to SetCompressor will be ignored.
 
 If /SOLID is used, all of the installer data is compressed in one block. This results in greater compression ratios.
 
-## 4.8.2.5 SetCompressorDictSize
+### 4.8.2.5 SetCompressorDictSize
 
 ```
 dict_size_mb
@@ -2348,7 +3624,7 @@ dict_size_mb
 
 Sets the dictionary size in megabytes (MB) used by the LZMA compressor (default is 8 MB).
 
-## 4.8.2.6 SetDatablockOptimize
+### 4.8.2.6 SetDatablockOptimize
 
 ```
 on|off
@@ -2356,7 +3632,7 @@ on|off
 
 This command tells the compiler whether or not to do datablock optimizations. Datablock optimizations causes the compiler to check to see if any data being added to the data block is already in the data block, and if so, it is simply referenced as opposed to added (can save a little bit of size). It is highly recommended to leave this option on.
 
-## 4.8.2.7 SetDateSave
+### 4.8.2.7 SetDateSave
 
 ```
 on|off
@@ -2364,7 +3640,7 @@ on|off
 
 This command sets the file date/time saving flag which is used by the File command to determine whether or not to save the last write date and time of the file, so that it can be restored on installation. Valid flags are 'on' and 'off'. 'on' is the default.
 
-## 4.8.2.8 SetOverwrite
+### 4.8.2.8 SetOverwrite
 
 ```
 on|off|try|ifnewer|ifdiff|lastused
@@ -2378,7 +3654,7 @@ File program.cfg # config file we don't want to overwrite
 SetOverwrite on
 ```
 
-## 4.8.2.9 Unicode
+### 4.8.2.9 Unicode
 
 ```
 true|false
@@ -2386,9 +3662,9 @@ true|false
 
 Generate a Unicode installer . It can only be used outside of sections and functions and before any data is compressed.
 
-# 4.8.3 Version Information
+## 4.8.3 Version Information
 
-## 4.8.3.1 VIAddVersionKey
+### 4.8.3.1 VIAddVersionKey
 
 ```
 [/LANG=lang_id] keyname value
@@ -2421,7 +3697,7 @@ VIAddVersionKey /LANG=${LANG_ENGLISH} "FileDescription" "Test Application"
 VIAddVersionKey /LANG=${LANG_ENGLISH} "FileVersion" "1.2.3"
 ```
 
-## 4.8.3.2 VIProductVersion
+### 4.8.3.2 VIProductVersion
 
 ```
 version_string_X.X.X.X
@@ -2433,7 +3709,7 @@ Sets the Product Version in the VS_FIXEDFILEINFO version information block.
 VIProductVersion 1.2.3.4
 ```
 
-## 4.8.3.3 VIFileVersion
+### 4.8.3.3 VIFileVersion
 
 ```
 version_string_X.X.X.X
@@ -2449,11 +3725,11 @@ Previous | Contents | Next
 
 # 4.9 Instructions
 
-# 4.9.1 Basic Instructions
+## 4.9.1 Basic Instructions
 
 The instructions that NSIS uses for scripting are sort of a cross between PHP and assembly. There are no real high level language constructs but the instructions themselves are (for the most part) high level, and you have handy string capability (i.e. you don't have to worry about concatenating strings, etc). You essentially have 25 registers (20 general purpose, 5 special purpose), and a stack.
 
-## 4.9.1.1 Delete
+### 4.9.1.1 Delete
 
 ```
 [/REBOOTOK] file
@@ -2467,7 +3743,7 @@ Delete $INSTDIR\somefile.dat
 
 Warning: The /REBOOTOK switch requires administrator rights on Windows NT and later.
 
-## 4.9.1.2 Exec
+### 4.9.1.2 Exec
 
 ```
 command
@@ -2480,7 +3756,7 @@ Exec '"$INSTDIR\someprogram.exe"'
 Exec '"$INSTDIR\someprogram.exe" some parameters'
 ```
 
-## 4.9.1.3 ExecShell
+### 4.9.1.3 ExecShell
 
 ```
 [flags] action file [parameters] [SW_SHOWDEFAULT | SW_SHOWNORMAL | SW_SHOWMAXIMIZED | SW_SHOWMINIMIZED | SW_HIDE]
@@ -2495,7 +3771,7 @@ ExecShell "print" "$INSTDIR\readme.txt"
 ExecShell /INVOKEIDLIST "properties" "$TEMP"
 ```
 
-## 4.9.1.4 ExecShellWait
+### 4.9.1.4 ExecShellWait
 
 ```
 [flags] action file [parameters] [SW_SHOWDEFAULT | SW_SHOWNORMAL | SW_SHOWMAXIMIZED | SW_SHOWMINIMIZED | SW_HIDE]
@@ -2503,7 +3779,7 @@ ExecShell /INVOKEIDLIST "properties" "$TEMP"
 
 Execute the specified file using ExecShell and wait for executed process to quit. It will only wait for executable files, not other file types nor URLs.
 
-## 4.9.1.5 ExecWait
+### 4.9.1.5 ExecWait
 
 ```
 command [user_var(exit code)]
@@ -2517,7 +3793,7 @@ ExecWait '"$INSTDIR\someprogram.exe"' $0
 DetailPrint "some program returned $0"
 ```
 
-## 4.9.1.6 File
+### 4.9.1.6 File
 
 ```
 [/nonfatal] [/a] ([/r] [/x file|wildcard [...]] (file|wildcard) [...] | /oname=file.dat infile.dat)
@@ -2577,7 +3853,7 @@ File /r something\*.*
 
 When adding \*.* , it will be used as the matching condition and something will be used as the directory to search. When only something is specified, the current directory will be recursively searched for every file and directory named something and another\something will be matched.
 
-## 4.9.1.7 Rename
+### 4.9.1.7 Rename
 
 ```
 [/REBOOTOK] source_file dest_file
@@ -2595,7 +3871,7 @@ Warning: The /REBOOTOK switch requires administrator rights on Windows NT and la
 
 Warning: Files cannot be moved from one drive to another if a reboot is required.
 
-## 4.9.1.8 ReserveFile
+### 4.9.1.8 ReserveFile
 
 ```
 [/nonfatal] [/r] [/x file|wildcard [...]] file [file...] | [/nonfatal] /plugin file.dll
@@ -2607,7 +3883,7 @@ Use /plugin to reserve a plugin in ${NSISDIR}\Plugins\*.
 
 See File for more information about the parameters.
 
-## 4.9.1.9 RMDir
+### 4.9.1.9 RMDir
 
 ```
 [/r] [/REBOOTOK] directory_name
@@ -2641,7 +3917,7 @@ Warning: Using RMDir /r $INSTDIR in the uninstaller is not safe. Though it is un
 
 Warning: The /REBOOTOK switch requires administrator rights on Windows NT and later.
 
-## 4.9.1.10 SetOutPath
+### 4.9.1.10 SetOutPath
 
 ```
 outpath
@@ -2654,7 +3930,7 @@ SetOutPath $INSTDIR
 File program.exe
 ```
 
-# 4.9.2 Registry, INI, File Instructions
+## 4.9.2 Registry, INI, File Instructions
 
 In all of the below registry instructions use an empty string (just two quotes with nothing between them - "") as the key name to specify the default key which is shown as (Default) in regedit.exe.
 
@@ -2662,7 +3938,7 @@ Use SetRegView on 64-bit Windows to choose which registry view is used.
 
 If a full path is not specified for any of the INI handling instructions, the Windows directory will be used.
 
-## 4.9.2.1 DeleteINISec
+### 4.9.2.1 DeleteINISec
 
 ```
 ini_filename section_name
@@ -2677,7 +3953,7 @@ WriteINIStr $TEMP\something.ini section2 nsis true
 DeleteINISec $TEMP\something.ini section1
 ```
 
-## 4.9.2.2 DeleteINIStr
+### 4.9.2.2 DeleteINIStr
 
 ```
 ini_filename section_name str_name
@@ -2691,7 +3967,7 @@ WriteINIStr $TEMP\something.ini section1 somethingelse 1234
 DeleteINIStr $TEMP\something.ini section1 somethingelse
 ```
 
-## 4.9.2.3 DeleteRegKey
+### 4.9.2.3 DeleteRegKey
 
 ```
 [/ifempty | /ifnosubkeys | /ifnovalues] root_key subkey
@@ -2704,7 +3980,7 @@ DeleteRegKey HKLM "Software\My Company\My Software"
 DeleteRegKey /ifempty HKLM "Software\A key that might have subkeys"
 ```
 
-## 4.9.2.4 DeleteRegValue
+### 4.9.2.4 DeleteRegValue
 
 ```
 root_key subkey key_name
@@ -2716,7 +3992,7 @@ Deletes a registry value. Valid values for root_key are listed under WriteRegStr
 DeleteRegValue HKLM "Software\My Company\My Software" "some value"
 ```
 
-## 4.9.2.5 EnumRegKey
+### 4.9.2.5 EnumRegKey
 
 ```
 user_var(output) root_key subkey index
@@ -2734,7 +4010,7 @@ loop:
 done:
 ```
 
-## 4.9.2.6 EnumRegValue
+### 4.9.2.6 EnumRegValue
 
 ```
 user_var(output) root_key subkey index
@@ -2754,7 +4030,7 @@ loop:
 done:
 ```
 
-## 4.9.2.7 ExpandEnvStrings
+### 4.9.2.7 ExpandEnvStrings
 
 ```
 user_var(output) string
@@ -2766,7 +4042,7 @@ Expands environment variables in string into the user variable $x . If an enviro
 ExpandEnvStrings $0 "WINDIR=%WINDIR%$\nTEMP=%TEMP%"
 ```
 
-## 4.9.2.8 FlushINI
+### 4.9.2.8 FlushINI
 
 ```
 ini_filename
@@ -2780,7 +4056,7 @@ FlushINI $TEMP\something.ini
 Delete $TEMP\something.ini
 ```
 
-## 4.9.2.9 ReadEnvStr
+### 4.9.2.9 ReadEnvStr
 
 ```
 user_var(output) name
@@ -2793,7 +4069,7 @@ ReadEnvStr $0 WINDIR
 ReadEnvStr $1 TEMP
 ```
 
-## 4.9.2.10 ReadINIStr
+### 4.9.2.10 ReadINIStr
 
 ```
 user_var(output) ini_filename section_name entry_name
@@ -2805,7 +4081,7 @@ Reads from entry_name in [section_name] of ini_filename and stores the value int
 ReadINIStr $0 $INSTDIR\winamp.ini winamp outname
 ```
 
-## 4.9.2.11 ReadRegDWORD
+### 4.9.2.11 ReadRegDWORD
 
 ```
 user_var(output) root_key sub_key name
@@ -2817,7 +4093,7 @@ Reads a 32-bit DWORD from the registry into the user variable $x. Valid values f
 ReadRegDWORD $0 HKLM Software\NSIS VersionBuild
 ```
 
-## 4.9.2.12 ReadRegStr
+### 4.9.2.12 ReadRegStr
 
 ```
 user_var(output) root_key sub_key name
@@ -2830,7 +4106,7 @@ ReadRegStr $0 HKLM Software\NSIS ""
 DetailPrint "NSIS is installed at: $0"
 ```
 
-## 4.9.2.13 WriteINIStr
+### 4.9.2.13 WriteINIStr
 
 ```
 ini_filename section_name entry_name value
@@ -2844,7 +4120,7 @@ WriteINIStr $TEMP\something.ini section1 somethingelse 1234
 WriteINIStr $TEMP\something.ini section2 nsis true
 ```
 
-## 4.9.2.14 WriteRegBin
+### 4.9.2.14 WriteRegBin
 
 ```
 root_key subkey key_name valuedata
@@ -2856,7 +4132,7 @@ This command writes a block of binary data to the registry. Valid values for roo
 WriteRegBin HKLM "Software\My Company\My Software" "Binary Value" DEADBEEF01223211151
 ```
 
-## 4.9.2.15 WriteRegNone
+### 4.9.2.15 WriteRegNone
 
 ```
 root_key subkey key_name
@@ -2864,7 +4140,7 @@ root_key subkey key_name
 
 Writes a value without data to the registry.
 
-## 4.9.2.16 WriteRegDWORD
+### 4.9.2.16 WriteRegDWORD
 
 ```
 root_key subkey key_name value
@@ -2876,7 +4152,7 @@ This command writes a DWORD (32-bit integer) to the registry (a user variable ca
 WriteRegDWORD HKLM "Software\My Company\My Software" "DWORD Value" 0xDEADBEEF
 ```
 
-## 4.9.2.17 WriteRegStr
+### 4.9.2.17 WriteRegStr
 
 ```
 root_key subkey key_name value
@@ -2888,7 +4164,7 @@ Write a string to the registry. See WriteRegExpandStr for more details.
 WriteRegStr HKLM "Software\My Company\My Software" "String Value" "dead beef"
 ```
 
-## 4.9.2.18 WriteRegExpandStr
+### 4.9.2.18 WriteRegExpandStr
 
 ```
 root_key subkey key_name value
@@ -2916,7 +4192,7 @@ The error flag is set if the string could not be written to the registry. The ty
 WriteRegExpandStr HKLM "Software\My Company\My Software" "Expand String Value" "%WINDIR%\notepad.exe"
 ```
 
-## 4.9.2.19 WriteRegMultiStr
+### 4.9.2.19 WriteRegMultiStr
 
 ```
 /REGEDIT5 root_key subkey key_name value
@@ -2928,7 +4204,7 @@ Writes a multi-string value. The /REGEDIT5 switch must be used and specifies tha
 WriteRegMultiStr /REGEDIT5 HKCU "Software\NSIS\Test" "Multi Value" 66,00,6f,00,6f,00,00,00,62,00,61,00,72,00,00,00,00,00
 ```
 
-## 4.9.2.20 SetRegView
+### 4.9.2.20 SetRegView
 
 ```
 32|64|default|lastused
@@ -2953,9 +4229,9 @@ ${EndIf}
 SetRegView Default
 ```
 
-# 4.9.3 General Purpose Instructions
+## 4.9.3 General Purpose Instructions
 
-## 4.9.3.1 CallInstDLL
+### 4.9.3.1 CallInstDLL
 
 ```
 dllfile function_name
@@ -2971,7 +4247,7 @@ CallInstDLL $INSTDIR\somedll.dll somefunction
 
 For easier plug-in handling, use the new plug-in call syntax .
 
-## 4.9.3.2 CopyFiles
+### 4.9.3.2 CopyFiles
 
 ```
 [/SILENT] [/FILESONLY] filespec_on_destsys destination_path [size_of_files_in_kb]
@@ -2986,7 +4262,7 @@ CreateDirectory $INSTDIR\backup
 CopyFiles $INSTDIR\*.dat $INSTDIR\backup
 ```
 
-## 4.9.3.3 CreateDirectory
+### 4.9.3.3 CreateDirectory
 
 ```
 path_to_create
@@ -3000,7 +4276,7 @@ You should always specify an absolute path.
 CreateDirectory $INSTDIR\some\directory
 ```
 
-## 4.9.3.4 CreateShortcut
+### 4.9.3.4 CreateShortcut
 
 ```
 [/NoWorkingDir] link.lnk target.file [parameters [icon.file [icon_index_number [start_options [keyboard_shortcut [description]]]]]]
@@ -3016,7 +4292,7 @@ CreateShortcut "$SMPROGRAMS\My Company\My Program.lnk" "$INSTDIR\My Program.exe"
   ALT|CONTROL|SHIFT|F5 "a description"
 ```
 
-## 4.9.3.5 GetWinVer
+### 4.9.3.5 GetWinVer
 
 ```
 user_var(output) Major|Minor|Build|ServicePack
@@ -3028,7 +4304,7 @@ Gets the Windows version as reported by GetVersionEx. WinVer.nsh is the preferre
 GetWinVer $1 Build
 ```
 
-## 4.9.3.6 GetDLLVersion
+### 4.9.3.6 GetDLLVersion
 
 ```
 [/ProductVersion] filename user_var(high dword output) user_var(low dword output)
@@ -3045,7 +4321,7 @@ IntOp $R5 $R1 & 0x0000FFFF
 StrCpy $0 "$R2.$R3.$R4.$R5"
 ```
 
-## 4.9.3.7 GetDLLVersionLocal
+### 4.9.3.7 GetDLLVersionLocal
 
 ```
 [/ProductVersion] localfilename user_var(high dword output) user_var(low dword output)
@@ -3053,7 +4329,7 @@ StrCpy $0 "$R2.$R3.$R4.$R5"
 
 This is similar to GetDLLVersion , only it acts on the system building the installer (it actually compiles into two StrCpy commands). Sets the two output variables with the DLL version information of the DLL on the build system. Use !getdllversion if you need to use the values with VIProductVersion .
 
-## 4.9.3.8 GetFileTime
+### 4.9.3.8 GetFileTime
 
 ```
 filename user_var(high dword output) user_var(low dword output)
@@ -3061,7 +4337,7 @@ filename user_var(high dword output) user_var(low dword output)
 
 Gets the last write time of "filename". Sets the user output variables with the high and low dwords of the FILETIME timestamp on success; on failure the outputs are empty and the error flag is set.
 
-## 4.9.3.9 GetFileTimeLocal
+### 4.9.3.9 GetFileTimeLocal
 
 ```
 localfilename user_var(high dword output) user_var(low dword output)
@@ -3069,7 +4345,7 @@ localfilename user_var(high dword output) user_var(low dword output)
 
 This is similar to GetFileTime , only it acts on the system building the installer (it actually compiles into two StrCpy commands). Sets the two output variables with the file timestamp of the file on the build system.
 
-## 4.9.3.10 GetKnownFolderPath
+### 4.9.3.10 GetKnownFolderPath
 
 ```
 user_var(output) knownfolderid
@@ -3091,7 +4367,7 @@ ${EndIf}
 FunctionEnd
 ```
 
-## 4.9.3.11 GetFullPathName
+### 4.9.3.11 GetFullPathName
 
 ```
 [/SHORT] user_var(output) path_or_file
@@ -3116,7 +4392,7 @@ StrCpy $0 $1
 DetailPrint $0 # will print C:\Program Files\NSIS, where supported
 ```
 
-## 4.9.3.12 GetTempFileName
+### 4.9.3.12 GetTempFileName
 
 ```
 user_var(output) [base_dir]
@@ -3131,7 +4407,7 @@ File /oname=$0 something.dat
 Delete $0
 ```
 
-## 4.9.3.13 SearchPath
+### 4.9.3.13 SearchPath
 
 ```
 user_var(output) filename
@@ -3139,7 +4415,7 @@ user_var(output) filename
 
 Assign to the user variable $x, the full path of the file named by the second parameter. The error flag will be set and $x will be empty if the file cannot be found. Uses SearchPath() to search the system paths for the file.
 
-## 4.9.3.14 SetFileAttributes
+### 4.9.3.14 SetFileAttributes
 
 ```
 filename attribute1|attribute2|...
@@ -3158,7 +4434,7 @@ Sets the file attributes of 'filename'. Valid attributes can be combined with | 
 
 The error flag will be set if the file's attributes cannot be set (i.e. the file doesn't exist, or you don't have the right permissions). You can only set attributes. It's not possible to unset them. If you want to remove an attribute use NORMAL. This way all attributes are erased. This command doesn't support wildcards.
 
-## 4.9.3.15 RegDLL
+### 4.9.3.15 RegDLL
 
 ```
 dllfile [entrypoint_name]
@@ -3173,7 +4449,7 @@ SetOutPath $INSTDIR
  RegDLL $INSTDIR\foo.dll
 ```
 
-## 4.9.3.16 UnRegDLL
+### 4.9.3.16 UnRegDLL
 
 ```
 dllfile
@@ -3181,9 +4457,9 @@ dllfile
 
 Loads the specified DLL and calls DllUnregisterServer. The error flag is set if an error occurs (i.e. it can't load the DLL, initialize OLE, find the entry point, or the function returned anything other than ERROR_SUCCESS (=0)).
 
-# 4.9.4 Flow Control Instructions
+## 4.9.4 Flow Control Instructions
 
-## 4.9.4.1 Abort
+### 4.9.4.1 Abort
 
 ```
 [user_message]
@@ -3196,7 +4472,7 @@ Abort
 Abort "can't install"
 ```
 
-## 4.9.4.2 Call
+### 4.9.4.2 Call
 
 ```
 function_name | :label_name | user_var(input)
@@ -3222,7 +4498,7 @@ Section
 SectionEnd
 ```
 
-## 4.9.4.3 ClearErrors
+### 4.9.4.3 ClearErrors
 
 Clears the error flag.
 
@@ -3232,7 +4508,7 @@ IfErrors 0 +2
   MessageBox MB_OK "this message box will never show"
 ```
 
-## 4.9.4.4 GetCurrentAddress
+### 4.9.4.4 GetCurrentAddress
 
 ```
 user_var(output)
@@ -3262,7 +4538,7 @@ callFunc:
 SectionEnd
 ```
 
-## 4.9.4.5 GetFunctionAddress
+### 4.9.4.5 GetFunctionAddress
 
 ```
 user_var(output) function_name
@@ -3281,7 +4557,7 @@ Section
 SectionEnd
 ```
 
-## 4.9.4.6 GetLabelAddress
+### 4.9.4.6 GetLabelAddress
 
 ```
 user_var(output) label
@@ -3298,7 +4574,7 @@ Goto $0
 DetailPrint "done"
 ```
 
-## 4.9.4.7 Goto
+### 4.9.4.7 Goto
 
 ```
 label_to_jump_to | +offset| -offset| user_var(target)
@@ -3317,7 +4593,7 @@ Goto -2
 Goto $0
 ```
 
-## 4.9.4.8 IfAbort
+### 4.9.4.8 IfAbort
 
 ```
 label_to_goto_if_abort [label_to_goto_if_no_abort]
@@ -3334,7 +4610,7 @@ Function instfilesLeave
 FunctionEnd
 ```
 
-## 4.9.4.9 IfErrors
+### 4.9.4.9 IfErrors
 
 ```
 jumpto_iferror [jumpto_ifnoerror]
@@ -3349,7 +4625,7 @@ IfErrors 0 +2
   Call ErrorHandler
 ```
 
-## 4.9.4.10 IfFileExists
+### 4.9.4.10 IfFileExists
 
 ```
 file_to_check_for jump_if_present [jump_otherwise]
@@ -3362,7 +4638,7 @@ IfFileExists $WINDIR\notepad.exe 0 +2
   MessageBox MB_OK "notepad is installed"
 ```
 
-## 4.9.4.11 IfRebootFlag
+### 4.9.4.11 IfRebootFlag
 
 ```
 jump_if_set [jump_if_not_set]
@@ -3377,7 +4653,7 @@ IfRebootFlag 0 noreboot
 noreboot:
 ```
 
-## 4.9.4.12 IfSilent
+### 4.9.4.12 IfSilent
 
 ```
 jump_if_silent [jump_if_not]
@@ -3390,7 +4666,7 @@ IfSilent +2
   ExecWait '"$INSTDIR\nonsilentprogram.exe"'
 ```
 
-## 4.9.4.13 IfShellVarContextAll
+### 4.9.4.13 IfShellVarContextAll
 
 ```
 jump_if_true [jump_if_false]
@@ -3398,7 +4674,7 @@ jump_if_true [jump_if_false]
 
 Checks if SetShellVarContext is set to all .
 
-## 4.9.4.14 IfRtlLanguage
+### 4.9.4.14 IfRtlLanguage
 
 ```
 jump_if_true [jump_if_false]
@@ -3408,7 +4684,7 @@ Checks if active language is a RTL language.
 
 Warning: Do not call this in [un].onInit because the language file has not been fully initialized.
 
-## 4.9.4.15 IntCmp
+### 4.9.4.15 IntCmp
 
 ```
 val1 val2 jump_if_equal [jump_if_val1_less] [jump_if_val1_more]
@@ -3430,7 +4706,7 @@ morethan5:
 done:
 ```
 
-## 4.9.4.16 IntCmpU
+### 4.9.4.16 IntCmpU
 
 ```
 val1 val2 jump_if_equal [jump_if_val1_less] [jump_if_val1_more]
@@ -3438,7 +4714,7 @@ val1 val2 jump_if_equal [jump_if_val1_less] [jump_if_val1_more]
 
 Same as IntCmp , but treats the values as unsigned integers.
 
-## 4.9.4.17 Int64Cmp
+### 4.9.4.17 Int64Cmp
 
 ```
 val1 val2 jump_if_equal [jump_if_val1_less] [jump_if_val1_more]
@@ -3448,7 +4724,7 @@ Same as IntCmp , but treats the values as 64-bit integers.
 
 This function is only available when building a 64-bit installer.
 
-## 4.9.4.18 Int64CmpU
+### 4.9.4.18 Int64CmpU
 
 ```
 val1 val2 jump_if_equal [jump_if_val1_less] [jump_if_val1_more]
@@ -3458,7 +4734,7 @@ Same as IntCmp , but treats the values as 64-bit unsigned integers.
 
 This function is only available when building a 64-bit installer.
 
-## 4.9.4.19 IntPtrCmp
+### 4.9.4.19 IntPtrCmp
 
 ```
 val1 val2 jump_if_equal [jump_if_val1_less] [jump_if_val1_more]
@@ -3466,7 +4742,7 @@ val1 val2 jump_if_equal [jump_if_val1_less] [jump_if_val1_more]
 
 Same as IntCmp , but treats the values as pointer sized integers.
 
-## 4.9.4.20 IntPtrCmpU
+### 4.9.4.20 IntPtrCmpU
 
 ```
 val1 val2 jump_if_equal [jump_if_val1_less] [jump_if_val1_more]
@@ -3474,7 +4750,7 @@ val1 val2 jump_if_equal [jump_if_val1_less] [jump_if_val1_more]
 
 Same as IntCmp , but treats the values as pointer sized unsigned integers.
 
-## 4.9.4.21 MessageBox
+### 4.9.4.21 MessageBox
 
 ```
 mb_option_list messagebox_text [/SD return] [return_check jumpto [return_check_2 jumpto_2]]
@@ -3533,7 +4809,7 @@ false2:
 next2:
 ```
 
-## 4.9.4.22 Return
+### 4.9.4.22 Return
 
 Returns from a function or section.
 
@@ -3550,11 +4826,11 @@ Section
 SectionEnd
 ```
 
-## 4.9.4.23 Quit
+### 4.9.4.23 Quit
 
 Causes the installer to exit as soon as possible. After Quit is called, the installer will exit (no callback functions will get a chance to run).
 
-## 4.9.4.24 SetErrors
+### 4.9.4.24 SetErrors
 
 Sets the error flag.
 
@@ -3564,7 +4840,7 @@ IfErrors 0 +2
   MessageBox MB_OK "this message box will always show"
 ```
 
-## 4.9.4.25 StrCmp
+### 4.9.4.25 StrCmp
 
 ```
 str1 str2 jump_if_equal [jump_if_not_equal]
@@ -3579,7 +4855,7 @@ StrCmp $0 "a string" 0 +3
   DetailPrint '$$0 != "a string"'
 ```
 
-## 4.9.4.26 StrCmpS
+### 4.9.4.26 StrCmpS
 
 ```
 str1 str2 jump_if_equal [jump_if_not_equal]
@@ -3587,9 +4863,9 @@ str1 str2 jump_if_equal [jump_if_not_equal]
 
 Same as StrCmp , but case sensitive.
 
-# 4.9.5 File Instructions
+## 4.9.5 File Instructions
 
-## 4.9.5.1 FileClose
+### 4.9.5.1 FileClose
 
 ```
 handle
@@ -3597,7 +4873,7 @@ handle
 
 Closes a file handle opened with FileOpen .
 
-## 4.9.5.2 FileOpen
+### 4.9.5.2 FileOpen
 
 ```
 user_var(handle output) filename openmode
@@ -3612,7 +4888,7 @@ FileOpen $0 $INSTDIR\file.dat r
 FileClose $0
 ```
 
-## 4.9.5.3 FileRead
+### 4.9.5.3 FileRead
 
 ```
 handle user_var(output) [maxlen]
@@ -3632,7 +4908,7 @@ FileClose $0
 done:
 ```
 
-## 4.9.5.4 FileReadUTF16LE
+### 4.9.5.4 FileReadUTF16LE
 
 ```
 handle user_var(output) [maxlen]
@@ -3652,7 +4928,7 @@ FileClose $0
 done:
 ```
 
-## 4.9.5.5 FileReadByte
+### 4.9.5.5 FileReadByte
 
 ```
 handle user_var(output)
@@ -3671,7 +4947,7 @@ FileClose $0
 done:
 ```
 
-## 4.9.5.6 FileReadWord
+### 4.9.5.6 FileReadWord
 
 ```
 handle user_var(output)
@@ -3692,7 +4968,7 @@ FileClose $0
 done:
 ```
 
-## 4.9.5.7 FileSeek
+### 4.9.5.7 FileSeek
 
 ```
 handle offset [mode] [user_var(new position)]
@@ -3711,7 +4987,7 @@ FileClose $0
 done:
 ```
 
-## 4.9.5.8 FileWrite
+### 4.9.5.8 FileWrite
 
 ```
 handle string
@@ -3730,7 +5006,7 @@ FileClose $0
 done:
 ```
 
-## 4.9.5.9 FileWriteUTF16LE
+### 4.9.5.9 FileWriteUTF16LE
 
 ```
 [/BOM] handle string
@@ -3749,7 +5025,7 @@ FileClose $0
 done:
 ```
 
-## 4.9.5.10 FileWriteByte
+### 4.9.5.10 FileWriteByte
 
 ```
 handle string
@@ -3764,7 +5040,7 @@ FileWriteByte file_handle "10"
 
 Note that only the low byte of the integer is used, i.e. writing 256 is the same as writing 0, etc.
 
-## 4.9.5.11 FileWriteWord
+### 4.9.5.11 FileWriteWord
 
 ```
 handle string
@@ -3781,7 +5057,7 @@ FileWriteWord file_handle "10"
 
 Note that only the low WORD of the integer is used, i.e. writing 65536 is the same as writing 0, etc.
 
-## 4.9.5.12 FindClose
+### 4.9.5.12 FindClose
 
 ```
 handle
@@ -3789,7 +5065,7 @@ handle
 
 Closes a search opened with FindFirst .
 
-## 4.9.5.13 FindFirst
+### 4.9.5.13 FindFirst
 
 ```
 user_var(handle output) user_var(filename output) filespec
@@ -3808,7 +5084,7 @@ done:
 FindClose $0
 ```
 
-## 4.9.5.14 FindNext
+### 4.9.5.14 FindNext
 
 ```
 handle user_var(filename_output)
@@ -3816,9 +5092,9 @@ handle user_var(filename_output)
 
 Continues a search began with FindFirst . handle should be the handle_output_variable returned by FindFirst . If the search is completed (there are no more files), filename_output is set to empty and the error flag is set. Note that the filename output is without path.
 
-# 4.9.6 Uninstaller Instructions
+## 4.9.6 Uninstaller Instructions
 
-## 4.9.6.1 WriteUninstaller
+### 4.9.6.1 WriteUninstaller
 
 ```
 [Path\]exename.exe
@@ -3830,9 +5106,9 @@ Writes the uninstaller to the filename (and optionally path) specified. Only val
 WriteUninstaller $INSTDIR\uninstaller.exe
 ```
 
-# 4.9.7 Miscellaneous Instructions
+## 4.9.7 Miscellaneous Instructions
 
-## 4.9.7.1 GetErrorLevel
+### 4.9.7.1 GetErrorLevel
 
 ```
 user_var(error level output)
@@ -3846,7 +5122,7 @@ IntOp $0 $0 + 1
 SetErrorLevel $0
 ```
 
-## 4.9.7.2 GetInstDirError
+### 4.9.7.2 GetInstDirError
 
 ```
 user_var(error output)
@@ -3885,7 +5161,7 @@ Function dirLeave
 FunctionEnd
 ```
 
-## 4.9.7.3 InitPluginsDir
+### 4.9.7.3 InitPluginsDir
 
 Initializes the plug-ins dir ( $PLUGINSDIR ) if not already initialized.
 
@@ -3894,11 +5170,11 @@ InitPluginsDir
 File /oname=$PLUGINSDIR\image.bmp image.bmp
 ```
 
-## 4.9.7.4 Nop
+### 4.9.7.4 Nop
 
 Does nothing.
 
-## 4.9.7.5 SetErrorLevel
+### 4.9.7.5 SetErrorLevel
 
 ```
 error_level
@@ -3913,7 +5189,7 @@ IfRebootFlag 0 +2
 
 Warning: -1 is reserved for internal use. Negative numbers should be avoided for compatibility with batch scripts.
 
-## 4.9.7.6 SetShellVarContext
+### 4.9.7.6 SetShellVarContext
 
 ```
 current|all|lastused
@@ -3931,7 +5207,7 @@ StrCpy $1 $DESKTOP
 MessageBox MB_OK $0$\n$1
 ```
 
-## 4.9.7.7 Sleep
+### 4.9.7.7 Sleep
 
 ```
 sleeptime_in_ms
@@ -3945,9 +5221,9 @@ Sleep 3000
 DetailPrint "back to work"
 ```
 
-# 4.9.8 String Manipulation Instructions
+## 4.9.8 String Manipulation Instructions
 
-## 4.9.8.1 StrCpy
+### 4.9.8.1 StrCpy
 
 ```
 user_var(destination) str [maxlen] [start_offset]
@@ -3965,7 +5241,7 @@ StrCpy $0 "a string" 3 -4 # = "rin"
 StrCpy $0 "$0$0" # = "rinrin"
 ```
 
-## 4.9.8.2 StrLen
+### 4.9.8.2 StrLen
 
 ```
 user_var(length output) str
@@ -3977,11 +5253,11 @@ Sets user variable $x to the length of str.
 StrLen $0 "123456" # = 6
 ```
 
-# 4.9.9 Stack Support
+## 4.9.9 Stack Support
 
 The stack is a temporary storage area useful for saving the state of registers/variables and for communicating with functions and plug-ins. See Wikipedia for a general introduction to stacks.
 
-## 4.9.9.1 Exch
+### 4.9.9.1 Exch
 
 ```
 [user_var | stack_index]
@@ -4011,7 +5287,7 @@ Exch $0 # = 2
 Pop $1 # = 1
 ```
 
-## 4.9.9.2 Pop
+### 4.9.9.2 Pop
 
 ```
 user_var(out)
@@ -4024,7 +5300,7 @@ Push 1
 Pop $0 # = 1
 ```
 
-## 4.9.9.3 Push
+### 4.9.9.3 Push
 
 ```
 string
@@ -4036,9 +5312,9 @@ Pushes a string onto the stack. The string can then be Pop'ed off of the stack.
 Push "a string"
 ```
 
-# 4.9.10 Integer Support
+## 4.9.10 Integer Support
 
-## 4.9.10.1 IntFmt
+### 4.9.10.1 IntFmt
 
 ```
 user_var(output) format numberstring
@@ -4051,7 +5327,7 @@ IntFmt $0 "0x%08X" 195948557
 IntFmt $1 "%c" 0x41
 ```
 
-## 4.9.10.2 Int64Fmt
+### 4.9.10.2 Int64Fmt
 
 ```
 user_var(output) format numberstring
@@ -4065,7 +5341,7 @@ This function is only available when building a 64-bit installer.
 Int64Fmt $0 "%I64x" 244837743786702
 ```
 
-## 4.9.10.3 IntOp
+### 4.9.10.3 IntOp
 
 ```
 user_var(output) value1 OP [value2]
@@ -4073,20 +5349,17 @@ user_var(output) value1 OP [value2]
 
 Combines value1 and (depending on OP) value2 into the specified user variable ( user_var ). OP is defined as one of the following:
 
-  - ADDs value1 and value2
-
-  - SUBTRACTs value2 from value1
-
-  - MULTIPLIEs value1 and value2
-
+- + ADDs value1 and value2
+- - SUBTRACTs value2 from value1
+- * MULTIPLIEs value1 and value2
 - / DIVIDEs value1 by value2
 - % MODULUSs value1 by value2
 - | BINARY ORs value1 and value2
 - & BINARY ANDs value1 and value2
 - ^ BINARY XORs value1 and value2
 - << LEFT SHIFTs value1 by value2
-- ARITHMETIC RIGHT SHIFTs value1 by value2
-- LOGICALLY RIGHT SHIFTs value1 by value2
+- >> ARITHMETIC RIGHT SHIFTs value1 by value2
+- >>> LOGICALLY RIGHT SHIFTs value1 by value2
 - ~ BITWISE NEGATEs value1 (i.e. 7 becomes 4294967288)
 - ! LOGICALLY NEGATEs value1 (i.e. 7 becomes 0)
 - || LOGICALLY ORs value1 and value2
@@ -4100,7 +5373,7 @@ IntOp $0 $0 ~
 IntOp $0 $0 & 0xF
 ```
 
-## 4.9.10.4 IntPtrOp
+### 4.9.10.4 IntPtrOp
 
 ```
 user_var(output) value1 OP [value2]
@@ -4112,9 +5385,9 @@ Combines value1 and (depending on OP) value2 into the specified user variable ( 
 IntPtrOp $FieldAddress $MyBuffer + $FieldOffset
 ```
 
-# 4.9.11 Reboot Instructions
+## 4.9.11 Reboot Instructions
 
-## 4.9.11.1 Reboot
+### 4.9.11.1 Reboot
 
 Reboots the computer. Be careful with this one. If it fails, .onRebootFailed is called. In any case, this instruction never returns, just like Quit .
 
@@ -4123,7 +5396,7 @@ MessageBox MB_YESNO|MB_ICONQUESTION "Do you wish to reboot the system?" IDNO +2
   Reboot
 ```
 
-## 4.9.11.2 SetRebootFlag
+### 4.9.11.2 SetRebootFlag
 
 ```
 true|false
@@ -4137,9 +5410,9 @@ IfRebootFlag 0 +2
   MessageBox MB_OK "this message box will always show"
 ```
 
-# 4.9.12 Install Logging Instructions
+## 4.9.12 Install Logging Instructions
 
-## 4.9.12.1 LogSet
+### 4.9.12.1 LogSet
 
 ```
 on|off
@@ -4147,7 +5420,7 @@ on|off
 
 Sets whether install logging to $INSTDIR\install.log will happen. $INSTDIR must have a value before you call this function or it will not work. Note that the NSIS_CONFIG_LOG build setting must be set ( scons NSIS_CONFIG_LOG=yes ) when building (it is not set by default) to support this. See Building NSIS for more information about recompiling NSIS.
 
-## 4.9.12.2 LogText
+### 4.9.12.2 LogText
 
 ```
 text
@@ -4160,9 +5433,9 @@ IfFileExists $WINDIR\notepad.exe 0 +2
   LogText "$$WINDIR\notepad.exe exists"
 ```
 
-# 4.9.13 Section Management
+## 4.9.13 Section Management
 
-## 4.9.13.1 SectionSetFlags
+### 4.9.13.1 SectionSetFlags
 
 ```
 section_index section_flags
@@ -4170,7 +5443,7 @@ section_index section_flags
 
 Sets the section's flags. The flag is a 32-bit integer. The first bit (lowest) represents whether the section is currently selected, the second bit represents whether the section is a section group (don't modify this unless you really know what you are doing), the third bit represents whether the section is a section group end (again, don't modify), the fourth bit represents whether the section is shown in bold or not, the fifth bit represents whether the section is read-only, the sixth bit represents whether the section group is to be automatically expanded, the seventh bit is set for section groups which are partially selected, the eighth bit is internally used for partially selected section group toggling and the ninth bit is used for reflecting section name changes. The error flag will be set if an out of range section is specified.
 
-Each flag has a name, prefixed with SF_:
+Each flag has a name, prefixed with `SF_`:
 
 ```
 !define SF_SELECTED   1
@@ -4197,7 +5470,7 @@ Function .onInit
 FunctionEnd
 ```
 
-## 4.9.13.2 SectionGetFlags
+### 4.9.13.2 SectionGetFlags
 
 ```
 section_index user_var(output)
@@ -4217,7 +5490,7 @@ Function .onSelChange
 FunctionEnd
 ```
 
-## 4.9.13.3 SectionSetText
+### 4.9.13.3 SectionSetText
 
 ```
 section_index section_text
@@ -4235,7 +5508,7 @@ Function .onInit
 FunctionEnd
 ```
 
-## 4.9.13.4 SectionGetText
+### 4.9.13.4 SectionGetText
 
 ```
 section_index user_var(output)
@@ -4255,7 +5528,7 @@ Function .onInit
 FunctionEnd
 ```
 
-## 4.9.13.5 SectionSetInstTypes
+### 4.9.13.5 SectionSetInstTypes
 
 ```
 section_index inst_types
@@ -4279,7 +5552,7 @@ Function .onInit
 FunctionEnd
 ```
 
-## 4.9.13.6 SectionGetInstTypes
+### 4.9.13.6 SectionGetInstTypes
 
 ```
 section_index user_var(output)
@@ -4299,7 +5572,7 @@ Function .onInit
 FunctionEnd
 ```
 
-## 4.9.13.7 SectionSetSize
+### 4.9.13.7 SectionSetSize
 
 ```
 section_index new_size
@@ -4317,7 +5590,7 @@ Function .onInit
 FunctionEnd
 ```
 
-## 4.9.13.8 SectionGetSize
+### 4.9.13.8 SectionGetSize
 
 ```
 section_index user_var
@@ -4337,7 +5610,7 @@ Function .onInit
 FunctionEnd
 ```
 
-## 4.9.13.9 SetCurInstType
+### 4.9.13.9 SetCurInstType
 
 ```
 inst_type_idx
@@ -4345,7 +5618,7 @@ inst_type_idx
 
 Sets the current InstType . inst_type_idx should be between 0 and 31. The error flag is not set if an out of range InstType was used.
 
-## 4.9.13.10 GetCurInstType
+### 4.9.13.10 GetCurInstType
 
 ```
 user_var
@@ -4353,7 +5626,7 @@ user_var
 
 Get the current InstType and stores it in user_var. If the first install type is selected, 0 will be put in user_var. If the second install type is selected, 1 will be put in user_var, and so on. The value of ${NSIS_MAX_INST_TYPES} (32 by default) means that the user selected a custom set of sections (Simply selecting "Custom" in the drop-down menu is not enough to trigger this, the value is calculated by the sections actually selected).
 
-## 4.9.13.11 InstTypeSetText
+### 4.9.13.11 InstTypeSetText
 
 ```
 inst_type_idx text
@@ -4373,7 +5646,7 @@ Function .onInit
 FunctionEnd
 ```
 
-## 4.9.13.12 InstTypeGetText
+### 4.9.13.12 InstTypeGetText
 
 ```
 inst_type_idx user_var
@@ -4393,15 +5666,15 @@ Function .onInit
 FunctionEnd
 ```
 
-# 4.9.14 User Interface Instructions
+## 4.9.14 User Interface Instructions
 
-## 4.9.14.1 BringToFront
+### 4.9.14.1 BringToFront
 
 Makes the installer window visible and brings it to the top of the window list. If an application was executed that shows itself in front of the installer, BringToFront would bring the installer back in focus.
 
 Recent Windows versions restrict the setting of foreground windows. If the user is working with another application during installation, the user may be notified using a different method.
 
-## 4.9.14.2 CreateFont
+### 4.9.14.2 CreateFont
 
 ```
 user_var(handle output) face_name [height] [weight] [/ITALIC] [/UNDERLINE] [/STRIKE]
@@ -4418,7 +5691,7 @@ CreateFont $1 "Times New Roman" "7" "700" /UNDERLINE
 SendMessage $0 ${WM_SETFONT} $1 1
 ```
 
-## 4.9.14.3 DetailPrint
+### 4.9.14.3 DetailPrint
 
 ```
 user_message
@@ -4430,7 +5703,7 @@ Adds the string "user_message" to the details view of the installer.
 DetailPrint "this message will be shown in the installation window"
 ```
 
-## 4.9.14.4 EnableWindow
+### 4.9.14.4 EnableWindow
 
 ```
 hwnd state(1|0)
@@ -4445,7 +5718,7 @@ Sleep 1000
 EnableWindow $0 1
 ```
 
-## 4.9.14.5 FindWindow
+### 4.9.14.5 FindWindow
 
 ```
 user_var(hwnd output) windowclass [windowtitle] [windowparent] [childafter]
@@ -4458,7 +5731,7 @@ FindWindow $1 "#32770" "" $HWNDPARENT # Finds the inner dialog
 FindWindow $2 "EDIT" "" $1 # Finds the first edit control in the inner dialog
 ```
 
-## 4.9.14.6 GetDlgItem
+### 4.9.14.6 GetDlgItem
 
 ```
 user_var(output) dialog item_id
@@ -4470,11 +5743,11 @@ Retrieves the handle of a control identified by item_id in the specified dialog 
 GetDlgItem $0 $HWNDPARENT 1 # next/install button
 ```
 
-## 4.9.14.7 HideWindow
+### 4.9.14.7 HideWindow
 
 Hides the installer window.
 
-## 4.9.14.8 IsWindow
+### 4.9.14.8 IsWindow
 
 ```
 HWND jump_if_window [jump_if_not_window]
@@ -4490,7 +5763,7 @@ IsWindow $0 0 +3
   MessageBox MB_OK "no window"
 ```
 
-## 4.9.14.9 LoadAndSetImage
+### 4.9.14.9 LoadAndSetImage
 
 ```
 [/EXERESOURCE] [/STRINGID] [/RESIZETOFIT[WIDTH|HEIGHT]] ctrl imagetype lrflags imageid [user_var(imagehandle)]
@@ -4505,7 +5778,7 @@ LoadAndSetImage /EXERESOURCE $hIconStatic 1 0 103
 LoadAndSetImage /STRINGID /RESIZETOFITWIDTH $hBmpStatic 0 0x10 "$PluginsDir\myimg.bmp"
 ```
 
-## 4.9.14.10 LockWindow
+### 4.9.14.10 LockWindow
 
 ```
 on|off
@@ -4513,7 +5786,7 @@ on|off
 
 LockWindow on prevents the main window from redrawing itself upon changes. When LockWindow off is used, all controls that weren't redrawn since LockWindow on will be redrawn. This makes the pages flickering look nicer because now it flickers a group of controls at the same time, instead of one control at a time. The individual control flickering is more noticeable on old computers.
 
-## 4.9.14.11 SendMessage
+### 4.9.14.11 SendMessage
 
 ```
 HWND msg wparam lparam [user_var(return value)] [/TIMEOUT=time_in_ms]
@@ -4530,7 +5803,7 @@ GetDlgItem $1 $HWNDPARENT 2
 SendMessage $1 ${WM_SETTEXT} 0 "STR:Goodbye"
 ```
 
-## 4.9.14.12 SetAutoClose
+### 4.9.14.12 SetAutoClose
 
 ```
 true|false
@@ -4538,7 +5811,7 @@ true|false
 
 Overrides the default auto window-closing flag (specified for the installer using AutoCloseWindow , and false for the uninstaller). Specify 'true' to have the install window immediately disappear after the install has completed, or 'false' to make it require a manual close.
 
-## 4.9.14.13 SetBrandingImage
+### 4.9.14.13 SetBrandingImage
 
 ```
 [/IMGID=item_id_in_dialog] [/RESIZETOFIT] path_to_bitmap_file.bmp
@@ -4546,7 +5819,7 @@ Overrides the default auto window-closing flag (specified for the installer usin
 
 Sets the current bitmap file displayed as the branding image. If no IMGID is specified, the first image control found will be used, or the image control created by AddBrandingImage . Note that this bitmap must be present on the user's machine. Use File first to put it there. If /RESIZETOFIT is specified the image will be automatically resized (very poorly) to the image control size. If you used AddBrandingImage you can get this size by compiling your script and watching for AddBrandingImage output, it will tell you the size. SetBrandingImage will not work when called from .onInit!
 
-## 4.9.14.14 SetDetailsView
+### 4.9.14.14 SetDetailsView
 
 ```
 show|hide
@@ -4554,7 +5827,7 @@ show|hide
 
 Shows or hides the details on the InstFiles page, depending on which parameter you pass. Overrides the default details view, which is set via ShowInstDetails .
 
-## 4.9.14.15 SetDetailsPrint
+### 4.9.14.15 SetDetailsPrint
 
 ```
 none|listonly|textonly|both|lastused
@@ -4568,7 +5841,7 @@ File "secret file.dat"
 SetDetailsPrint both
 ```
 
-## 4.9.14.16 SetCtlColors
+### 4.9.14.16 SetCtlColors
 
 ```
 hwnd [/BRANDING] [text_color|SYSCLR:text_color_id] [transparent|bg_color|SYSCLR:bg_color_id]
@@ -4589,7 +5862,7 @@ FunctionEnd
 
 Warning: Setting the background color of check boxes to transparent may not function properly when using XPStyle on . The background may be completely black instead of transparent when using certain Windows themes. The text color might also be ignored when Visual Styles are enabled.
 
-## 4.9.14.17 SetSilent
+### 4.9.14.17 SetSilent
 
 ```
 silent | normal
@@ -4597,7 +5870,7 @@ silent | normal
 
 Sets the installer to silent mode or normal mode. See SilentInstall for more information about silent installations. Can only be used in .onInit .
 
-## 4.9.14.18 ShowWindow
+### 4.9.14.18 ShowWindow
 
 ```
 hwnd show_state
@@ -4613,9 +5886,9 @@ Sleep 1000
 ShowWindow $0 ${SW_SHOW}
 ```
 
-# 4.9.15 Multiple Languages Instructions
+## 4.9.15 Multiple Languages Instructions
 
-## 4.9.15.1 LoadLanguageFile
+### 4.9.15.1 LoadLanguageFile
 
 ```
 language_file.nlf
@@ -4625,7 +5898,7 @@ Loads a language file for the construction of a language table. All of the langu
 
 After you have inserted the language file ${LANG_langfile} will be defined as the language id (for example, ${LANG_ENGLISH} will be defined as 1033). Use it with LangString , LicenseLangString , LangDLL and VIAddVersionKey .
 
-## 4.9.15.2 LangString
+### 4.9.15.2 LangString
 
 ```
 name language_id|0 string
@@ -4652,7 +5925,7 @@ LangString message ${LANG_ENGLISH} "English message"
  MessageBox MB_OK "A translated message: $(message)"
 ```
 
-## 4.9.15.3 LicenseLangString
+### 4.9.15.3 LicenseLangString
 
 ```
 name language_id|0 license_path
@@ -4684,7 +5957,7 @@ To create your own language strings, use LangString .
 
 For an example of an installer with multiple languages, see languages.nsi .
 
-# 4.10.1 Language Selection
+## 4.10.1 Language Selection
 
 When the installer starts up it goes through these steps to select the interface language:
 
@@ -4694,13 +5967,13 @@ When the installer starts up it goes through these steps to select the interface
 4. If there is no match, use the first language defined in the script (make sure your first language is a common one like English)
 5. If the language variable $LANGUAGE has changed during .onInit, NSIS goes through steps 2 to 4 again.
 
-# 4.10.2 LangDLL Plug-in
+## 4.10.2 LangDLL Plug-in
 
 The LangDLL plug-in allows you to give the user an option to choose the language of the installer. Just push the language id (${LANG_langfile}) and its name for every language in your installer, then the number of languages pushed, the caption, and the text that tells the user to select the language, call the plug-in function named LangDialog, pop the returned value into $LANGUAGE and you're good to go. If the user clicks on the cancel button the return value will be "cancel".
 
 For an example of usage see languages.nsi .
 
-# 4.10.3 RTL Languages
+## 4.10.3 RTL Languages
 
 RTL languages are languages that are written from right to left (e.g. Arabic and Hebrew). NSIS fully supports RTL languages. In the language file there is a place to specify if the language is RTL or not. To find out at runtime if the current language is RTL or not, check the value of the $(^RTL) language string. It will be 1 if the language is RTL and 0 otherwise. This can be useful when using plug-ins that create dialogs, they usually have RTL settings too.
 
@@ -4714,7 +5987,7 @@ When the NSIS compiler starts it scans the plug-ins directory for DLLs and makes
 
 During execution of a plug-in command NSIS will unpack the necessary DLL to a temporary folder ($PLUGINSDIR), push all of the arguments specified (right-to-left order), and then execute the DLL function.
 
-# 4.11.1 Using Plug-in Commands
+## 4.11.1 Using Plug-in Commands
 
 A plug-in call looks like this:
 
@@ -4724,7 +5997,7 @@ InstallOptions::dialog "ini_file_location.ini"
 
 All parameters are pushed onto the stack (in this case, the plug-in function only needs one parameter). Some plug-in commands may not need any parameters on the stack, others might require more of them. To use a plug-in command you will need to read the documentation for the plug-in so that you know what parameters its functions require.
 
-# 4.11.2 Calling plug-ins manually
+## 4.11.2 Calling plug-ins manually
 
 If you want to call a plug-in that is stored on user's hard drive or somewhere else, use CallInstDLL . Almost all plug-ins provide installer functionality, so using plug-in commands is way easier. Using CallInstDLL can be useful when you have created plug-ins that are linked to a certain version of your application and are being copied to the installation folder.
 
@@ -4791,9 +6064,63 @@ Previous | Contents | Next
 # Chapter 5: Compile Time Commands
 
 - Compiler Utility Commands
+  - !include
+  - !addincludedir
+  - !addplugindir
+  - !appendfile
+  - !cd
+  - !delfile
+  - !echo
+  - !error
+  - !assert
+  - !execute
+  - !makensis
+  - !packhdr
+  - !finalize
+  - !uninstfinalize
+  - !system
+  - !tempfile
+  - !getdllversion
+  - !gettlbversion
+  - !warning
+  - !pragma
+  - !verbose
+
 - Predefines
+  - ${__COUNTER__}
+  - ${__FILE__}
+  - ${__FILEDIR__}
+  - ${__LINE__}
+  - ${__DATE__}
+  - ${__TIME__}
+  - ${__TIMESTAMP__}
+  - ${NSIS_VERSION}
+  - ${NSIS_PACKEDVERSION}
+  - ${NSIS_CHAR_SIZE}
+  - ${NSIS_PTR_SIZE}
+  - ${U+1}...${U+10FFFF}
+  - Scope Predefines
+
 - Read environment variables
+  - $%envVarName%
+
 - Conditional Compilation
+  - !define
+  - !undef
+  - !ifdef
+  - !ifndef
+  - !if
+  - !ifmacrodef
+  - !ifmacrondef
+  - !else
+  - !endif
+  - !insertmacro
+  - !macro
+  - !macroend
+  - !macroundef
+  - !searchparse
+  - !searchreplace
+
 
 Previous | Contents | Next
 
@@ -4803,7 +6130,7 @@ These commands are similar to the C preprocessor in terms of purpose and functio
 
 Number literals support the 0b , 0o , 0n and 0x radix prefixes (base 2, 8, 10 and 16 respectively). Note: The deprecated plain 0 octal prefix is also supported in some places but its usage is discouraged.
 
-# 5.1.1 !include
+## 5.1.1 !include
 
 ```
 [/NONFATAL] [/CHARSET=ACP|OEM|CP#|UTF8|UTF16LE|UTF16BE] file
@@ -4819,7 +6146,7 @@ This command will include 'file' as if it was part of the original script. Note 
 !include /NONFATAL file_that_may_exist_or_not.nsh
 ```
 
-# 5.1.2 !addincludedir
+## 5.1.2 !addincludedir
 
 ```
 directory
@@ -4832,7 +6159,7 @@ Adds another include directory to the include directories list. This list is sea
 !include something.nsh
 ```
 
-# 5.1.3 !addplugindir
+## 5.1.3 !addplugindir
 
 ```
 [/x86-ansi | /x86-unicode] directory
@@ -4845,7 +6172,7 @@ Causes the NSIS compiler to scan the given directory for plug-in DLLs. If you do
 MyPlugin::SomeFunction
 ```
 
-# 5.1.4 !appendfile
+## 5.1.4 !appendfile
 
 ```
 [/CHARSET=ACP|OEM|CP#|UTF8[SIG]|UTF16<LE|BE>[BOM]] [/RawNL] file text
@@ -4862,7 +6189,7 @@ Appends text to file . The text is written as ANSI (ACP) unless the file already
 !undef FILE
 ```
 
-# 5.1.5 !cd
+## 5.1.5 !cd
 
 ```
 new_path
@@ -4874,7 +6201,7 @@ This command will change the compiler to the new directory, new_path. new_path c
 !cd ..\more-scripts\new
 ```
 
-# 5.1.6 !delfile
+## 5.1.6 !delfile
 
 ```
 [/nonfatal] file
@@ -4888,7 +6215,7 @@ This command deletes a file.
 !undef FILE
 ```
 
-# 5.1.7 !echo
+## 5.1.7 !echo
 
 ```
 message
@@ -4900,7 +6227,7 @@ This command will echo a message to the user compiling the script.
 !echo "hello world"
 ```
 
-# 5.1.8 !error
+## 5.1.8 !error
 
 ```
 [message]
@@ -4914,7 +6241,7 @@ This command will issue an error to the script compiler and will stop execution 
 !endif
 ```
 
-# 5.1.9 !assert
+## 5.1.9 !assert
 
 ```
 value [op value2] message
@@ -4926,7 +6253,7 @@ This command will stop the compiler if the expression is not true. The expressio
 !assert ${NSIS_CHAR_SIZE} = 2 "Unicode required"
 ```
 
-# 5.1.10 !execute
+## 5.1.10 !execute
 
 ```
 command [compare comparevalue | symbol]
@@ -4940,7 +6267,7 @@ On POSIX platforms, !execute will use system() just like !system .
 !execute '"$%WINDIR%\notepad.exe" /P "${NSISDIR}\COPYING"'
 ```
 
-# 5.1.11 !makensis
+## 5.1.11 !makensis
 
 ```
 parameters [compare comparevalue | symbol]
@@ -4953,7 +6280,7 @@ This command will !execute a new instance of MakeNSIS with the parameters you sp
 !system '"signtool" sign ...' = 0
 ```
 
-# 5.1.12 !packhdr
+## 5.1.12 !packhdr
 
 ```
 tempfile command
@@ -4965,7 +6292,7 @@ This option makes the compiler use an external EXE packer (such as Petite or UPX
 !packhdr "$%TEMP%\exehead.tmp" '"C:\Program Files\UPX\upx.exe" "$%TEMP%\exehead.tmp"'
 ```
 
-# 5.1.13 !finalize
+## 5.1.13 !finalize
 
 ```
 command [compare comparevalue]
@@ -4977,7 +6304,7 @@ This option will execute 'command' using a call to system() after the installer 
 !finalize 'sign.bat "%1" "MyProduct Installer" http://example.com'
 ```
 
-# 5.1.14 !uninstfinalize
+## 5.1.14 !uninstfinalize
 
 ```
 command [compare comparevalue]
@@ -4989,7 +6316,7 @@ This option will execute 'command' using a call to system() after the uninstalle
 !uninstfinalize 'sign.bat "%1" "MyProduct Installer" http://example.com'
 ```
 
-# 5.1.15 !system
+## 5.1.15 !system
 
 ```
 command [compare comparevalue | symbol]
@@ -5009,7 +6336,7 @@ This command will execute 'command' using a call to system(). You can store the 
 !echo "Ping returned ${ERRLVL}"
 ```
 
-# 5.1.16 !tempfile
+## 5.1.16 !tempfile
 
 ```
 symbol
@@ -5032,7 +6359,7 @@ File /oname=build.txt "${FILE}"
 !undef FILE
 ```
 
-# 5.1.17 !getdllversion
+## 5.1.17 !getdllversion
 
 ```
 [/noerrors] [/packed] [/productversion] localfilename define_basename
@@ -5045,7 +6372,7 @@ This is similar to GetDLLVersionLocal , only it stores the version number in def
 !echo "Explorer.exe version is ${Expv_1}.${Expv_2}.${Expv_3}.${Expv_4}"
 ```
 
-# 5.1.18 !gettlbversion
+## 5.1.18 !gettlbversion
 
 ```
 [/noerrors] [/packed] localfilename define_basename
@@ -5058,7 +6385,7 @@ Get the version information from a .TLB file.
 !echo "${TLBVER_HIGH}.${TLBVER_LOW}"
 ```
 
-# 5.1.19 !warning
+## 5.1.19 !warning
 
 ```
 [message]
@@ -5072,7 +6399,7 @@ This command will issue a warning to the script compiler. You can also add a mes
 !endif
 ```
 
-# 5.1.20 !pragma
+## 5.1.20 !pragma
 
 ```
 warning <enable|disable|default|error|warning> <code|all>
@@ -5086,7 +6413,7 @@ The pragma commands allows you to change compiler features and behavior.
 OutFile "Setup.exe"
 ```
 
-# 5.1.21 !verbose
+## 5.1.21 !verbose
 
 ```
 level | push | pop
@@ -5109,39 +6436,39 @@ Previous | Contents | Next
 
 You can use these standard predefines to automatically add the build time to the title of development versions, add the date to the version number, etc.
 
-# 5.2.1 ${COUNTER}
+## 5.2.1 ${__COUNTER__}
 
 Expands to a number (Starting at 0 and incrementing by 1 every time it is used)
 
-# 5.2.2 ${FILE}
+## 5.2.2 ${__FILE__}
 
 Current script name.
 
-# 5.2.3 ${FILEDIR}
+## 5.2.3 ${__FILEDIR__}
 
 Current script directory.
 
-# 5.2.4 ${LINE}
+## 5.2.4 ${__LINE__}
 
 Current line number.
 
-# 5.2.5 ${DATE}
+## 5.2.5 ${__DATE__}
 
 Date when the script started compiling according to the current locale.
 
-# 5.2.6 ${TIME}
+## 5.2.6 ${__TIME__}
 
 Time when the script started compiling according to the current locale.
 
-# 5.2.7 ${TIMESTAMP}
+## 5.2.7 ${__TIMESTAMP__}
 
 Date & time of the last modification to the script file according to the current locale.
 
-# 5.2.8 ${NSIS_VERSION}
+## 5.2.8 ${NSIS_VERSION}
 
 NSIS version used to build the script.
 
-# 5.2.9 ${NSIS_PACKEDVERSION}
+## 5.2.9 ${NSIS_PACKEDVERSION}
 
 NSIS version as a 32-bit number.
 
@@ -5151,17 +6478,17 @@ NSIS version as a 32-bit number.
 !endif
 ```
 
-# 5.2.10 ${NSIS_CHAR_SIZE}
+## 5.2.10 ${NSIS_CHAR_SIZE}
 
 The size of a character code unit (in bytes). 1 in ANSI installers and 2 in Unicode installers.
 
 A grapheme cluster consists of a base character plus optional combining characters and diacritics and is defined as one or more code points. One or more code units is required to encode a single code point.
 
-# 5.2.11 ${NSIS_PTR_SIZE}
+## 5.2.11 ${NSIS_PTR_SIZE}
 
 The size of a pointer (in bytes) in the generated installer.
 
-# 5.2.12 ${U+1}...${U+10FFFF}
+## 5.2.12 ${U+1}...${U+10FFFF}
 
 A Unicode (UCS-4) character.
 
@@ -5169,11 +6496,11 @@ A Unicode (UCS-4) character.
 DetailPrint "${U+2115}SIS" # DOUBLE-STRUCK CAPITAL N + "SIS"
 ```
 
-# 5.2.13 Scope Predefines
+## 5.2.13 Scope Predefines
 
 Standard predefines that contain information about the current code scope.
 
-## 5.2.13.1 ${GLOBAL}
+### 5.2.13.1 ${__GLOBAL__}
 
 Defined in the global scope.
 
@@ -5191,7 +6518,7 @@ PageEx instfiles
 PageExEnd
 ```
 
-## 5.2.13.2 ${SECTION}
+### 5.2.13.2 ${__SECTION__}
 
 Defined as the section name, without any prefixes, in section scope.
 
@@ -5223,7 +6550,7 @@ Section un.test
 SectionEnd
 ```
 
-## 5.2.13.3 ${FUNCTION}
+### 5.2.13.3 ${__FUNCTION__}
 
 Defined as the function name, without any prefixes, in function scope.
 
@@ -5249,7 +6576,7 @@ Function un.test
 FunctionEnd
 ```
 
-## 5.2.13.4 ${PAGEEX}
+### 5.2.13.4 ${__PAGEEX__}
 
 Defined as the page type in PageEx scope.
 
@@ -5269,7 +6596,7 @@ PageEx instfiles
 PageExEnd
 ```
 
-## 5.2.13.5 ${UNINSTALL}
+### 5.2.13.5 ${__UNINSTALL__}
 
 Defined in section , function or PageEx scopes of the uninstaller.
 
@@ -5291,7 +6618,7 @@ Function un.test
 FunctionEnd
 ```
 
-## 5.2.13.6 ${MACRO}
+### 5.2.13.6 ${__MACRO__}
 
 Defined as the name of the current macro.
 
@@ -5299,7 +6626,7 @@ Previous | Contents | Next
 
 # 5.3 Read environment variables
 
-# 5.3.1 $%envVarName%
+## 5.3.1 $%envVarName%
 
 $%envVarName% will be replaced at compile time by the environment variable envVarName.
 
@@ -5317,7 +6644,7 @@ If symbol_two is defined when that line occurs, it will be replaced. Otherwise, 
 
 Define/conditional compilation related commands:
 
-# 5.4.1 !define
+## 5.4.1 !define
 
 ```
 [/ifndef | /redef] ([/date|/utcdate] gflag [value]) | (/file gflag filename.txt) | (/intfmt gflag fmtstr value) | (/math gflag val1 OP val2)
@@ -5344,7 +6671,7 @@ If /math is used, the result of 'val1 OP val2', where OP may be +,-,*,/,%,<<,>>,
 !define /intfmt HEX "0x%X" 3133078222
 ```
 
-# 5.4.2 !undef
+## 5.4.2 !undef
 
 ```
 [/noerrors] gflag [...]
@@ -5357,7 +6684,7 @@ Removes an item from the global define list. Note that ${SYMBOL} where SYMBOL is
 !undef SOMETHING
 ```
 
-# 5.4.3 !ifdef
+## 5.4.3 !ifdef
 
 ```
 gflag [bcheck gflag [...]]
@@ -5376,7 +6703,7 @@ This command, when paired with an !endif command, will tell the compiler whether
 !endif
 ```
 
-# 5.4.4 !ifndef
+## 5.4.4 !ifndef
 
 ```
 gflag [bcheck gflag [...]]]
@@ -5384,7 +6711,7 @@ gflag [bcheck gflag [...]]]
 
 The opposite of !ifdef. The lines will be compiled when the gflag has not been defined.
 
-# 5.4.5 !if
+## 5.4.5 !if
 
 ```
 [!] value [op value2]
@@ -5409,7 +6736,7 @@ This command, when paired with an !endif command, will tell the compiler whether
 !endif
 ```
 
-# 5.4.6 !ifmacrodef
+## 5.4.6 !ifmacrodef
 
 ```
 gflag [bcheck gflag [...]]]
@@ -5425,7 +6752,7 @@ This command, when paired with an !endif command, will tell the compiler whether
 !endif
 ```
 
-# 5.4.7 !ifmacrondef
+## 5.4.7 !ifmacrondef
 
 ```
 gflag [bcheck gflag [...]]]
@@ -5433,7 +6760,7 @@ gflag [bcheck gflag [...]]]
 
 The opposite of !ifmacrodef. The lines will be compiled when the macro gflag does not exist.
 
-# 5.4.8 !else
+## 5.4.8 !else
 
 ```
 [if|ifdef|ifndef|ifmacrodef|ifmacrondef [...]]
@@ -5449,11 +6776,11 @@ OutFile installer.exe
 !endif
 ```
 
-# 5.4.9 !endif
+## 5.4.9 !endif
 
 This command closes a block started with !if, !ifdef, !ifndef, !ifmacrodef or !ifmacrondef.
 
-# 5.4.10 !insertmacro
+## 5.4.10 !insertmacro
 
 ```
 macro_name [parameter] [...]
@@ -5469,7 +6796,7 @@ Inserts the contents of a macro that was created with !macro. If the macro was c
 !insertmacro Print "some more text"
 ```
 
-# 5.4.11 !macro
+## 5.4.11 !macro
 
 ```
 macro_name [parameter][...]
@@ -5485,11 +6812,11 @@ Creates a macro named 'macro_name'. All lines between the !macro and the !macroe
 !macroend
 ```
 
-# 5.4.12 !macroend
+## 5.4.12 !macroend
 
 Ends a macro that was started with !macro.
 
-# 5.4.13 !macroundef
+## 5.4.13 !macroundef
 
 ```
 macro_name
@@ -5497,7 +6824,7 @@ macro_name
 
 Deletes a macro.
 
-# 5.4.14 !searchparse
+## 5.4.14 !searchparse
 
 ```
 [/ignorecase] [/noerrors] [/file] source_string_or_file substring_start OUTPUTSYMBOL1 [substring [OUTPUTSYMBOL2 [substring ...]]]
@@ -5514,7 +6841,7 @@ If /file is specified, the file is treated as a series of lines. The file is sea
 !searchparse /file filename.cpp `#define APP_VERSION "` VER_MAJOR `.` VER_MINOR `"`
 ```
 
-# 5.4.15 !searchreplace
+## 5.4.15 !searchreplace
 
 ```
 [/ignorecase] symbol_out source_string searchfor replacewith
@@ -5545,7 +6872,18 @@ Previous | Contents | Next
 
 - Introduction
 - Library Installation
+  - Introduction
+  - Parameters
+  - Options
+  - Notes
+  - Example
+
 - Library Uninstallation
+  - Introduction
+  - Parameters
+  - Options
+  - Example
+
 - Visual Basic 6 Run-Time Files
 
 Previous | Contents | Next
@@ -5574,13 +6912,13 @@ Previous | Contents | Next
 
 # B.2 Library Installation
 
-# B.2.1 Introduction
+## B.2.1 Introduction
 
 The InstallLib macro allows you to install a library. It sets the error flag if something went wrong during library setup.
 
 To ask the user for a reboot, if required, use the Modern UI with a Finish page or use IfRebootFlag and make your own page or message box.
 
-# B.2.2 Parameters
+## B.2.2 Parameters
 
 ```
 libtype shared install localfile destfile tempbasedir
@@ -5590,13 +6928,18 @@ libtype
 
 The type of the library
 
-DLL - Dynamic link library (DLL) REGDLL - DLL that has to be registered REGEXE - EXE COM server that has to be registered using /regserver TLB - Type library or DLL that contains a type library REGDLLTLB - DLL that has to be registered and contains a type library
+DLL - Dynamic link library (DLL)
+REGDLL - DLL that has to be registered
+REGEXE - EXE COM server that has to be registered using /regserver
+TLB - Type library or DLL that contains a type library
+REGDLLTLB - DLL that has to be registered and contains a type library
 
 shared
 
 Specify whether the library is shared with other applications
 
-NOTSHARED - The library is not shared $VARNAME - Variable that is empty when the application is installed for the first time, which is when the shared library count will be increased.
+NOTSHARED - The library is not shared
+$VARNAME - Variable that is empty when the application is installed for the first time, which is when the shared library count will be increased.
 
 install
 
@@ -5636,49 +6979,49 @@ Directory on the user's system to store a temporary file when the system has to 
 
 For Windows 9x/ME support, this directory should be on the same volume as the destination file (destfile). The Windows temp directory could be located on any volume, so you cannot use this directory.
 
-# B.2.3 Options
+## B.2.3 Options
 
 Define any of the following before inserting a InstallLib macro to modify its behavior as specified.
 
-## B.2.3.1 LIBRARY_X64
+### B.2.3.1 LIBRARY_X64
 
 - Installs a DLL built for Windows x64.
 - Warning: This resets SetRegView and file system redirection.
 
-## B.2.3.2 LIBRARY_SHELL_EXTENSION
+### B.2.3.2 LIBRARY_SHELL_EXTENSION
 
 - Define this before inserting InstallLib macro to call SHChangeNotify with SHCNE_ASSOCCHANGED after registration.
 - Use this to refresh the shell when installing a shell extension or when changing file associations.
 
-## B.2.3.3 LIBRARY_COM
+### B.2.3.3 LIBRARY_COM
 
 - Define this before inserting InstallLib macro to call CoFreeUnusedLibraries after registration.
 - Use this for unloading all unnecessary libraries from memory when installing COM libraries.
 
-## B.2.3.4 LIBRARY_IGNORE_VERSION
+### B.2.3.4 LIBRARY_IGNORE_VERSION
 
 - Define this before inserting InstallLib macro to ignore version information in the file and always install it, even if it already exists.
 - Use this when an older or specific version is required.
 - Not recommended for DLLs installed to $SYSDIR.
 
-## B.2.3.5 LIBRARY_INSTALL_EQUAL_VERSION
+### B.2.3.5 LIBRARY_INSTALL_EQUAL_VERSION
 
 - Define this before inserting InstallLib macro to overwrite the file even if the version is the same as the existing file.
 
-# B.2.4 Notes
+## B.2.4 Notes
 
 - If you need to support Windows 9x/ME, you can only use short filenames (8.3).
 - Warning: Always use redistributable files when deploying DLLs, never copy files from your system directory!
 
-# B.2.5 Example
+## B.2.5 Example
 
-## B.2.5.1 Unshared DLL
+### B.2.5.1 Unshared DLL
 
 ```
 !insertmacro InstallLib REGDLL NOTSHARED REBOOT_NOTPROTECTED dllname.dll $SYSDIR\dllname.dll $SYSDIR
 ```
 
-## B.2.5.2 Shared DLL
+### B.2.5.2 Shared DLL
 
 ```
 ;Add code here that sets $ALREADY_INSTALLED to a non-zero value if the application is
@@ -5695,11 +7038,11 @@ Previous | Contents | Next
 
 # B.3 Library Uninstallation
 
-# B.3.1 Introduction
+## B.3.1 Introduction
 
 The UnInstallLib macro allows you to uninstall a library. It sets the error flag if something went wrong during library removal.
 
-# B.3.2 Parameters
+## B.3.2 Parameters
 
 ```
 libtype shared uninstall file
@@ -5709,13 +7052,18 @@ libtype
 
 The type of the library
 
-DLL - Dynamic link library (DLL) REGDLL - DLL that has to be unregistered REGEXE - EXE COM server that has to be unregistered using /unregserver TLB - Type library or DLL that contains a type library REGDLLTLB - DLL that has to be unregistered and contains a type library
+DLL - Dynamic link library (DLL)
+REGDLL - DLL that has to be unregistered
+REGEXE - EXE COM server that has to be unregistered using /unregserver
+TLB - Type library or DLL that contains a type library
+REGDLLTLB - DLL that has to be unregistered and contains a type library
 
 shared
 
 Specify whether the library is shared with other applications
 
-NOTSHARED - The library is not shared SHARED - The library is shared and should be removed if the shared library count indicates that the file is not in use anymore..
+NOTSHARED - The library is not shared
+SHARED - The library is shared and should be removed if the shared library count indicates that the file is not in use anymore..
 
 uninstall
 
@@ -5749,24 +7097,24 @@ file
 
 Location of the library
 
-# B.3.3 Options
+## B.3.3 Options
 
 Define any of the following before inserting a UnInstallLib macro to modify its behavior as specified.
 
-## B.3.3.1 LIBRARY_X64
+### B.3.3.1 LIBRARY_X64
 
 - Uninstalls a DLL built for Windows x64.
 - Warning: This resets SetRegView and file system redirection.
 
-## B.3.3.2 LIBRARY_SHELL_EXTENSION
+### B.3.3.2 LIBRARY_SHELL_EXTENSION
 
 - Define this before inserting UninstallLib macro to call SHChangeNotify with SHCNE_ASSOCCHANGED after unregistration. Use this to refresh the shell when uninstalling a shell extension or when changing file associations.
 
-## B.3.3.3 LIBRARY_COM
+### B.3.3.3 LIBRARY_COM
 
 - Define this before inserting UninstallLib macro to call CoFreeUnusedLibraries after unregistration. Use this for unloading all unnecessary libraries from memory when uninstalling COM libraries.
 
-# B.3.4 Example
+## B.3.4 Example
 
 ```
 !insertmacro UnInstallLib REGDLL SHARED REBOOT_NOTPROTECTED $SYSDIR\dllname.dll
@@ -6015,7 +7363,8 @@ WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\MyProduct"
 
 Required values:
 
-DisplayName (string) - Name of the application UninstallString (string) - Path and filename of the uninstaller. You should always quote the path.
+DisplayName (string) - Name of the application
+UninstallString (string) - Path and filename of the uninstaller. You should always quote the path.
 
 Optional values:
 
@@ -6023,21 +7372,30 @@ Some of the following values will not be used by older Windows versions.
 
 QuietUninstallString (string) - Quiet uninstall command ( "$INSTDIR\uninst.exe" /S )
 
-InstallLocation (string) - Installation directory ($INSTDIR) DisplayIcon (string) - Path, filename and index of the icon that will be displayed next to your application name
+InstallLocation (string) - Installation directory ($INSTDIR)
+DisplayIcon (string) - Path, filename and index of the icon that will be displayed next to your application name
 
 Publisher (string) - (Company) name of the publisher
 
-ModifyPath (string) - Path and filename of the application modify program InstallSource (string) - Location where the application was installed from
+ModifyPath (string) - Path and filename of the application modify program
+InstallSource (string) - Location where the application was installed from
 
-ProductID (string) - Product ID of the application RegOwner (string) - Registered owner of the application RegCompany (string) - Registered company of the application
+ProductID (string) - Product ID of the application
+RegOwner (string) - Registered owner of the application
+RegCompany (string) - Registered company of the application
 
-HelpLink (string) - Link to the support website HelpTelephone (string) - Telephone number for support
+HelpLink (string) - Link to the support website
+HelpTelephone (string) - Telephone number for support
 
-URLUpdateInfo (string) - Link to the website for application updates URLInfoAbout (string) - Link to the application home page
+URLUpdateInfo (string) - Link to the website for application updates
+URLInfoAbout (string) - Link to the application home page
 
-DisplayVersion (string) - Displayed version of the application VersionMajor (DWORD) - Major version number of the application VersionMinor (DWORD) - Minor version number of the application
+DisplayVersion (string) - Displayed version of the application
+VersionMajor (DWORD) - Major version number of the application
+VersionMinor (DWORD) - Minor version number of the application
 
-NoModify (DWORD) - 1 if uninstaller has no option to modify the installed application NoRepair (DWORD) - 1 if the uninstaller has no option to repair the installation
+NoModify (DWORD) - 1 if uninstaller has no option to modify the installed application
+NoRepair (DWORD) - 1 if the uninstaller has no option to repair the installation
 
 If both NoModify and NoRepair are set to 1, the button displays "Remove" instead of "Modify/Remove".
 
@@ -6047,9 +7405,11 @@ Previous | Contents | Next
 
 Some installers need to call functions in third-party DLLs. A prime example of this is when installing a Palm(TM) conduit.
 
-Some background about System.dll The System.dll plug-in enables calling of external DLLs by using its 'Call' function. There are a number of other functions provided by System.dll but they will not be covered here. For more details about the other functions, lock the doors, take the phone off the hook, screw your head on real tight and head on over to the System readme .
+Some background about System.dll
+The System.dll plug-in enables calling of external DLLs by using its 'Call' function. There are a number of other functions provided by System.dll but they will not be covered here. For more details about the other functions, lock the doors, take the phone off the hook, screw your head on *real* tight and head on over to the System readme .
 
-Data Types System.dll recognises the following data types:
+Data Types
+System.dll recognises the following data types:
 
 - v - void (generally for return)
 - p - pointer (includes void*, HANDLE, HWND, UINT_PTR and so on)
@@ -6057,11 +7417,10 @@ Data Types System.dll recognises the following data types:
 - l - large integer (also known as int64)
 - t - text, string (LPTSTR, pointer to first character)
 - k - callback. See Callback section in system.html.
-    - pointer specifier -> the proc needs the pointer to type, affects next char (parameter) [ex: '*i' - pointer to int]
+- * - pointer specifier -> the proc needs the pointer to type, affects next char (parameter) [ex: '*i' - pointer to int]
 
-
-
-Mapping System.dll variables to NSIS script variables There's not much point in being able to call an external function if you can't get any data back. System.dll maps function variables to NSIS script variables in the following way:
+Mapping System.dll variables to NSIS script variables
+There's not much point in being able to call an external function if you can't get any data back. System.dll maps function variables to NSIS script variables in the following way:
 
 NSIS $0..$9 becomes System.dll r0..r9 NSIS $R0..$R9 becomes System.dll r10..r19
 
@@ -6099,7 +7458,8 @@ System::Call 'YourDllName::YourDllFunction(i, *i, t) i(r0, .r1, r2) .r3'
 
 The '(r0, .r1, r2) .r3' section at the end are the parameters that are passed between your DLL and your NSIS script. As can be seen in this parameters list, type and input/output can be separated. Each block of "(parms list) return value" overrides and/or adds to the last one. In this case, the first block specifies the types and the second specifies input and output.
 
-Before starting to code the NSIS script Before you start to code any NSIS code you need to know the full prototype of the function you are going to call. For the purposes of this example, we will use the 'CmGetHotSyncExecPath' function from the Palm 'CondMgr.dll'. This function is used to return the full path of 'HotSync.exe'.
+Before starting to code the NSIS script
+Before you start to code any NSIS code you need to know the full prototype of the function you are going to call. For the purposes of this example, we will use the 'CmGetHotSyncExecPath' function from the Palm 'CondMgr.dll'. This function is used to return the full path of 'HotSync.exe'.
 
 Function Definition
 
@@ -6126,7 +7486,8 @@ CmGetHotSyncExecPath(t, *i) i
 
 i.e. It takes a text variable, a pointer to int, and returns an int value.
 
-Using the external dll function Now that we've sorted out what the function does and how it maps to the System.dll format we can use the function in a NSIS script.
+Using the external dll function
+Now that we've sorted out what the function does and how it maps to the System.dll format we can use the function in a NSIS script.
 
 First you have to change the output directory to that where the DLL you want to use is. It may also work if the DLL is in the system path but this hasn't been tested.
 
@@ -6148,7 +7509,11 @@ FunctionEnd
 
 and this function produces the following output in the 'details' page:
 
-Output folder: c:\windows\TEMP\eInspect Extract: CondMgr.dll Path: "C:\Dave\palm\Hotsync.exe" Path length: 24 Return value: 0
+Output folder: c:\windows\TEMP\eInspect
+Extract: CondMgr.dll
+Path: "C:\Dave\palm\Hotsync.exe"
+Path length: 24
+Return value: 0
 
 Written by djc
 
@@ -6360,15 +7725,71 @@ Previous | Contents | Next
 - Sections.nsh - Manipulate Sections.
 - WinVer.nsh - Detect Windows version.
 - x64.nsh - Detect CPU architecture and bitness.
+
 - File Functions Header
+  - Introduction
+  - Locate
+  - GetSize
+  - DriveSpace
+  - GetDrives
+  - GetTime
+  - GetFileAttributes
+  - GetFileVersion
+  - GetExeName
+  - GetExePath
+  - GetParameters
+  - GetOptions
+  - GetOptionsS
+  - GetRoot
+  - GetParent
+  - GetFileName
+  - GetBaseName
+  - GetFileExt
+  - BannerTrimPath
+  - DirState
+  - RefreshShellIcons
+
 - Text Functions Header
+  - Introduction
+  - LineFind
+  - LineRead
+  - FileReadFromEnd
+  - LineSum
+  - FileJoin
+  - TextCompare
+  - TextCompareS
+  - ConfigRead
+  - ConfigReadS
+  - ConfigWrite
+  - ConfigWriteS
+  - FileRecode
+  - TrimNewLines
+
 - Word Functions Header
+  - Introduction
+  - WordFind
+  - WordFindS
+  - WordFind2X
+  - WordFind2XS
+  - WordFind3X
+  - WordFind3XS
+  - WordReplace
+  - WordReplaceS
+  - WordAdd
+  - WordAddS
+  - WordInsert
+  - WordInsertS
+  - StrFilter
+  - StrFilterS
+  - VersionCompare
+  - VersionConvert
+
 
 Previous | Contents | Next
 
 # E.1 File Functions Header
 
-# E.1.1 Introduction
+## E.1.1 Introduction
 
 Include header:
 
@@ -6392,7 +7813,7 @@ Section un.Install
 SectionEnd
 ```
 
-# E.1.2 Locate
+## E.1.2 Locate
 
 - Find files, directories and empty directories with mask and size options.
 
@@ -6446,7 +7867,6 @@ FunctionEnd
 ```
 
 Note:
-
 - Error flag if disk or directory isn't exist
 - Error flag if syntax error
 - See also: Locate plugin
@@ -6674,7 +8094,7 @@ Function Example8
 FunctionEnd
 ```
 
-# E.1.3 GetSize
+## E.1.3 GetSize
 
 - Find the size of a file, files mask or directory.
 - Find the sum of the files, directories and subdirectories.
@@ -6710,7 +8130,6 @@ $var3         ; Result3: Sum of directories
 ```
 
 Note:
-
 - Error flag if disk or directory isn't exist
 - Error flag if syntax error
 - See also: Locate plugin
@@ -6756,7 +8175,7 @@ Section 'Find sum of files and folders in "$WINDIR" (no subfolders)'
 SectionEnd
 ```
 
-# E.1.4 DriveSpace
+## E.1.4 DriveSpace
 
 - Get total, occupied or free space of the drive.
 
@@ -6783,7 +8202,6 @@ $var          ; Result: Size
 ```
 
 Note:
-
 - Error flag if disk isn't exist or not ready
 - Error flag if syntax error
 
@@ -6796,7 +8214,7 @@ Section
 SectionEnd
 ```
 
-# E.1.5 GetDrives
+## E.1.5 GetDrives
 
 - Find all available drives in the system.
 
@@ -6879,7 +8297,7 @@ Function Example3
 FunctionEnd
 ```
 
-# E.1.6 GetTime
+## E.1.6 GetTime
 
 - Get local or system time.
 - Get file time (access, creation and modification).
@@ -6913,7 +8331,6 @@ $var7           ; Result7: seconds
 ```
 
 Note:
-
 - Error flag if file isn't exist
 - Error flag if syntax error
 - See also: Time plugin
@@ -6985,7 +8402,7 @@ Section 'Convert time to 12-hour format AM/PM'
 SectionEnd
 ```
 
-# E.1.7 GetFileAttributes
+## E.1.7 GetFileAttributes
 
 - Get attributes of file or directory.
 
@@ -7013,7 +8430,6 @@ $var              ; Result:
 ```
 
 Note:
-
 - Error flag is set if file doesn't exist
 
 Example:
@@ -7031,7 +8447,7 @@ Section
 SectionEnd
 ```
 
-# E.1.8 GetFileVersion
+## E.1.8 GetFileVersion
 
 - Get version information from executable file.
 
@@ -7047,7 +8463,6 @@ $var                ; Result: Version number
 ```
 
 Note:
-
 - Error flag if file doesn't exist
 - Error flag if file doesn't contain version information
 
@@ -7057,7 +8472,7 @@ Example:
 ${GetFileVersion} "C:\ftp\program.exe" $R0 ; $R0="1.1.0.12"
 ```
 
-# E.1.9 GetExeName
+## E.1.9 GetExeName
 
 - Get installer filename (with valid case for Windows 98/Me).
 
@@ -7073,7 +8488,7 @@ Example:
 ${GetExeName} $R0 ; $R0="C:\ftp\program.exe"
 ```
 
-# E.1.10 GetExePath
+## E.1.10 GetExePath
 
 - Get installer pathname ($EXEDIR with valid case for Windows 98/Me).
 
@@ -7089,7 +8504,7 @@ Example:
 ${GetExePath} $R0 ; $R0="C:\ftp"
 ```
 
-# E.1.11 GetParameters
+## E.1.11 GetParameters
 
 - Get command line parameters.
 
@@ -7105,7 +8520,7 @@ Example:
 ${GetParameters} $R0 ; $R0="[parameters]"
 ```
 
-# E.1.12 GetOptions
+## E.1.12 GetOptions
 
 - Get options from command line parameters.
 
@@ -7124,7 +8539,6 @@ $var               ; Result: option string
 ```
 
 Note:
-
 - The error flag is set if the option is not found
 - The first character in the option string is treated as a parameter delimiter
 
@@ -7167,11 +8581,11 @@ Section
 SectionEnd
 ```
 
-# E.1.13 GetOptionsS
+## E.1.13 GetOptionsS
 
 - Same as GetOptions , but case sensitive.
 
-# E.1.14 GetRoot
+## E.1.14 GetRoot
 
 - Get root directory.
 
@@ -7188,7 +8602,7 @@ ${GetRoot} "C:\Program Files\NSIS" $R0 ; $R0="C:"
 ${GetRoot} "\\SuperPimp\NSIS\Source\exehead\Ui.c" $R0 ; $R0="\\SuperPimp\NSIS"
 ```
 
-# E.1.15 GetParent
+## E.1.15 GetParent
 
 - Get parent directory.
 
@@ -7204,7 +8618,7 @@ Example:
 ${GetParent} "C:\Program Files\Winamp\uninstwa.exe" $R0 ; $R0="C:\Program Files\Winamp"
 ```
 
-# E.1.16 GetFileName
+## E.1.16 GetFileName
 
 - Get last part from directory path.
 
@@ -7220,7 +8634,7 @@ Example:
 ${GetFileName} "C:\Program Files\Winamp\uninstwa.exe" $R0 ; $R0="uninstwa.exe"
 ```
 
-# E.1.17 GetBaseName
+## E.1.17 GetBaseName
 
 - Get file name without extension.
 
@@ -7236,7 +8650,7 @@ Example:
 ${GetBaseName} "C:\ftp\program.exe" $R0 ; $R0="program"
 ```
 
-# E.1.18 GetFileExt
+## E.1.18 GetFileExt
 
 - Get extension of file.
 
@@ -7252,7 +8666,7 @@ Example:
 ${GetFileExt} "C:\ftp\program.exe" $R0 ; $R0="exe"
 ```
 
-# E.1.19 BannerTrimPath
+## E.1.19 BannerTrimPath
 
 - Trim string path for banner.
 
@@ -7355,7 +8769,7 @@ Function LocateCallback
 FunctionEnd
 ```
 
-# E.1.20 DirState
+## E.1.20 DirState
 
 - Check directory full, empty or not exist.
 
@@ -7379,7 +8793,7 @@ Example:
 ${DirState} "$TEMP" $R0 ; $R0="1" (directory is full)
 ```
 
-# E.1.21 RefreshShellIcons
+## E.1.21 RefreshShellIcons
 
 - After changing file associations, you can call this function to refresh the shell immediately.
 
@@ -7402,7 +8816,7 @@ Previous | Contents | Next
 
 # E.2 Text Functions Header
 
-# E.2.1 Introduction
+## E.2.1 Introduction
 
 Include header:
 
@@ -7426,7 +8840,7 @@ Section un.Install
 SectionEnd
 ```
 
-# E.2.2 LineFind
+## E.2.2 LineFind
 
 - Find specified lines in text file, and edit or view these lines in callback function.
 
@@ -7474,7 +8888,6 @@ FunctionEnd
 ```
 
 Note:
-
 - Error flag if input file doesn't exist
 - Error flag if output file path doesn't exist
 - Ranges must be specified on growth (2 4:5 9:-8 -5:-4 -2:-1)
@@ -7645,7 +9058,7 @@ Function Example7
 FunctionEnd
 ```
 
-# E.2.3 LineRead
+## E.2.3 LineRead
 
 - Get line in file specified with number.
 
@@ -7666,7 +9079,6 @@ $var             ; Result: Line
 ```
 
 Note:
-
 - Error flag if input file doesn't exist
 - Error flag if line number not found
 
@@ -7679,7 +9091,7 @@ Section
 SectionEnd
 ```
 
-# E.2.4 FileReadFromEnd
+## E.2.4 FileReadFromEnd
 
 - Read text file from end line by line.
 
@@ -7706,7 +9118,6 @@ FunctionEnd
 ```
 
 Note:
-
 - Error flag if input file doesn't exist
 
 Example1:
@@ -7754,7 +9165,7 @@ Function Example2
 FunctionEnd
 ```
 
-# E.2.5 LineSum
+## E.2.5 LineSum
 
 - Get sum of lines in text file.
 
@@ -7770,7 +9181,6 @@ $var          ; Result: Sum of lines
 ```
 
 Note:
-
 - Error flag if input file doesn't exist
 
 Example:
@@ -7782,7 +9192,7 @@ Section
 SectionEnd
 ```
 
-# E.2.6 FileJoin
+## E.2.6 FileJoin
 
 - Join two files in one (File1 + File2 = File3).
 
@@ -7800,7 +9210,6 @@ ${FileJoin} "[File1]" "[File2]" "[File3]"
 ```
 
 Note:
-
 - Error flag if input files don't exist
 - Error flag if output file path doesn't exist
 
@@ -7820,7 +9229,7 @@ Section
 SectionEnd
 ```
 
-# E.2.7 TextCompare
+## E.2.7 TextCompare
 
 - Compare two text files.
 
@@ -7859,7 +9268,6 @@ FunctionEnd
 ```
 
 Note:
-
 - Error flag if File1 or File2 doesn't exist
 - Error flag if syntax error
 
@@ -8013,11 +9421,11 @@ Function Example6
 FunctionEnd
 ```
 
-# E.2.8 TextCompareS
+## E.2.8 TextCompareS
 
 - Same as TextCompare , but case sensitive.
 
-# E.2.9 ConfigRead
+## E.2.9 ConfigRead
 
 - Read value from entry name in config file.
 
@@ -8036,7 +9444,6 @@ $var          ; Result:  Value
 ```
 
 Note:
-
 - Error flag if entry not found
 - Error flag if file doesn't exist
 
@@ -8058,11 +9465,11 @@ Section
 SectionEnd
 ```
 
-# E.2.10 ConfigReadS
+## E.2.10 ConfigReadS
 
 - Same as ConfigRead , but case sensitive.
 
-# E.2.11 ConfigWrite
+## E.2.11 ConfigWrite
 
 - Write value from entry name in config file.
 
@@ -8088,7 +9495,6 @@ $var          ; Result:
 ```
 
 Note:
-
 - Error flag if file doesn't exist
 - Error flag if file can't be opened
 
@@ -8119,11 +9525,11 @@ Section
 SectionEnd
 ```
 
-# E.2.12 ConfigWriteS
+## E.2.12 ConfigWriteS
 
 - Same as ConfigWrite , but case sensitive.
 
-# E.2.13 FileRecode
+## E.2.13 FileRecode
 
 - Recode text file from DOS to Windows format and vice-versa.
 
@@ -8141,7 +9547,6 @@ ${FileRecode} "[File]" "[Format]"
 ```
 
 Note:
-
 - Error flag if file doesn't exist
 - Error flag if syntax error
 
@@ -8153,7 +9558,7 @@ Section
 SectionEnd
 ```
 
-# E.2.14 TrimNewLines
+## E.2.14 TrimNewLines
 
 - Trim newlines in a string.
 
@@ -8181,7 +9586,7 @@ Previous | Contents | Next
 
 # E.3 Word Functions Header
 
-# E.3.1 Introduction
+## E.3.1 Introduction
 
 Include header:
 
@@ -8205,7 +9610,7 @@ Section un.Install
 SectionEnd
 ```
 
-# E.3.2 WordFind
+## E.3.2 WordFind
 
 - Multi-features string function.
 
@@ -8272,7 +9677,6 @@ $var               ;output (result)
 ```
 
 Note:
-
 - Accepted numbers 1,01,001,...
 
 Example (Find word by number):
@@ -8465,11 +9869,11 @@ Section
 SectionEnd
 ```
 
-# E.3.3 WordFindS
+## E.3.3 WordFindS
 
 - Same as WordFind , but case sensitive.
 
-# E.3.4 WordFind2X
+## E.3.4 WordFind2X
 
 - Find word between two delimiters.
 
@@ -8597,11 +10001,11 @@ Section
 SectionEnd
 ```
 
-# E.3.5 WordFind2XS
+## E.3.5 WordFind2XS
 
 - Same as WordFind2X , but case sensitive.
 
-# E.3.6 WordFind3X
+## E.3.6 WordFind3X
 
 - Find a word that contains a string, between two delimiters.
 
@@ -8723,11 +10127,11 @@ Section
 SectionEnd
 ```
 
-# E.3.7 WordFind3XS
+## E.3.7 WordFind3XS
 
 - Same as WordFind3X , but case sensitive.
 
-# E.3.8 WordReplace
+## E.3.8 WordReplace
 
 - Replace or delete word from string.
 
@@ -8840,11 +10244,11 @@ Section
 SectionEnd
 ```
 
-# E.3.9 WordReplaceS
+## E.3.9 WordReplaceS
 
 - Same as WordReplace , but case sensitive.
 
-# E.3.10 WordAdd
+## E.3.10 WordAdd
 
 - Add words to string1 from string2 if not exist or delete words if exist.
 
@@ -8948,11 +10352,11 @@ Section
 SectionEnd
 ```
 
-# E.3.11 WordAddS
+## E.3.11 WordAddS
 
 - Same as WordAdd , but case sensitive.
 
-# E.3.12 WordInsert
+## E.3.12 WordInsert
 
 - Insert word in string.
 
@@ -9030,11 +10434,11 @@ Section
 SectionEnd
 ```
 
-# E.3.13 WordInsertS
+## E.3.13 WordInsertS
 
 - Same as WordInsert , but case sensitive.
 
-# E.3.14 StrFilter
+## E.3.14 StrFilter
 
 - Convert string to uppercase or lowercase.
 - Set symbol filter.
@@ -9071,7 +10475,6 @@ $var             ;output (result)
 ```
 
 Note:
-
 - Error flag if syntax error
 - Same symbol to include & to exclude = to exclude
 
@@ -9198,11 +10601,11 @@ Function Capitalize
 FunctionEnd
 ```
 
-# E.3.15 StrFilterS
+## E.3.15 StrFilterS
 
 - Same as StrFilter , but case sensitive.
 
-# E.3.16 VersionCompare
+## E.3.16 VersionCompare
 
 - Compare version numbers.
 
@@ -9230,7 +10633,7 @@ Section
 SectionEnd
 ```
 
-# E.3.17 VersionConvert
+## E.3.17 VersionConvert
 
 - Convert version in the numerical format which can be compared.
 
@@ -9250,7 +10653,6 @@ $var                ; Result: converted version
 ```
 
 Note:
-
 - Converted letters are separated with dot
 - If character is non-digit and not in list then it will be converted to dot
 
@@ -9304,85 +10706,283 @@ Previous | Contents | Next
 # Appendix F: Changelog and Release Notes
 
 - 3.11
+  - Release Notes
+  - Changelog
+
 - 3.10
+  - Changelog
+
 - 3.09
+  - Changelog
+
 - 3.08
+  - Release Notes
+  - Changelog
+
 - 3.07
+  - Release Notes
+  - Changelog
+
 - 3.06.1
+  - Release Notes
+  - Changelog
+
 - 3.06
+  - Changelog
+
 - 3.05
+  - Release Notes
+  - Changelog
+
 - 3.04
+  - Changelog
+
 - 3.03
+  - Release Notes
+  - Changelog
+
 - 3.02.1
+  - Changelog
+
 - 3.02
+  - Changelog
+
 - 3.01
+  - Changelog
+
 - 3.0
+  - Release Notes
+  - Changelog
+
 - 3.0 Release Candidate 2
+  - Changelog
+
 - 3.0 Release Candidate 1
+  - Changelog
+
 - 3.0 Beta 3
+  - Changelog
+
 - 3.0 Beta 2
+  - Changelog
+
 - 3.0 Beta 1
+  - Release Notes
+  - Changelog
+
 - 3.0 Beta 0
+  - Release Notes
+  - Changelog
+
 - 3.0 Alpha 2
+  - Release Notes
+  - Changelog
+
 - 3.0 Alpha 1
+  - Release Notes
+  - Changelog
+
 - 3.0 Alpha 0
+  - Release Notes
+  - Changelog
+
 - 2.51
+  - Changelog
+
 - 2.50
+  - Changelog
+
 - 2.49
+  - Changelog
+
 - 2.48
+  - Changelog
+
 - 2.47
+  - Release Notes
+  - Changelog
+
 - 2.46
+  - Changelog
+
 - 2.45
+  - Release Notes
+  - Changelog
+
 - 2.44
+  - Changelog
+
 - 2.43
+  - Release Notes
+  - Changelog
+
 - 2.42
+  - Release Notes
+  - Changelog
+
 - 2.41
+  - Changelog
+
 - 2.40
+  - Changelog
+
 - 2.39
+  - Changelog
+
 - 2.38
+  - Changelog
+
 - 2.37
+  - Changelog
+
 - 2.36
+  - Release Notes
+  - Changelog
+
 - 2.35
+  - Changelog
+
 - 2.34
+  - Release Notes
+  - Changelog
+
 - 2.33
+  - Release Notes
+  - Changelog
+
 - 2.32
+  - Release Notes
+  - Changelog
+
 - 2.31
+  - Release Notes
+  - Changelog
+
 - 2.30
+  - Release Notes
+  - Changelog
+
 - 2.29
+  - Release Notes
+  - Changelog
+
 - 2.28
+  - Changelog
+
 - 2.27
+  - Release Notes
+  - Changelog
+
 - 2.26
+  - Release Notes
+  - Changelog
+
 - 2.25
+  - Changelog
+
 - 2.24
+  - Changelog
+
 - 2.23
+  - Changelog
+
 - 2.22
+  - Release Notes
+  - Changelog
+
 - 2.21
+  - Changelog
+
 - 2.20
+  - Changelog
+
 - 2.19
+  - Changelog
+
 - 2.18
+  - Changelog
+
 - 2.17
+  - Changelog
+
 - 2.16
+  - Release Notes
+  - Changelog
+
 - 2.15
+  - Changelog
+
 - 2.14
+  - Release Notes
+  - Changelog
+
 - 2.13
+  - Release Notes
+  - Changelog
+
 - 2.12
+  - Changelog
+
 - 2.11
+  - Release Notes
+  - Changelog
+
 - 2.10
+  - Changelog
+
 - 2.09
+  - Changelog
+
 - 2.08
+  - Release Notes
+  - Changelog
+
 - 2.07
+  - Release Notes
+  - Changelog
+
 - 2.06
+  - Changelog
+
 - 2.05
+  - Release Notes
+  - Changelog
+
 - 2.04
+  - Changelog
+
 - 2.03
+  - Release Notes
+  - Changelog
+
 - 2.02
+  - Changelog
+
 - 2.01
+  - Release Notes
+  - Changelog
+
 - 2.0
+  - Release Notes
+  - Changelog
+
 - 2.0 Release Candidate 4
+  - Changelog
+
 - 2.0 Release Candidate 3
+  - Changelog
+
 - 2.0 Release Candidate 2
+  - Changelog
+
 - 2.0 Release Candidate 1
+  - Release Notes
+  - Changelog
+
 - 2.0 Beta 4
+  - Release Notes
+  - Changelog
+
 - 2.0 Beta 3
 - 2.0 Beta 2
 - 2.0 Beta 1
@@ -9403,17 +11003,17 @@ Previous | Contents | Next
 
 Released on March 8th, 2025
 
-# F.1.1 Release Notes
+## F.1.1 Release Notes
 
 Your installer will still fit on a single floppy disk. Or even eight.
 
-# F.1.2 Changelog
+## F.1.2 Changelog
 
-## F.1.2.1 Security
+### F.1.2.1 Security
 
 - Retry creating restricted $PLUGINSDIR (thanks Sandro Poppi for responsibly disclosing, bug #1315 ) This stops a possible privilege escalation. A malicious actor can create the temporary plugins directory ($PLUGINSDIR) at just the right time and fill it with malicious files that the installer might use. Installers running as SYSTEM use C:\windows\temp which is accessible by all users on the system. Any user can use this bug to gain SYSTEM privileges by winning the race condition with an installer that starts as SYSTEM.
 
-## F.1.2.2 Minor Changes
+### F.1.2.2 Minor Changes
 
 - Retry opening self if there is a sharing error (partial patch #316 )
 - Support setting source file decoding charset with magic comment ( patch #292 )
@@ -9422,7 +11022,7 @@ Your installer will still fit on a single floppy disk. Or even eight.
 - Make System/Resource.dll reproducible ( patch #312 )
 - Zip2Exe accepts .zip as command line parameter
 
-## F.1.2.3 Translations
+### F.1.2.3 Translations
 
 - Updated Finnish ( patch #313 )
 
@@ -9432,9 +11032,9 @@ Previous | Contents | Next
 
 Released on March 30th, 2024
 
-# F.2.1 Changelog
+## F.2.1 Changelog
 
-## F.2.1.1 Minor Changes
+### F.2.1.1 Minor Changes
 
 - Fixed LogicLib SafePPO bug ( bug #1291 )
 - NSISdl now supports relative URLs in location redirects ( PR #24 )
@@ -9449,13 +11049,13 @@ Previous | Contents | Next
 
 Released on July 1st, 2023
 
-# F.3.1 Changelog
+## F.3.1 Changelog
 
-## F.3.1.1 Major Changes
+### F.3.1.1 Major Changes
 
 - Use isolated uninstaller directory for every instance ( bug #1296 , thanks Richard Warren)
 
-## F.3.1.2 Minor Changes
+### F.3.1.2 Minor Changes
 
 - Added !assert
 - Fixed !uninstfinalize bug on large uninstallers ( bug #1279 )
@@ -9465,12 +11065,12 @@ Released on July 1st, 2023
 - Fixed LogicLib ${Switch} Unicode bug
 - Fixed MakeNSISW editor zoom level bug ( bug #1282 )
 
-## F.3.1.3 Translations
+### F.3.1.3 Translations
 
 - Updated Brazilian Portuguese ( bug #1269 )
 - Updated Ukrainian ( patch #308 )
 
-## F.3.1.4 Build System
+### F.3.1.4 Build System
 
 - Fixed halibut compiler warnings ( patch #304 )
 - Fixed various issues with very old and new GCC versions ( bug #1275 , patch #307 , patch #310 )
@@ -9482,17 +11082,17 @@ Previous | Contents | Next
 
 Released on September 25th, 2021
 
-# F.4.1 Release Notes
+## F.4.1 Release Notes
 
 This release is filled with features that a lot of people have been requesting for a while. Enjoy!
 
-# F.4.2 Changelog
+## F.4.2 Changelog
 
-## F.4.2.1 Major Changes
+### F.4.2.1 Major Changes
 
 - Added !uninstfinalize ( patch #280 , bug #1241 )
 
-## F.4.2.2 Minor Changes
+### F.4.2.2 Minor Changes
 
 - Added $USER.. and $COMMON.. alias constants
 - Added GetDLLVersion /ProductVersion switch
@@ -9508,17 +11108,17 @@ Previous | Contents | Next
 
 Released on July 24th, 2021
 
-# F.5.1 Release Notes
+## F.5.1 Release Notes
 
 Unicode is now the default.
 
-# F.5.2 Changelog
+## F.5.2 Changelog
 
-## F.5.2.1 Major Changes
+### F.5.2.1 Major Changes
 
 - Unicode now defaults to true
 
-## F.5.2.2 Minor Changes
+### F.5.2.2 Minor Changes
 
 - Added nsExec /MBCS switch
 - Memento now supports overridable storage macros
@@ -9527,7 +11127,7 @@ Unicode is now the default.
 - Fixed StrClb Unicode bug ( patch #302 )
 - Fixed ${GetTime} hour padding ( bug #980 )
 
-## F.5.2.3 Translations
+### F.5.2.3 Translations
 
 - Updated Albanian ( patch #303 ), Corsican and Japanese (maboroshin PR)
 - Fixed clipped Chinese text ( bug #1261 )
@@ -9538,13 +11138,13 @@ Previous | Contents | Next
 
 Released on July 31st, 2020
 
-# F.6.1 Release Notes
+## F.6.1 Release Notes
 
 20th anniversary! The first public release of NSIS was v1.0f on July 31st, 2000.
 
-# F.6.2 Changelog
+## F.6.2 Changelog
 
-## F.6.2.1 Major Changes
+### F.6.2.1 Major Changes
 
 - Fixed SetBrandingImage crash
 
@@ -9554,26 +11154,26 @@ Previous | Contents | Next
 
 Released on July 31st, 2020
 
-# F.7.1 Changelog
+## F.7.1 Changelog
 
-## F.7.1.1 Major Changes
+### F.7.1.1 Major Changes
 
 - DeleteRegKey /ifempty now also checks for values, not just subkeys. Use /ifnosubkeys for the old behavior.
 - Added GetKnownFolderPath
 - Added UnpinShortcut macro (Integration.nsh)
 
-## F.7.1.2 Minor Changes
+### F.7.1.2 Minor Changes
 
 - Added IfShellVarContextAll and IfRtlLanguage
 - Added !define /intfmt
 - Added Date/Time nsDialogs controls and macros
 - MultiUser : Fixed INSTALLMODE_FUNCTION and added INSTALLMODEPAGE_SHOWUSERNAME
 
-## F.7.1.3 Translations
+### F.7.1.3 Translations
 
 - Updated German (SebStange PR) and Simplified Chinese ( patch #297 )
 
-## F.7.1.4 Build System
+### F.7.1.4 Build System
 
 - Primitive SOURCE_DATE_EPOCH support ( patch #294 )
 - Python 3 fixes ( patch #296 )
@@ -9585,20 +11185,20 @@ Previous | Contents | Next
 
 Released on December 15th, 2019
 
-# F.8.1 Release Notes
+## F.8.1 Release Notes
 
 ANSI targets are deprecated, consider moving to Unicode.
 
-# F.8.2 Changelog
+## F.8.2 Changelog
 
-## F.8.2.1 Major Changes
+### F.8.2.1 Major Changes
 
 - Added PEAddResource and PERemoveResource
 - Added LoadAndSetImage
 - Allow quoted library path in System::Call ( bug #546 and bug #1225 )
 - Improved nsExec Unicode and tab output parsing ( bug #1232 )
 
-## F.8.2.2 Minor Changes
+### F.8.2.2 Minor Changes
 
 - Added experimental ManifestLongPathAware attribute
 - %1 in !finalize command can be specified multiple times
@@ -9610,7 +11210,7 @@ ANSI targets are deprecated, consider moving to Unicode.
 - Automatically doubles ampersands in the Name attribute
 - Fixed nsDialogs CB/LB_Get/SetItemData macros ( bug #1238 )
 
-## F.8.2.3 Translations
+### F.8.2.3 Translations
 
 - Updated Hindi ( patch #291 ) and Portuguese ( bug #1219 )
 
@@ -9620,15 +11220,15 @@ Previous | Contents | Next
 
 Released on December 15th, 2018
 
-# F.9.1 Changelog
+## F.9.1 Changelog
 
-## F.9.1.1 Major Changes
+### F.9.1.1 Major Changes
 
 - Added IsNativeMachineArchitecture helper macros to x64.nsh
 - Added experimental WinVer "Windows as a Service" detection macros
 - Added MakeNSISW window info "spy" tool
 
-## F.9.1.2 Minor Changes
+### F.9.1.2 Minor Changes
 
 - Added MUI_TEXTCOLOR setting
 - nsDialogs::OnNotify can now return values back to Windows
@@ -9641,7 +11241,7 @@ Released on December 15th, 2018
 - MakeNSIS prints -CMDHELP to stdout ( bug #1203 )
 - Removed LibraryLocal utility
 
-## F.9.1.3 Translations
+### F.9.1.3 Translations
 
 - Added Hindī ( patch #289 )
 - Updated Belarusian, German ( bug #1023 ), Mongolian and Spanish ( bug #1205 )
@@ -9652,19 +11252,19 @@ Previous | Contents | Next
 
 Released on January 29th, 2018
 
-# F.10.1 Release Notes
+## F.10.1 Release Notes
 
 - Building NSIS with Python 2.6 or older is no longer supported
 
-# F.10.2 Changelog
+## F.10.2 Changelog
 
-## F.10.2.1 Major Changes
+### F.10.2.1 Major Changes
 
 - Added more NSD controls and macros ( RFE #543 )
 - Added !gettlbversion
 - Library TLB and VxD version support on POSIX ( patch #284 )
 
-## F.10.2.2 Minor Changes
+### F.10.2.2 Minor Changes
 
 - Added System plug-in v2 syntax option
 - Added System plug-in B and H types
@@ -9678,13 +11278,13 @@ Released on January 29th, 2018
 - Added error and warning states to !pragma warning
 - Removed unused NSD_LB_Clear macro parameter
 
-## F.10.2.3 Translations
+### F.10.2.3 Translations
 
 - Added Tatar ( patch #281 )
 - Fixed and updated Scottish Gaelic ( patch #285 , bug #1197 )
 - Updated Italian ( bug #1194 )
 
-## F.10.2.4 Build System
+### F.10.2.4 Build System
 
 - Added support for Python 3
 - Dropped support for Python 2.6 and older
@@ -9695,9 +11295,9 @@ Previous | Contents | Next
 
 Released on July 31st, 2017
 
-# F.11.1 Changelog
+## F.11.1 Changelog
 
-## F.11.1.1 Translations
+### F.11.1.1 Translations
 
 - Fixed Chinese (Traditional) and Romanian translation bugs ( bug #1189 and bug #1191 )
 - Fixed Scots Gaelic MUI finish page translation
@@ -9708,9 +11308,9 @@ Previous | Contents | Next
 
 Released on July 23rd, 2017
 
-# F.12.1 Changelog
+## F.12.1 Changelog
 
-## F.12.1.1 Major Changes
+### F.12.1.1 Major Changes
 
 - Fixed NSIS3 RegTool Win9x bug
 - Added the HKCR32, HKCR64, HKCU32, HKCU64, HKLM32 and HKLM64 root keys
@@ -9720,14 +11320,14 @@ Released on July 23rd, 2017
 - Added !pragma warning ( patch #267 )
 - $LocalAppData now resolves to the ProgramData folder in the SetShellVarContext all context
 
-## F.12.1.2 Minor Changes
+### F.12.1.2 Minor Changes
 
 - Variables used in Caption can now be set in .onGUIInit ( RFE #539 )
 - MultiUser now supports $ProgramFiles64 ( bug #843 )
 - Added support for MUI_UNCONFIRMPAGE_VARIABLE ( RFE #511 ) and MUI_PAGE_CUSTOMFUNCTION_DESTROYED
 - Unicode nsExec now supports the /OEM switch ( bug #1171 )
 
-## F.12.1.3 Translations
+### F.12.1.3 Translations
 
 - Chinese (Traditional) updates by Walter Cheuk
 - Minor French improvements ( patch #221 )
@@ -9738,20 +11338,20 @@ Previous | Contents | Next
 
 Released on December 11th, 2016
 
-# F.13.1 Changelog
+## F.13.1 Changelog
 
-## F.13.1.1 Major Changes
+### F.13.1.1 Major Changes
 
 - Error messages are now written to stderr by default
 - New icons by Jan T. Sott
 
-## F.13.1.2 Minor Changes
+### F.13.1.2 Minor Changes
 
 - SetCtlColors now supports Windows color constant values
 - StrCpy "" maxlen handling ( bug #1122 )
 - Fixed buffer size bug in winchar.cpp ( patch #271 )
 
-## F.13.1.3 Translations
+### F.13.1.3 Translations
 
 - Added Corsican ( patch #268 )
 - PortugueseBR fixes ( patch #276 )
@@ -9764,17 +11364,17 @@ Previous | Contents | Next
 
 Released on July 24th, 2016
 
-# F.14.1 Release Notes
+## F.14.1 Release Notes
 
 Long-awaited version 3 of NSIS is finally ready. It comes with optional Unicode support, still works on all the same versions of Windows, supports Windows 10, and adds a lot of other small features and fixes. Huge thanks goes out to Anders and Wizou for making this happen and Jim Park for the original patch.
 
-# F.14.2 Changelog
+## F.14.2 Changelog
 
-## F.14.2.1 Minor Changes
+### F.14.2.1 Minor Changes
 
 - !finalize command now supports the same compare operators as !system ( bug #1148 )
 
-## F.14.2.2 Translations
+### F.14.2.2 Translations
 
 - PortugueseBR fixes ( bug #1149 )
 
@@ -9784,20 +11384,20 @@ Previous | Contents | Next
 
 Released on July 8th, 2016
 
-# F.15.1 Changelog
+## F.15.1 Changelog
 
-## F.15.1.1 Major Changes
+### F.15.1.1 Major Changes
 
 - Fixed LogicLib nested ${Select} bug
 - !makensis command must force Unicode output to be UTF-8 ( bug #1147 )
 
-## F.15.1.2 Minor Changes
+### F.15.1.2 Minor Changes
 
 - Zip2Exe aborts if the zip file is encrypted ( bug #1141 )
 - Added LogicLib & operator
 - NSIS Menu POSIX fixes ( bug #1144 )
 
-## F.15.1.3 Translations
+### F.15.1.3 Translations
 
 - PortugueseBR fixes (deguix)
 - Minor tweaks to Danish.nlf (scootergrisen) ( bug #1140 )
@@ -9808,20 +11408,20 @@ Previous | Contents | Next
 
 Released on April 3rd, 2016
 
-# F.16.1 Changelog
+## F.16.1 Changelog
 
-## F.16.1.1 Major Changes
+### F.16.1.1 Major Changes
 
 - Fixed !appendfile on POSIX and LogicLib ${Switch}
 - More security hardening to prevent dll hijacking
 
-## F.16.1.2 Minor Changes
+### F.16.1.2 Minor Changes
 
 - Documentation improvements
 - The name of the uninstaller created in %TEMP%\~nsu.tmp has changed from %UNIQUE%u_.exe to Un_%UNIQUE%.exe
 - Various warning and error improvements
 
-## F.16.1.3 Translations
+### F.16.1.3 Translations
 
 - Added missing MULTIUSER_* entries to Japanese.nsh ( patch #266 )
 
@@ -9831,15 +11431,15 @@ Previous | Contents | Next
 
 Released on December 26th, 2015
 
-# F.17.1 Changelog
+## F.17.1 Changelog
 
-## F.17.1.1 Major Changes
+### F.17.1.1 Major Changes
 
 - RequestExecutionLevel now defaults to admin
 - LoadLibrary security hardening to prevent dll hijacking ( bug #1125 )
 - FileReadUTF16LE now skips the optional BOM at the start of a file
 
-## F.17.1.2 Minor Changes
+### F.17.1.2 Minor Changes
 
 - Fixed System plugin GUID type output bug on Win98
 - FileWriteUTF16LE can add a BOM with the /BOM switch
@@ -9850,7 +11450,7 @@ Released on December 26th, 2015
 - Preprocessor now warns when invalid floating point numbers are used in math operations
 - MakeNSISW now uses WinInet when checking for updates
 
-## F.17.1.3 Translations
+### F.17.1.3 Translations
 
 - Brazilian Portuguese updated (Felipe) ( patch #263 )
 - Polish updated (Paweł Porwisz)
@@ -9861,13 +11461,13 @@ Previous | Contents | Next
 
 Released on August 4th, 2015
 
-# F.18.1 Changelog
+## F.18.1 Changelog
 
-## F.18.1.1 Major Changes
+### F.18.1.1 Major Changes
 
 - Preliminary Windows 10 support
 
-## F.18.1.2 Minor Changes
+### F.18.1.2 Minor Changes
 
 - Added !appendfile /RawNL switch
 - Added PESubsysVer attribute
@@ -9877,7 +11477,7 @@ Released on August 4th, 2015
 - Fixed minor issues in the Pascal NSIS plug-in SDK and removed the extrap global variable
 - nsDialogs and InstallOptions now use the system link color
 
-## F.18.1.3 Build System
+### F.18.1.3 Build System
 
 - Linux stdcall warning fix ( patch #261 )
 - Linux test-scripts fix ( patch #260 )
@@ -9890,13 +11490,13 @@ Previous | Contents | Next
 
 Released on October 6th, 2014
 
-# F.19.1 Release Notes
+## F.19.1 Release Notes
 
 - This release addresses a lot of build issues, reintroduces the nightly builds and adds automatic nightly test execution
 
-# F.19.2 Changelog
+## F.19.2 Changelog
 
-## F.19.2.1 Major Changes
+### F.19.2.1 Major Changes
 
 - !insertmacro allows macro recursion ( RFE #497 )
 - Added !makensis command
@@ -9905,7 +11505,7 @@ Released on October 6th, 2014
 - Added PPO and SafePPO preprocess-only compiler switches
 - MakeNSIS WM_COPYDATA messages now use the QH_OUTPUTCHARSET encoding with CP_ACP as the default for compatibility with old IDEs.
 
-## F.19.2.2 Minor Changes
+### F.19.2.2 Minor Changes
 
 - Added IsWow64 to x64.nsh
 - Added PEDllCharacteristics attribute
@@ -9919,7 +11519,7 @@ Released on October 6th, 2014
 - Fixed test-code build target on POSIX and enabled it in nightly builds ( bug #1098 )
 - Fixed Visual Studio 2012 builds
 
-## F.19.2.3 Translations
+### F.19.2.3 Translations
 
 - Added Armenian (Hrant Ohanyan)
 
@@ -9929,18 +11529,18 @@ Previous | Contents | Next
 
 Released on May 11th, 2014
 
-# F.20.1 Release Notes
+## F.20.1 Release Notes
 
 - POSIX builds work again! Please let us know if your favorite platform is still having build issues. We mainly test on Linux.
 
-# F.20.2 Changelog
+## F.20.2 Changelog
 
-## F.20.2.1 Major Changes
+### F.20.2.1 Major Changes
 
 - Basic AMD64 System::Call support
 - Fixed POSIX builds
 
-## F.20.2.2 Minor Changes
+### F.20.2.2 Minor Changes
 
 - Added CreateShortcut /NoWorkingDir parameter
 - Added Int<32|64|Ptr><Op|Cmp[U]> helper macros to Util.nsh
@@ -9957,23 +11557,23 @@ Previous | Contents | Next
 
 Released on December 24th, 2013
 
-# F.21.1 Release Notes
+## F.21.1 Release Notes
 
 It's the holiday gift you've been waiting for!
 
-## F.21.1.1 Known Issues
+### F.21.1.1 Known Issues
 
 - The POSIX build is getting much closer, but still currently broken
 - LangDLL doesn't display localized language name with Unicode false
 
-# F.21.2 Changelog
+## F.21.2 Changelog
 
-## F.21.2.1 Major Changes
+### F.21.2.1 Major Changes
 
 - !include defaults to UTF-8 after Unicode True
 - Preprocessor does not parse all branches and will not validate code that is never executed ( bug #1086 )
 
-## F.21.2.2 Minor Changes
+### F.21.2.2 Minor Changes
 
 - FileRead in Unicode installers can handle DBCS, conversion output is limited to UCS-2.
 - FileRead in Unicode installers now uses the Unicode replacement character (U+FFFD) for invalid characters and not '?'.
@@ -9990,22 +11590,22 @@ Previous | Contents | Next
 
 Released on July 14th, 2013
 
-# F.22.1 Release Notes
+## F.22.1 Release Notes
 
-## F.22.1.1 Known Issues
+### F.22.1.1 Known Issues
 
 - The POSIX build is currently broken
 - LangDLL doesn't display localized language name with Unicode false
 - FileRead may return '?' for MBCS letters with Unicode true
 
-# F.22.2 Changelog
+## F.22.2 Changelog
 
-## F.22.2.1 Major Changes
+### F.22.2.1 Major Changes
 
 - Default verbosity is /V3 without logo, MakeNSISW still uses /V4.
 - ManifestSupportedOS added support for the Windows 8.1 GUID and it is set by default to avoid GetVersionEx compatibility behavior.
 
-## F.22.2.2 Minor Changes
+### F.22.2.2 Minor Changes
 
 - Fixed !finalize %1
 - Fixed !searchparse ( bug #1073 )
@@ -10019,19 +11619,19 @@ Previous | Contents | Next
 
 Released on May 19th, 2013
 
-# F.23.1 Release Notes
+## F.23.1 Release Notes
 
 - MakeNSIS can now generate ANSI and Unicode installers. Source files can be UTF8SIG, UTF16BOM or traditional MBCS text files (which are converted to Unicode with ACP unless you specify a different codepage). The default plugins are now stored in sub-folders based on their CPU target and character set encoding.
 
-## F.23.1.1 Known Issues
+### F.23.1.1 Known Issues
 
 - The POSIX build is currently broken
 - LangDLL doesn't display localized language name with Unicode false
 - FileRead may return '?' for MBCS letters with Unicode true
 
-# F.23.2 Changelog
+## F.23.2 Changelog
 
-## F.23.2.1 Major Changes
+### F.23.2.1 Major Changes
 
 - Added the Unicode attribute ( RFE #1238132 , patch #1795257 )
 - Added support for Windows 8 and Windows Server 2012
@@ -10042,7 +11642,7 @@ Released on May 19th, 2013
 - The index of the changed section is stored in $0 during .onSelChange callbacks ( RFE #1634936 )
 - ${U+1}...${U+10FFFF} are treated as a Unicode character unless there is already a define with that name ( RFE #2084797 )
 
-## F.23.2.2 Minor Changes
+### F.23.2.2 Minor Changes
 
 - Added !getdllversion ( bug #2809308 )
 - Added !appendfile /CHARSET parameter
@@ -10064,7 +11664,7 @@ Released on May 19th, 2013
 - Various documentation fixes ( bug #3063566 , bug #3567313 , patch #3307144 )
 - Lots of other small fixes...
 
-## F.23.2.3 Translations
+### F.23.2.3 Translations
 
 - Changed LANGFILE macro in LangFile.nsh
 - Warnings are now displayed for missing strings (LANGFILE_INCLUDE_WITHDEFAULT)
@@ -10079,14 +11679,14 @@ Previous | Contents | Next
 
 Released on April 1st, 2016
 
-# F.24.1 Changelog
+## F.24.1 Changelog
 
-## F.24.1.1 Minor Changes
+### F.24.1.1 Minor Changes
 
 - More security hardening to prevent dll hijacking
 - Backported support for system 'p' type and logiclib P and Z tests
 
-## F.24.1.2 Translations
+### F.24.1.2 Translations
 
 - Added missing MULTIUSER_* entries to Japanese.nsh ( patch #266 )
 
@@ -10096,13 +11696,13 @@ Previous | Contents | Next
 
 Released on December 26th, 2015
 
-# F.25.1 Changelog
+## F.25.1 Changelog
 
-## F.25.1.1 Major Changes
+### F.25.1.1 Major Changes
 
 - RequestExecutionLevel now defaults to admin
 
-## F.25.1.2 Minor Changes
+### F.25.1.2 Minor Changes
 
 - Preload certain system libraries to prevent dll hijacking ( bug #1125 )
 
@@ -10112,7 +11712,7 @@ Previous | Contents | Next
 
 Released on December 16th, 2015
 
-# F.26.1 Changelog
+## F.26.1 Changelog
 
 - Fixed CreateShortcut failure on Vista caused by security changes in 2.47
 
@@ -10122,7 +11722,7 @@ Previous | Contents | Next
 
 Released on December 10th, 2015
 
-# F.27.1 Changelog
+## F.27.1 Changelog
 
 - Fixed CHM ( bug #1129 )
 
@@ -10132,18 +11732,18 @@ Previous | Contents | Next
 
 Released on December 8th, 2015
 
-# F.28.1 Release Notes
+## F.28.1 Release Notes
 
 - This is a maintenance and security release
 
-# F.28.2 Changelog
+## F.28.2 Changelog
 
-## F.28.2.1 Major Changes
+### F.28.2.1 Major Changes
 
 - LoadLibrary security hardening to prevent dll hijacking ( bug #1125 )
 - InitiateShutdown() is used to reboot the machine if available ( patch #247 )
 
-## F.28.2.2 Minor Changes
+### F.28.2.2 Minor Changes
 
 - Fixed 4+ TiB freespace calculation bug ( bug #1115 )
 - Windows 8 & 2012 support in WinVer.nsh
@@ -10154,9 +11754,9 @@ Previous | Contents | Next
 
 Released on December 6th, 2009
 
-# F.29.1 Changelog
+## F.29.1 Changelog
 
-## F.29.1.1 Minor Changes
+### F.29.1.1 Minor Changes
 
 - Fixed !searchparse ( bug #2803622 )
 - Fixed Vista error message when canceling uninstaller ( bug #2803097 )
@@ -10164,12 +11764,12 @@ Released on December 6th, 2009
 - StartMenu : fixed random number prefixes when clicking on an empty spot ( bug #2810188 )
 - Updates to NSIS.pas for plug-in development ( patch #2802794 )
 
-## F.29.1.2 Translations
+### F.29.1.2 Translations
 
 - PortugueseBR typo ( patch #2826598 )
 - Removed double spaces in Italian ( bug #2873598 )
 
-## F.29.1.3 Build System
+### F.29.1.3 Build System
 
 - Fixed mingw builds of Math plug-in ( patch #2835731 )
 
@@ -10179,20 +11779,20 @@ Previous | Contents | Next
 
 Released on June 6th, 2009
 
-# F.30.1 Release Notes
+## F.30.1 Release Notes
 
 - Support for Microsoft's upcoming release of Windows 7 has been added based on RC1 testing and documentation. Please report any related issues and don't forget to use RequestExecutionLevel .
 
-# F.30.2 Changelog
+## F.30.2 Changelog
 
-## F.30.2.1 Major Changes
+### F.30.2.1 Major Changes
 
 - Added support for Windows 7 installers - use RequestExecutionLevel , just like with Vista ( bug #2725883 )
 - Added WinVer.nsh Windows 7 and Windows 2008 R2 support
 - Installers now identify as Terminal Services aware (IMAGE_DLLCHARACTERISTICS_TERMINAL_SERVER_AWARE) so $WINDIR will no longer be under the user's profile when installing on Terminal Services
 - Less UAC annoyance in Add/Remove control panel ( bug #2697027 )
 
-## F.30.2.2 Minor Changes
+### F.30.2.2 Minor Changes
 
 - Added wildcard and /nonfatal support for !delfile ( RFE #1505425 )
 - Fixed !searchparse ( bug #2680110 )
@@ -10202,19 +11802,19 @@ Released on June 6th, 2009
 - Minor documentation improvements (including bug #2705878 , bug #2606525 )
 - Use SW_SHOWDEFAULT for ExecShell by default ( bug #2796189 )
 
-## F.30.2.3 Modern UI
+### F.30.2.3 Modern UI
 
 - Call finish page show function only after the page is fully initialized ( bug #2720968 )
 - Fixed translation of uninstaller directory page ( bug #2690112 )
 - Fixed installation type text position in components page ( patch #2801317 )
 - Fixed missing MUI_INNERTEXT_COMPONENTS_DESCRIPTION_TITLE ( bug #2788620 )
 
-## F.30.2.4 Translations
+### F.30.2.4 Translations
 
 - Updated Indonesian ( patch #2790571 )
 - Updated Portuguese BR ( patch #2642542 )
 
-## F.30.2.5 Build System
+### F.30.2.5 Build System
 
 - Fixed some GCC warnings
 
@@ -10224,13 +11824,13 @@ Previous | Contents | Next
 
 Released on February 21st, 2009
 
-# F.31.1 Changelog
+## F.31.1 Changelog
 
-## F.31.1.1 Major Changes
+### F.31.1.1 Major Changes
 
 - Fixed a bug introduced in 2.43 causing script build issues with some icons ( bug #2572035 )
 
-## F.31.1.2 Minor Changes
+### F.31.1.2 Minor Changes
 
 - Fixed nsDialogs CreateTimer documentation ( bug #2595565 )
 - Global labels didn't work when declared in unused functions ( bug #2593369 )
@@ -10241,38 +11841,38 @@ Previous | Contents | Next
 
 Released on February 5th, 2009
 
-# F.32.1 Release Notes
+## F.32.1 Release Notes
 
 - A few minor changes were made to the new plug-in API that break backward compatibility. Header and library paths were changed and RegisterPluginCallback has changed its return value.
 
-# F.32.2 Changelog
+## F.32.2 Changelog
 
-## F.32.2.1 Minor Changes
+### F.32.2.1 Minor Changes
 
 - Added WinCore.nsh, WinDef.nsh, WinError.nsh, WinNT.nsh and WinUser.nsh for more useful Windows definitions
 - Fixed a crash caused by !packhdr compressing resources ( bug #2533431 )
 - Minor documentation improvements (including bug #2564005 )
 - Modern UI 2 : Fixed MUI_DIRECTORYPAGE_BGCOLOR ( bug #2494528 )
 
-## F.32.2.2 Utilities and Plug-ins
+### F.32.2.2 Utilities and Plug-ins
 
 - Banner : Fixed installer showing on the background when Banner was used in .onInit
 - MakeNSISW : Added Ctrl+K hotkey for build cancellation ( RFE #2557392 )
 - nsDialogs : Added NSD_SetIcon ( patch #2500960 )
 
-## F.32.2.3 Translations
+### F.32.2.3 Translations
 
 - Added Esperanto
 - Bulgarian fixes
 
-## F.32.2.4 Plug-in API
+### F.32.2.4 Plug-in API
 
 - Added VS2008 project files
 - Better installation of header and library files under POSIX - see INSTALL file for more information
 - Header and library files were moved to a subdirectory named nsis to prevent collisions
 - RegisterPluginCallback now returns int instead of BOOL for a wider range of error reporting
 
-## F.32.2.5 Build System
+### F.32.2.5 Build System
 
 - Added fink's mingw prefixes ( bug #2495138 )
 - Fixed BOOL build issue on OS X ( bug #2497290 )
@@ -10285,20 +11885,20 @@ Previous | Contents | Next
 
 Released on December 20th, 2008
 
-# F.33.1 Release Notes
+## F.33.1 Release Notes
 
 - Merry Christmas and a happy Hanukkah!
 - Plug-in developers should check out the new plug-in API in Examples\Plugin and convert their plug-ins, especially in case they require staying loaded.
 
-# F.33.2 Changelog
+## F.33.2 Changelog
 
-## F.33.2.1 Major Changes
+### F.33.2.1 Major Changes
 
 - Deprecated /NOUNLOAD and SetPluginsUnload to make scripts simpler and safer ( patch #1912699 )
 - Useful header functions no longer require usage declaration and different syntax for uninstaller functions
 - Revamped plug-in API now comes in the form of pluginapi.lib, API version information and more common functions ( patch #2359978 )
 
-## F.33.2.2 Minor Changes
+### F.33.2.2 Minor Changes
 
 - Added !searchreplace preprocessor command for compile time text search/replaces
 - Added support for registration of EXE COM servers ( RFE #2315740 )
@@ -10310,11 +11910,11 @@ Released on December 20th, 2008
 - WinVer.nsh : Proper Windows XP x64 detection ( bug #2053700 )
 - WinVer.nsh : Windows 2008 detection support ( RFE #1949260 )
 
-## F.33.2.3 Translations
+### F.33.2.3 Translations
 
 - Minor English grammar improvements ( bug #2323452 )
 
-## F.33.2.4 Build System
+### F.33.2.4 Build System
 
 - Full System compatibility with GCC ( patch #2193442 )
 
@@ -10324,19 +11924,19 @@ Previous | Contents | Next
 
 Released on November 20th, 2008
 
-# F.34.1 Changelog
+## F.34.1 Changelog
 
-## F.34.1.1 Minor Changes
+### F.34.1.1 Minor Changes
 
 - Fixed LangDLL memory leaks for invalid input ( bug #1939573 )
 - Fixed uninstaller generation on big-endian systems ( bug #2166401 , bug #2167958 )
 
-## F.34.1.2 Translations
+### F.34.1.2 Translations
 
 - Brazilian Portuguese corrections
 - Consistency fixes for Simplified Chinese ( patch #2189117 )
 
-## F.34.1.3 Build System
+### F.34.1.3 Build System
 
 - Added support for SCons 1.1.0
 - Fixed directory and components page text issues on VC8 builds ( patch #1982084 )
@@ -10348,20 +11948,20 @@ Previous | Contents | Next
 
 Released on October 10th, 2008
 
-# F.35.1 Changelog
+## F.35.1 Changelog
 
-## F.35.1.1 Major Changes
+### F.35.1.1 Major Changes
 
 - Service pack macros added to WinVer in version 2.39 now work ( bug #2070708 , patch #2095363 )
 
-## F.35.1.2 Minor Changes
+### F.35.1.2 Minor Changes
 
 - Added initial folder selection option for nsDialogs ::SelectFileDialog ( patch #2016003 )
 - Fixed GetParameters handling of MBCS characters ( bug #2067946 )
 - Fixed incorrect ${NSD_OnBack} documentation ( bug #2059651 )
 - Modern UI 2 : Set focus to checkboxes on the finish page ( bug #2110357 )
 
-## F.35.1.3 Translations
+### F.35.1.3 Translations
 
 - Portuguese corrections ( bug #2086988 )
 - Simplified Chinese corrections ( patch #2056906 )
@@ -10372,14 +11972,14 @@ Previous | Contents | Next
 
 Released on August 16th, 2008
 
-# F.36.1 Changelog
+## F.36.1 Changelog
 
-## F.36.1.1 Major Changes
+### F.36.1.1 Major Changes
 
 - Added !define /file and !searchparse ( patch #2016254 )
 - Added service pack macros (AtLeastServicePack, IsServicePack, AtMostServicePack) to WinVer.nsh ( patch #2036802 )
 
-## F.36.1.2 Minor Changes
+### F.36.1.2 Minor Changes
 
 - Added more nsDialogs list box handling macros ( patch #2041919 )
 - Added Unicode version compatible System string type ( patch #2025721 , RFE #1961307 )
@@ -10393,13 +11993,13 @@ Previous | Contents | Next
 
 Released on July 12th, 2008
 
-# F.37.1 Changelog
+## F.37.1 Changelog
 
-## F.37.1.1 Major Changes
+### F.37.1.1 Major Changes
 
 - Fixed a bug in nsDialogs that caused it to pollute the stack if callbacks are not set for each control ( bug #2013317 )
 
-## F.37.1.2 Minor Changes
+### F.37.1.2 Minor Changes
 
 - Added IfNotThen support for LogicLib ( patch #1990761 )
 - Added support for NTFS mounts points on the directory page ( bug #1946112 )
@@ -10409,13 +12009,13 @@ Released on July 12th, 2008
 - Minor documentation improvements (including bug #1990955 )
 - MultiUser : Fixed MULTIUSER_INSTALLMODE_INSTDIR handling for the uninstaller
 
-## F.37.1.3 Modern UI
+### F.37.1.3 Modern UI
 
 - Document page leave callback function ( bug #1964719 )
 - Fixed MUI_FINISHPAGE_CANCEL_ENABLED
 - Fixed wasted variable warnings ( bug #1995024 )
 
-## F.37.1.4 Translations
+### F.37.1.4 Translations
 
 - Fixed French translation of MUI_UNTEXT_FINISH_INFO_REBOOT ( patch #1967032 )
 - Removed non-ANSI characters from French display name ( bug #1979491 )
@@ -10427,34 +12027,34 @@ Previous | Contents | Next
 
 Released on May 3rd, 2008
 
-# F.38.1 Changelog
+## F.38.1 Changelog
 
-## F.38.1.1 Major Changes
+### F.38.1.1 Major Changes
 
 - Fixed a bug introduced in 2.32 that caused blurry icons on Windows versions prior to XP ( bug #1956350 )
 - Use $PROGRAMFILES as a default for $PROGRAMFILES64 instead of "C:\Program Files" ( bug #1947702 )
 
-## F.38.1.2 Minor Changes
+### F.38.1.2 Minor Changes
 
 - Automatically select language in case there is only one available choice ( bug #1939571 )
 - MultiUser : Fixed build errors with manual inclusion of StrFunc.nsh
 - Support for compression of files up to 2GB ( patch #1948700 )
 
-## F.38.1.3 Utilities and Plug-ins
+### F.38.1.3 Utilities and Plug-ins
 
 - Fixed ${NSD_OnBack} ( bug #1947388 )
 - Fixed nsDialogs ::SelectFileDialog return value for user cancellation ( bug #1955803 )
 - Fixed possible BgImage crash when calling BgImage::Destroy more than once ( patch #1951248 )
 - Minor documentation improvements
 
-## F.38.1.4 Translation
+### F.38.1.4 Translation
 
 - Brazilian Portuguese updates
 - Polish updates ( patch #1927421 )
 - Slovak updates ( patch #1939669 )
 - Spanish updates
 
-## F.38.1.5 Build System
+### F.38.1.5 Build System
 
 - SCons requirement upgraded to 0.98
 
@@ -10464,22 +12064,22 @@ Previous | Contents | Next
 
 Released on March 29th, 2008
 
-# F.39.1 Release Notes
+## F.39.1 Release Notes
 
 - nsDialogs is picking up its pace and offers lots of new macros in this release. Keep the patches and requests coming!
 
-# F.39.2 Changelog
+## F.39.2 Changelog
 
-## F.39.2.1 Major Changes
+### F.39.2.1 Major Changes
 
 - nsExec : Support for x64 disabled redirection ( RFE #1778973 , bug #1889317 )
 
-## F.39.2.2 Modern UI
+### F.39.2.2 Modern UI
 
 - Added missing MUI_UNFUNCTION_DESCRIPTION_BEGIN and MUI_UNFUNCTION_DESCRIPTION_END
 - Fixed start menu page setting the error flag ( bug #1891106 )
 
-## F.39.2.3 nsDialogs
+### F.39.2.3 nsDialogs
 
 - NSD_AddStyle and NSD_AddExStyle for easy customization ( patch #1900588 )
 - NSD_CB_AddString, NSD_CB_SelectString, NSD_LB_AddString and NSD_LB_SelectString for easier handling of combo and list boxes
@@ -10490,7 +12090,7 @@ Released on March 29th, 2008
 - OnClick support for labels ( bug #1908732 )
 - Support for edit box change notification in combo box
 
-## F.39.2.4 Minor Changes
+### F.39.2.4 Minor Changes
 
 - Fixed exception handling of UPX compressed icons ( bug #1896500 )
 - Fixed InstallDirRegKey example in bigtest.nsi
@@ -10502,19 +12102,19 @@ Released on March 29th, 2008
 - MultiUser : Fixed default installation mode based on registry key ( bug #1913029 )
 - MultiUser : Fixed no uninstaller handling (MULTIUSER_NOUNINSTALL)
 
-## F.39.2.5 Utilities and Plug-ins
+### F.39.2.5 Utilities and Plug-ins
 
 - MakeNSISW : Avoid opening executables with identical folder names when opening script's folder ( bug #1891066 )
 - nsExec : Fixed return code handling so 259 won't cause an infinite loop ( bug #1909458 )
 - VPatch : Added MD5 functions ( RFE #1900226 )
 
-## F.39.2.6 Translation
+### F.39.2.6 Translation
 
 - Albanian updates ( patch #1919360 )
 - French fixes ( patch #1916564 )
 - Polish updates ( patch #1894983 )
 
-## F.39.2.7 Build System
+### F.39.2.7 Build System
 
 - Fixed build of NSIS Menu with wxGTK ( bug #1900233 )
 - Use CRLF for DSW and DSP files to avoid corruption messages
@@ -10526,15 +12126,15 @@ Previous | Contents | Next
 
 Released on February 8th, 2008
 
-# F.40.1 Changelog
+## F.40.1 Changelog
 
-## F.40.1.1 Major Changes
+### F.40.1.1 Major Changes
 
 - Added MultiUser - installer configuration for multi-user Windows environments
 - More user friendly corrupted installer message ( RFE #1795426 )
 - Switched all examples to Modern UI 2
 
-## F.40.1.2 Minor Changes
+### F.40.1.2 Minor Changes
 
 - Fixed uninitialized memory leaking into resources ( bug #1874297 )
 - Minor documentation improvements (including bug #1861941 , bug #1883917 )
@@ -10545,7 +12145,7 @@ Released on February 8th, 2008
 - New simplified code for installation of VisualBasic 6 runtime
 - Simplified NSIS Menu providing easier access to all documentation
 
-## F.40.1.3 Utilities and Plug-ins
+### F.40.1.3 Utilities and Plug-ins
 
 - Added keyboard cues support for LINK controls in nsDialogs ( patch #1871856 )
 - Fixed a rare nsDialogs crash on Windows 98 with non-standard builds of nsDialogs ( bug #1889720 )
@@ -10556,17 +12156,17 @@ Previous | Contents | Next
 
 Released on December 24th, 2007
 
-# F.41.1 Release Notes
+## F.41.1 Release Notes
 
 - Thanks to user input on Modern UI 2 , it is now ready for mass consumption at no better time than the holiday season. The installer for NSIS itself now exploits the wonders of MUI2 and nsDialogs and so should you.
 
-# F.41.2 Changelog
+## F.41.2 Changelog
 
-## F.41.2.1 Major Changes
+### F.41.2.1 Major Changes
 
 - Modern UI 2 : Simpler code, easier to extend and makes use of the faster nsDialogs
 
-## F.41.2.2 Minor Changes
+### F.41.2.2 Minor Changes
 
 - Added IfNot support for LogicLib ( patch #1846785 )
 - Added some deprecation messages in MUI2 ( bug #1784470 )
@@ -10579,19 +12179,19 @@ Released on December 24th, 2007
 - Minor documentation improvements (including bug #1842326 )
 - Use CRLF in examples ( bug #1835866 )
 
-## F.41.2.3 Utilities and Plug-ins
+### F.41.2.3 Utilities and Plug-ins
 
 - Added missing stack handling in nsDialogs examples
 - Added NSD_GetState for checkboxes and radio buttons, NSD_SetFocus, NSD_CreatePassword and NSD_CreateDropList ( patch #1848940 )
 - Fixed documentation of nsDialogs ::SelectFolderDialog ( bug #1841120 )
 - Fixed NSD_CreateComboBox so it'd work like InstallOptions ( bug #1851136 )
 
-## F.41.2.4 Translations
+### F.41.2.4 Translations
 
 - Bulgarian updates
 - German fixes
 
-## F.41.2.5 Build System
+### F.41.2.5 Build System
 
 - Fixed build issues on Mac OS ( bug #1851365 )
 - Fixed endianity issues introduced in version 2.32 ( bug #1851365 )
@@ -10602,31 +12202,31 @@ Previous | Contents | Next
 
 Released on November 17th, 2007
 
-# F.42.1 Release Notes
+## F.42.1 Release Notes
 
 - This is a quick fix release for a bug, introduced in 2.32, that prevented the welcome page to display properly on Windows 9x. The problem was caused by the move from CVS to Subversion that messed with the line-breaks format of the INI files.
 
-# F.42.2 Changelog
+## F.42.2 Changelog
 
-## F.42.2.1 Major Changes
+### F.42.2.1 Major Changes
 
 - Modern UI : Fixed a bug, introduced in 2.32, that caused display problems for the welcome and finish pages on Windows 9x ( bug #1831677 )
 
-## F.42.2.2 Minor Changes
+### F.42.2.2 Minor Changes
 
 - Modern UI : Allow MUI_LANGDLL_ALLLANGUAGES to be defined after insertion of MUI_LANGUAGE macro
 
-## F.42.2.3 Utilities and Plug-ins
+### F.42.2.3 Utilities and Plug-ins
 
 - Made nsExec 's internal process always exit cleanly to avoid false return values and delays (reported in the forum )
 - nsDialogs : Added OnClick support for static controls
 - VPatch : Fixed VPatchFile macro path handling ( bug #1829540 )
 
-## F.42.2.4 Translations
+### F.42.2.4 Translations
 
 - Spanish updates
 
-## F.42.2.5 Build System
+### F.42.2.5 Build System
 
 - Separate strip options for win32 and cross-platform binaries
 
@@ -10636,18 +12236,18 @@ Previous | Contents | Next
 
 Released on November 9th, 2007
 
-# F.43.1 Release Notes
+## F.43.1 Release Notes
 
 - Vista PNG icons are now supported without the need for any special tricks.
 
-# F.43.2 Changelog
+## F.43.2 Changelog
 
-## F.43.2.1 Major Changes
+### F.43.2.1 Major Changes
 
 - Added support for mismatching installer and uninstaller icons
 - NSIS source code is now hosted on Subversion instead of CVS
 
-## F.43.2.2 Minor Changes
+### F.43.2.2 Minor Changes
 
 - Fixed synchronization that could allow the user to cause extraction errors in rare cases (reported in the forum )
 - Fixed syntax validation of Var
@@ -10657,16 +12257,16 @@ Released on November 9th, 2007
 - Modern UI 2 beta : Fixed default language selection from registry
 - Modern UI 2 beta : Fixed MUI_DIRECTORYPAGE_BGCOLOR
 
-## F.43.2.3 Utilities and Plug-ins
+### F.43.2.3 Utilities and Plug-ins
 
 - nsDialogs : Added link support
 
-## F.43.2.4 Translations
+### F.43.2.4 Translations
 
 - Bulgarian corrections
 - Fixed Japanese and Norwegian Nynorsk MUI line breaks ( bug #1817289 )
 
-## F.43.2.5 Build System
+### F.43.2.5 Build System
 
 - Check compiler's -m32 flag before the linker's to avoid gcc segfault
 
@@ -10676,13 +12276,13 @@ Previous | Contents | Next
 
 Released on September 29th, 2007
 
-# F.44.1 Release Notes
+## F.44.1 Release Notes
 
 - Please continue to report any issues and suggestions regarding Modern UI 2 . Input for the previous version was very helpful in improving MUI2.
 
-# F.44.2 Changelog
+## F.44.2 Changelog
 
-## F.44.2.1 Minor Changes
+### F.44.2.1 Minor Changes
 
 - Added BST_* definitions to WinMessages.nsh ( bug #1792422 )
 - Added SetRegView lastused
@@ -10698,17 +12298,17 @@ Released on September 29th, 2007
 - Modern UI 2 beta : Fixed unloading of nsDialogs on finish page
 - Modern UI 2 beta : Fixed unused variable warnings
 
-## F.44.2.2 Utilities and Plug-ins
+### F.44.2.2 Utilities and Plug-ins
 
 - MakeNSISW : Fixed command line parsing error ( bug #1796053 )
 
-## F.44.2.3 Translations
+### F.44.2.3 Translations
 
 - Korean corrections
 - Persian improvements ( patch #1776386 )
 - Romanian improvements ( patch #1783853 )
 
-## F.44.2.4 Build System
+### F.44.2.4 Build System
 
 - Fixed build failures with MinGW's GCC 4 ( bug #1800834 )
 
@@ -10718,19 +12318,19 @@ Previous | Contents | Next
 
 Released on August 25th, 2007
 
-# F.45.1 Release Notes
+## F.45.1 Release Notes
 
 - This release includes a beta of Modern UI 2 . Please report any issues and suggestions.
 - The format of Modern UI language files has been modified to better support external strings. Private language files should be converted (and submitted as a patch in the spirit of open source).
 
-# F.45.2 Changelog
+## F.45.2 Changelog
 
-## F.45.2.1 Major Changes
+### F.45.2.1 Major Changes
 
 - Fixed a bug introduced in version 2.29 that caused invalid $SMPROGRAMS value on Windows 98 ( bug #1766268 )
 - Modern UI 2 beta : Simpler code, easier to extend and makes use of nsDialogs
 
-## F.45.2.2 Minor Changes
+### F.45.2.2 Minor Changes
 
 - Added InstallOptions.nsh with relevant usage macros, based on the old Modern UI macros
 - Added LangFile.nsh allowing creation of language files that can be included with a single command with defaults for missing strings (when LANGFILE_DEFAULT is set)
@@ -10742,17 +12342,17 @@ Released on August 25th, 2007
 - Modern UI 1.80 : MUI_LANGDLL_DISPLAY now reads previous settings on silent installations as well
 - Modern UI 1.80 : Added MUI_CUSTOMFUNCTION_MOUSEOVERSECTION ( patch #1762003 )
 
-## F.45.2.3 Utilities and Plug-ins
+### F.45.2.3 Utilities and Plug-ins
 
 - Various nsDialogs improvements including RTL support, more macros in nsDialogs.nsh and initial documentation
 
-## F.45.2.4 Translations
+### F.45.2.4 Translations
 
 - Catalan returns
 - Danish corrections
 - Slovak corrections ( patch #1762627 )
 
-## F.45.2.5 Build System
+### F.45.2.5 Build System
 
 - More HPUX fixes ( bug #1755148 , bug #1753063 , bug #1758873 , patch #1758863 )
 - Ignore known failing tests by default on POSIX
@@ -10763,17 +12363,17 @@ Previous | Contents | Next
 
 Released on July 14th, 2007
 
-# F.46.1 Release Notes
+## F.46.1 Release Notes
 
 - The most notable addition in this release is nsDialogs - a faster and far more capable replacement for InstallOptions. It allows creating controls of any type directly from the script and removes the need to mess with slow INI files. It integrates directly into the script by calling functions for notification, including change notification for edit boxes. Speak up if you have any suggestions/comments/patches for it.
 
-# F.46.2 Changelog
+## F.46.2 Changelog
 
-## F.46.2.1 Major Changes
+### F.46.2.1 Major Changes
 
 - Added nsDialogs - a replacement for InstallOptions
 
-## F.46.2.2 Minor Changes
+### F.46.2.2 Minor Changes
 
 - Disable Windows error messages for the entire installer and not just for an incomplete list of fail-points ( bug #1741061 )
 - Fixed incorrect large version handling of GetFileVersion ( bug #1742255 , patch #1742562 )
@@ -10782,17 +12382,17 @@ Released on July 14th, 2007
 - Simplified REG_MULTI_SZ reader
 - Use SHGetFolderPath where available to better support all users' folders
 
-## F.46.2.3 Utilities and Plug-ins
+### F.46.2.3 Utilities and Plug-ins
 
 - Banner : Avoid possible hangs when called from page callbacks ( bug #1743801 )
 - NSISdl : added /TRANSLATE2 for more "translator-friendly" strings ( patch #1656076 )
 - NSISdl : support downloads over 2gb ( patch #1723131 )
 
-## F.46.2.4 Translations
+### F.46.2.4 Translations
 
 - Added International Spanish
 
-## F.46.2.5 Build System
+### F.46.2.5 Build System
 
 - Added support for HPUX ( patch #1714416 )
 
@@ -10802,29 +12402,29 @@ Previous | Contents | Next
 
 Released on June 8th, 2007
 
-# F.47.1 Changelog
+## F.47.1 Changelog
 
-## F.47.1.1 Major Changes
+### F.47.1.1 Major Changes
 
 - Added a workaround for a Windows 2000 bug that caused infinite loops when hitting a key on the instfiles page ( bug #1733692 )
 
-## F.47.1.2 Minor Changes
+### F.47.1.2 Minor Changes
 
 - Improved compiler error strings ( patch #1722147 )
 - Modern UI : added MUI_STARTMENUPAGE_BGCOLOR and MUI_DIRECTORYPAGE_BGCOLOR ( patch #1706187 )
 - Modern UI : added MUI_LANGDLL_ALLLANGUAGES that forces the language selection dialog to display all languages ( patch #1724876 )
 
-## F.47.1.3 Utilities and Plug-ins
+### F.47.1.3 Utilities and Plug-ins
 
 - InstallOptions : corrected documentation of TxtColor ( bug #1716614 )
 - NSISdl : added compatibility with some buggy servers that don't close the connection ( bug #1713562 )
 - NSISdl : fixed 100% CPU usage during domain resolution ( bug #1713560 )
 
-## F.47.1.4 Translations
+### F.47.1.4 Translations
 
 - Valencian and Catalan are no longer installed ( patch #1558822 )
 
-## F.47.1.5 Build System
+### F.47.1.5 Build System
 
 - Added IGNORETESTS for ignoring certain test files
 - Added wxWidgets to the requirement list
@@ -10836,22 +12436,22 @@ Previous | Contents | Next
 
 Released on May 5th, 2007
 
-# F.48.1 Release Notes
+## F.48.1 Release Notes
 
 - This is a quick-fix release that addresses a bug introduced in the last version, 2.26, that caused $PROGRAMFILES and $COMMONFILES to translate into random strings in the uninstaller.
 
-# F.48.2 Changelog
+## F.48.2 Changelog
 
-## F.48.2.1 Major Changes
+### F.48.2.1 Major Changes
 
 - Fixed a bug introduced in 2.26 that made $PROGRAMFILES and $COMMONFILES unavailable in the uninstaller
 
-## F.48.2.2 Minor Changes
+### F.48.2.2 Minor Changes
 
 - Disable the X button on InstallOptions pages when CancelEnabled is 0
 - Fixed incomplete MessageBox usage line ( bug #1709460 )
 
-## F.48.2.3 Build System
+### F.48.2.3 Build System
 
 - Added TOOLSET option to allow selection of specific build tools (e.g. scons TOOLSET=mingw )
 
@@ -10861,18 +12461,18 @@ Previous | Contents | Next
 
 Released on April 27th, 2007
 
-# F.49.1 Release Notes
+## F.49.1 Release Notes
 
 - Installation on x64 systems is now fully supported with $PROGRAMFILES64, SetRegView and Library 's LIBRARY_X64 option.
 
-# F.49.2 Changelog
+## F.49.2 Changelog
 
-## F.49.2.1 Major Changes
+### F.49.2.1 Major Changes
 
 - Added LIBRARY_X64 option for InstallLib and UnInstallLib for installing and uninstalling x64 libraries
 - Added $PROGRAMFILES32 , $PROGRAMFILES64 , $COMMONFILES32 and $COMMONFILES64
 
-## F.49.2.2 Minor Changes
+### F.49.2.2 Minor Changes
 
 - Added $EXEPATH and $EXEFILE
 - Added $(^Language) language string which holds the language name ( RFE #1235616 )
@@ -10893,24 +12493,24 @@ Released on April 27th, 2007
 - Modern UI : reduce flicker caused by MUI_HEADER_TRANSPARENT_TEXT ( patch #1696610 )
 - Support Quit in show page functions
 
-## F.49.2.3 New/Changed Commands
+### F.49.2.3 New/Changed Commands
 
 - Added SetRegView to allow access to the x64 registry view
 - Installer icon support for MessageBox using MB_USERICON ( patch #1682748 , RFE #1530388 )
 
-## F.49.2.4 Utilities and Plug-ins
+### F.49.2.4 Utilities and Plug-ins
 
 - InstallOptions 2.47 : line breaks support in Link controls ( patch #1683186 , RFE #1495949 ), added HLine and VLine controls ( patch #1683189 )
 - MakeNSISW : fixed broken command line parameter handling introduced in the last version ( bug #1696534 )
 - UserInfo : return effective user group on Vista, added GetOriginalAccountType ( patch #1687456 , bug #1684777 )
 
-## F.49.2.5 Translations
+### F.49.2.5 Translations
 
 - Added Afrikaans translation ( patch #1699558 )
 - French corrections ( patch #1676101 )
 - German corrections
 
-## F.49.2.6 Build System
+### F.49.2.6 Build System
 
 - Added SKIPTESTS option
 - Avoid a lot of code warnings ( bug #1676243 )
@@ -10923,14 +12523,14 @@ Previous | Contents | Next
 
 Released on March 31st, 2007
 
-# F.50.1 Changelog
+## F.50.1 Changelog
 
-## F.50.1.1 Major Changes
+### F.50.1.1 Major Changes
 
 - Added Memento.nsh for easy persistency of user selections across different runs of the installer ( RFE #1677624 )
 - Fixed a bug introduced in 2.24 that allowed the license page to be skipped even with agreement check box or radio buttons ( bug #1664428 )
 
-## F.50.1.2 Minor Changes
+### F.50.1.2 Minor Changes
 
 - Added Vista manifest to StartMenu.nsi example to avoid backward compatibility mode that moves shortcuts ( bug #1664957 )
 - Both dashes and slashes are supported as switch prefixes on makensis.exe ( bug #1661503 )
@@ -10942,23 +12542,23 @@ Released on March 31st, 2007
 - Improved logging of WriteReg commands
 - Minor documentation updates and fixes (including patch #1662419 )
 
-## F.50.1.3 New/Changed Commands
+### F.50.1.3 New/Changed Commands
 
 - Added bitwise operators support for !define /math ( RFE #1669513 )
 - __PAGEEX__ contains the page type ( patch #1644712 )
 
-## F.50.1.4 Utilities and Plug-ins
+### F.50.1.4 Utilities and Plug-ins
 
 - InstallOptions 2.46 : Use installer's name for message boxes ( bug #1661677 )
 - MakeNSISW : Use Escape button to close ( RFE #1666501 )
 - Math : Removed mathcrt.lib
 - StartMenu : Refuse empty paths ( bug #1684751 )
 
-## F.50.1.5 Translations
+### F.50.1.5 Translations
 
 - Fixed Galician language files ( bug #1663795 )
 
-## F.50.1.6 Build System
+### F.50.1.6 Build System
 
 - Added APPEND_LIBPATH and APPEND_CPPATH instead of the malfunctioning CPPPATH and LIBPATH
 - Added ChangeLog to source code package ( patch #1680508 )
@@ -10973,15 +12573,15 @@ Previous | Contents | Next
 
 Released on February 17th, 2007
 
-# F.51.1 Changelog
+## F.51.1 Changelog
 
-## F.51.1.1 Major Changes
+### F.51.1.1 Major Changes
 
 - Library uninstall-reinstall-reboot problems workaround ( bug #1097642 )
 - Minimized number of cases where an error message appears in silent mode
 - New compiler predefines for code scope ( patch #1644712 )
 
-## F.51.1.2 Minor Changes
+### F.51.1.2 Minor Changes
 
 - Added /P command line option for setting process priority of makensis ( patch #1638974 )
 - Added support for 64-bit PE on POSIX to GetDLLVersionLocal ( patch #1643633 )
@@ -10994,20 +12594,20 @@ Released on February 17th, 2007
 - Minor documentation updates and fixes (including bug #1642107 , patch #1649187 )
 - Warn when continuing a comment line using backslash ( bug #1554178 )
 
-## F.51.1.3 New/Changed Commands
+### F.51.1.3 New/Changed Commands
 
 - RegDLL and UnregDLL now use LOAD_WITH_ALTERED_SEARCH_PATH, so there's no need to use SetOutPath to set the working directory ( bug #1638191 )
 
-## F.51.1.4 Utilities and Plug-ins
+### F.51.1.4 Utilities and Plug-ins
 
 - InstallOptions 2.45 : Added FOCUS flag ( patch #1634704 ) and fixed paste with ONLY_NUMBERS flag ( bug #1652075 )
 - MakeNSISW : settings in HKCU instead of HKLM ( bug #1411970 ) and MRU menu accelerators
 
-## F.51.1.5 Translations
+### F.51.1.5 Translations
 
 - Added Galician translation ( patch #1631765 )
 
-## F.51.1.6 Build System
+### F.51.1.6 Build System
 
 - Added a workaround for building on x64 POSIX platforms ( bug #1646170 )
 - Added a workaround for strict-aliasing compatibility ( bug #1635841 )
@@ -11021,21 +12621,21 @@ Previous | Contents | Next
 
 Released on January 13th, 2007
 
-# F.52.1 Changelog
+## F.52.1 Changelog
 
-## F.52.1.1 Minor Changes
+### F.52.1.1 Minor Changes
 
 - Fixed compiler crash on Mac OS X ( patch #1611866 )
 - Fixed deletion of start menu icons in NSIS installer on Vista ( bug #1611251 )
 
-## F.52.1.2 Utilities and Plug-ins
+### F.52.1.2 Utilities and Plug-ins
 
 - Fixed incorrect nsExec message handling in silent mode ( bug #1605581 )
 - Fixed System crash when System::Store is called on an empty private stack ( bug #1620178 )
 - Fixed System crash with parenthesis in filename ( bug #1616267 )
 - Minor VPatch documentation enhancements ( patch #1624292 )
 
-## F.52.1.3 Build System
+### F.52.1.3 Build System
 
 - Fixed build failures on mingw32 ( bug #1610773 )
 - Fixed build problems with MSTOOLKIT=yes
@@ -11046,14 +12646,14 @@ Previous | Contents | Next
 
 Released on November 27th, 2006
 
-# F.53.1 Release Notes
+## F.53.1 Release Notes
 
 - Some changes have been made to the credit and license files in order to avoid copyrights and license related confusions. This does not change in any way how NSIS should or could be used. NSIS itself is still licensed with the permissive BSD-like zlib license .
 - Upgrade is recommended for early adopters of WinVer.nsh, due to a bug in Windows 98 and ME detection.
 
-# F.53.2 Changelog
+## F.53.2 Changelog
 
-## F.53.2.1 Minor Changes
+### F.53.2.1 Minor Changes
 
 - Fixed context menu not disappearing when moving from instfiles page ( bug #1115825 )
 - Fixed WinVer.nsh 's detection of Windows 98 and ME (reported on the forum )
@@ -11062,18 +12662,18 @@ Released on November 27th, 2006
 - Minor documentation updates and fixes (including bug #1584618 , bug #1589877 )
 - Updated comments in MUI examples ( bug #1595500 )
 
-## F.53.2.2 New/Changed Commands
+### F.53.2.2 New/Changed Commands
 
 - Added `highest` option for RequestExecutionLevel
 
-## F.53.2.3 Translations
+### F.53.2.3 Translations
 
 - Added Uzbek translation
 - Fixed corruption in Lithuanian ( bug #1602673 )
 - Minor Breton fixes
 - Slovenian corrections ( patch #1590108 )
 
-## F.53.2.4 Build System
+### F.53.2.4 Build System
 
 - Added Microsoft Visual C++ 2005 Express support
 - SCons requirement upgraded to 0.96.93
@@ -11084,14 +12684,14 @@ Previous | Contents | Next
 
 Released on October 20th, 2006
 
-# F.54.1 Changelog
+## F.54.1 Changelog
 
-## F.54.1.1 Major Changes
+### F.54.1.1 Major Changes
 
 - Added WinVer.nsh for easy Windows version comparisons
 - Upgraded to lzma sdk 4.43 for faster compression
 
-## F.54.1.2 Minor Changes
+### F.54.1.2 Minor Changes
 
 - Added Vista support to GetWindowsVersion
 - Added x64.nsh including a few simple macros for handling x64 installations
@@ -11099,17 +12699,17 @@ Released on October 20th, 2006
 - Minor documentation updates and fixes
 - Modern UI 1.76 : Added MUI_ABORTWARNING_CANCEL_DEFAULT ( RFE #1547844 )
 
-## F.54.1.3 New/Changed Commands
+### F.54.1.3 New/Changed Commands
 
 - Added RequestExecutionLevel ( RFE #1524709 )
 
-## F.54.1.4 Translations
+### F.54.1.4 Translations
 
 - Added Valencian translation ( patch #1558822 )
 - Bulgarian corrections
 - Slovenian corrections
 
-## F.54.1.5 Build System
+### F.54.1.5 Build System
 
 - SCons requirement upgraded to 0.96.92
 
@@ -11119,16 +12719,16 @@ Previous | Contents | Next
 
 Released on September 9th, 2006
 
-# F.55.1 Changelog
+## F.55.1 Changelog
 
-## F.55.1.1 Minor Changes
+### F.55.1.1 Minor Changes
 
 - Better LogicLib errors ( bug #1537976 )
 - Fixed incomplete plug-in call error messages ( bug #1535995 )
 - Fixed incorrect file timestamp querying on big-endian platforms ( bug #1536377 )
 - Minor documentation updates and fixes
 
-## F.55.1.2 Translations
+### F.55.1.2 Translations
 
 - Danish corrections ( bug #1548190 )
 - Fixed incorrectly encoded Turkish translation ( bug #1542765 )
@@ -11138,7 +12738,7 @@ Released on September 9th, 2006
 - Swedish corrections ( bug #1542680 )
 - Ukrainian corrections
 
-## F.55.1.3 Build System
+### F.55.1.3 Build System
 
 - Fixed NSIS_CONFIG_CONST_DATA_PATH being ignored on POSIX platforms ( bug #1515592 )
 
@@ -11148,9 +12748,9 @@ Previous | Contents | Next
 
 Released on August 6th, 2006
 
-# F.56.1 Changelog
+## F.56.1 Changelog
 
-## F.56.1.1 Minor Changes
+### F.56.1.1 Minor Changes
 
 - Fixed !system and !packhdr failure with quoted long file names ( bug #1509909 )
 - Fixed build problems on 64bit platforms ( bug #1504772 )
@@ -11158,17 +12758,17 @@ Released on August 6th, 2006
 - Minor documentation updates and fixes
 - Replaced IsDotNETInstalled with a simpler and better version
 
-## F.56.1.2 New/Changed Commands
+### F.56.1.2 New/Changed Commands
 
 - Made !if compare strings case insensitively, like StrCmp and !ifdef
 
-## F.56.1.3 Plug-ins
+### F.56.1.3 Plug-ins
 
 - NSISdl : fixed random DNS errors ( reported in the forums )
 - System : fixed a bug that caused stack corruption and stopped the installer from deleting System.dll when a function with no arguments was called ( bug #1535005 )
 - System : fixed wrong return values for functions that return short or char ( bug #1535007 )
 
-## F.56.1.4 Translations
+### F.56.1.4 Translations
 
 - Added Norwegian Nynorsk translation ( patch #1503208 )
 - Fixed typos in the French translation ( bug #1531874 )
@@ -11179,9 +12779,9 @@ Previous | Contents | Next
 
 Released on July 1st, 2006
 
-# F.57.1 Changelog
+## F.57.1 Changelog
 
-## F.57.1.1 Minor Changes
+### F.57.1.1 Minor Changes
 
 - CRC32 implementation used potentially non-32bit types ( bug #1504758 )
 - Fixed errors on multiple inclusion of useful headers
@@ -11190,7 +12790,7 @@ Released on July 1st, 2006
 - Fixed Library 's implementation on POSIX
 - Minor documentation updates and fixes
 
-## F.57.1.2 Translations
+### F.57.1.2 Translations
 
 - Added Irish translation ( patch #1503639 )
 - Catalan corrections ( bug #1504104 )
@@ -11210,9 +12810,9 @@ Previous | Contents | Next
 
 Released on May 19th, 2006
 
-# F.58.1 Changelog
+## F.58.1 Changelog
 
-## F.58.1.1 Minor Changes
+### F.58.1.1 Minor Changes
 
 - Fixed build failures and segfaults on PowerPC Mac OS X ( bug #1474597 , bug #1481044 )
 - Fixed Library 's TLB version interpretation ( bug #1471341 )
@@ -11221,7 +12821,7 @@ Released on May 19th, 2006
 - MakeNSISW : Fixed toolbar compressor selection menu, broken in the previous version ( bug #1466486 )
 - Minor documentation improvements and fixes (including bug #1469306 , bug #1491616 )
 
-## F.58.1.2 Translations
+### F.58.1.2 Translations
 
 - Added missing Basque and Welsh files ( bug #1469471 )
 - Brazilian Portuguese updates
@@ -11235,25 +12835,25 @@ Previous | Contents | Next
 
 Released on April 7th, 2006
 
-# F.59.1 Release Notes
+## F.59.1 Release Notes
 
 - The script compiler, makensis, builds and works on big-endian platforms. This change enlarges the portability range of NSIS to theoretically every POSIX platform. Please report any incompatibility with specific platforms or build-tools.
 - The internal changes made to support big-endian platforms also pave the road to x64 installers. There is now a central function which writes data to disk. This function currently only converts the endianity of integers, but it can be changed to selectively write 64-bit integers. Hopefully, there'll soon be a simple method of compiling a script to both x86 and x64 installers.
 - Changing Source/exehead/fileform.h to alter the internal structure of installers is no longer enough. The compiler has its own definitions of the structures which must also be changed in Source/fileform.cpp. In the future, fileform.cpp should be automatically generated from fileform.h, but for now, the synchronization must be done manually.
 
-# F.59.2 Changelog
+## F.59.2 Changelog
 
-## F.59.2.1 Major Changes
+### F.59.2.1 Major Changes
 
 - Big-endian platforms are now fully supported by makensis
 - Library now available on non-Windows platforms as well, although it requires the installed DLL to have version information
 - MakeNSISW 2.1 : added "Cancel compilation" menu item
 
-## F.59.2.2 New/Changed Commands
+### F.59.2.2 New/Changed Commands
 
 - Added /utcdate switch to !define for UTC dates ( RFE #1459210 )
 
-## F.59.2.3 Minor Changes
+### F.59.2.3 Minor Changes
 
 - Added an optional timestamp in the log - NSIS_CONFIG_LOG_TIMESTAMP build setting ( RFE #1460586 )
 - Added NSIS_WIN32_MAKENSIS define, defined only when compiling on Windows
@@ -11272,12 +12872,12 @@ Released on April 7th, 2006
 - NSISdl : better header detection for better compatibility with proxies like WinProxy ( bug #1445735 ), fail if no headers are sent, faster downloads ( patch #1465378 )
 - StartMenu : validate user input ( bug #1440636 )
 
-## F.59.2.4 Translations
+### F.59.2.4 Translations
 
 - Added Basque translation
 - Minor Slovenian fixes
 
-## F.59.2.5 Build System
+### F.59.2.5 Build System
 
 - Added code tests for CResourceEditor and CDialogTemplate
 - Automatically pass build settings to script, eliminating the need to edit build.cpp for new settings
@@ -11293,14 +12893,14 @@ Previous | Contents | Next
 
 Released on March 4th, 2006
 
-# F.60.1 Changelog
+## F.60.1 Changelog
 
-## F.60.1.1 New/Changed Commands
+### F.60.1.1 New/Changed Commands
 
 - Added !if for more complex compile-time flow control ( patch #1412982 )
 - Added /math switch to !define for simple compile-time mathematical operations ( patch #1372561 )
 
-## F.60.1.2 Minor Changes
+### F.60.1.2 Minor Changes
 
 - Added more replacement options to WordReplace
 - Added NSIS_CONFIG_LOG_STDOUT configuration option for logging to stdout
@@ -11318,7 +12918,7 @@ Released on March 4th, 2006
 - More informative Icon error messages ( bug #1174742 )
 - New case-sensitive functions in headers: WordFindS , WordFind2XS , WordFind3XS , WordReplaceS , WordAddS , WordInsertS , StrFilterS , TextCompareS , ConfigReadS , ConfigWriteS , GetOptionsS
 
-## F.60.1.3 Translations
+### F.60.1.3 Translations
 
 - Added proper language identifier for Breton
 - Breton translation improvements
@@ -11327,7 +12927,7 @@ Released on March 4th, 2006
 - Fixed Italian typo ( patch #1416988 )
 - Updated Mongolian
 
-## F.60.1.4 Build System
+### F.60.1.4 Build System
 
 - Fixed __BIG_ENDIAN__ definition
 - Fixed improper handling of paths passed to the compiler ( bug #1434215 )
@@ -11341,17 +12941,17 @@ Previous | Contents | Next
 
 Released on January 24th, 2006
 
-# F.61.1 Release Notes
+## F.61.1 Release Notes
 
 - This release fixes a critical bug that caused installers using plug-ins to fail loading on Windows 9x and NT. Upgrading from 2.13 is highly recommended.
 
-# F.61.2 Changelog
+## F.61.2 Changelog
 
-## F.61.2.1 Major Changes
+### F.61.2.1 Major Changes
 
 - Fixed a bug that corrupted $TEMP under Windows 9x and NT and caused InitPluginsDir to fail ( bug #1412159 )
 
-## F.61.2.2 Minor Changes
+### F.61.2.2 Minor Changes
 
 - Fixed a possible buffer overflow caused by long values of $0, when using large NSIS_MAX_STRLEN builds (above 4096)
 
@@ -11361,21 +12961,21 @@ Previous | Contents | Next
 
 Released on January 21st, 2006
 
-# F.62.1 Release Notes
+## F.62.1 Release Notes
 
 - Language detection has changed. The default language is now set to the user's user-interface language instead of the locale language, as suggested by MSDN . To restore the old behavior, use System::Call "kernel32::GetUserDefaultLangID()i.a" in .onInit .
 
-# F.62.2 Changelog
+## F.62.2 Changelog
 
-## F.62.2.1 Major Changes
+### F.62.2.1 Major Changes
 
 - Default $LANGUAGE value is now based on user's UI language instead of locale ( bug #1324734 )
 
-## F.62.2.2 New/Changed Commands
+### F.62.2.2 New/Changed Commands
 
 - Added StrCmpS for case sensitive string comparison ( patch #1381929 )
 
-## F.62.2.3 Minor Changes
+### F.62.2.3 Minor Changes
 
 - Added system time support to GetTime
 - Fixed components page checkbox redraw problem under Windows 95 ( bug #1397031 )
@@ -11387,16 +12987,16 @@ Released on January 21st, 2006
 - Made RMDir /r remove Unicode paths as well using short names ( bug #1378785 )
 - Minor documentation improvements and fixes
 
-## F.62.2.4 Utilities and Plug-ins
+### F.62.2.4 Utilities and Plug-ins
 
 - Fixed System plug-in documentation of callback functions ( bug #1403608 )
 - Fixed System plug-in heap corruption ( bug #1403601 )
 
-## F.62.2.5 Translations
+### F.62.2.5 Translations
 
 - Mongolian translation improvements
 
-## F.62.2.6 Build System
+### F.62.2.6 Build System
 
 - Better installation under POSIX with proper ${NSISDIR} detection and appropriate directory paths (/usr/bin, /usr/share/doc, etc.)
 
@@ -11406,18 +13006,18 @@ Previous | Contents | Next
 
 Released on December 17th, 2005
 
-# F.63.1 Changelog
+## F.63.1 Changelog
 
-## F.63.1.1 Major Changes
+### F.63.1.1 Major Changes
 
 - Fixed compile-time assertion failure for big uninstallers ( bug #1380447 )
 - Tutorial enhancements (including bug #1366431 )
 
-## F.63.1.2 New/Changed Commands
+### F.63.1.2 New/Changed Commands
 
 - Added /NONFATAL switch to !include ( patch #1372048 )
 
-## F.63.1.3 Minor Changes
+### F.63.1.3 Minor Changes
 
 - Clearer error message for double label definition ( patch #1374675 )
 - Fixed browsed network root directory not being accepted ( bug #1331292 )
@@ -11427,19 +13027,19 @@ Released on December 17th, 2005
 - Minor documentation improvements and fixes (including patch #1355653 , bug #1349810 )
 - Multi-line comments are no longer ignored inside !ifdef'd block
 
-## F.63.1.4 Utilities and Plug-ins
+### F.63.1.4 Utilities and Plug-ins
 
 - Added drag & drop support for zip2exe
 - Better drag & drop error handling in MakeNSISW
 - Fixed Math plug-in array issues ( bug #1235875 )
 
-## F.63.1.5 Translations
+### F.63.1.5 Translations
 
 - Added browse button Danish translation
 - Breton translation fixes and improvements
 - Fixed finish button Swedish translation
 
-## F.63.1.6 Build System
+### F.63.1.6 Build System
 
 - Fixed endianness detection problem on POSIX platforms ( bug #1370179 )
 - Generated installers use nsis-VERSION-setup.exe template
@@ -11450,24 +13050,24 @@ Previous | Contents | Next
 
 Released on November 12th, 2005
 
-# F.64.1 Release Notes
+## F.64.1 Release Notes
 
 - Rebuilding existing installers that use SetOverwrite ifdiff , might falsely overwrite files once
 
-# F.64.2 Changelog
+## F.64.2 Changelog
 
-## F.64.2.1 Major Changes
+### F.64.2.1 Major Changes
 
 - Added a workaround for a bug that prevented detection of some special folders (e.g. $DESKTOP for all users) on Windows 9x ( bug #1008632 )
 - Fixed a crash caused by copying very long details to clipboard in the installation log page ( bug #1314004 )
 
-## F.64.2.2 New/Changed Commands
+### F.64.2.2 New/Changed Commands
 
 - Added !tempfile , !delfile and !appendfile for cross-platform handling of text files during compilation
 - Fixed ChangeUI input handling ( patch #1348473 )
 - SectionIn RO is no longer case sensitive
 
-## F.64.2.3 Minor Changes
+### F.64.2.3 Minor Changes
 
 - Added support URL to the NSIS package entry in the Add/Remove control panel ( RFE #1349867 )
 - Fixed comment handling ( patch #1324898 )
@@ -11482,7 +13082,7 @@ Released on November 12th, 2005
 - Sort language names in language selection dialog
 - Use the temporary directory for Library temporary files, instead of the possibly write-protected installation directory
 
-## F.64.2.4 Utilities and Plug-ins
+### F.64.2.4 Utilities and Plug-ins
 
 - Added /OEM switch for OEM to ANSI conversion in nsExec ( patch #1346737 )
 - Added /PROXY switch for manual proxy configuration in NSISdl ( patch #1334166 )
@@ -11492,11 +13092,11 @@ Released on November 12th, 2005
 - Fixed input validation of nsExec
 - InstallOptions 2.44 : Added HWND and HWND2 entries to the INI file to avoid messy calculations of the correct control id
 
-## F.64.2.5 Translations
+### F.64.2.5 Translations
 
 - Slovenian translation fixes and improvements
 
-## F.64.2.6 Build System
+### F.64.2.6 Build System
 
 - Added a workaround for linking errors caused by a bad library included in recent Platform SDK versions
 - Check for and use -pthread linker flag
@@ -11509,16 +13109,16 @@ Previous | Contents | Next
 
 Released on October 4th, 2005
 
-# F.65.1 Changelog
+## F.65.1 Changelog
 
-## F.65.1.1 Major Changes
+### F.65.1.1 Major Changes
 
 - Added auto completion to the directory page
 - Fixed a bug, introduced in 2.09, that caused AllowRootDirInstall to fail
 - Fixed a thread leak in the POSIX implementation of LZMA
 - VPatch 3.1 : MD5 checksums, better performance, and some bug fixes (including bug #1219806 )
 
-## F.65.1.2 Minor Changes
+### F.65.1.2 Minor Changes
 
 - Added rounding of required and available size on the directory page (1.59 => 1.6 instead of 1.5)
 - Added WS_EX_LEFTSCROLLBAR style in RTL mode ( bug #1283528 )
@@ -11528,14 +13128,14 @@ Released on October 4th, 2005
 - Minor documentation improvements and fixes
 - Modern UI 1.74 : Fixed compile error when checkboxes are used on multiple finish pages
 
-## F.65.1.3 Translations
+### F.65.1.3 Translations
 
 - Fixed a bug in Slovenian translation that caused lots of missing language string warnings
 - Fixed typos in Serbian translation
 - Fixed typos in Thai translation
 - Updated Simplified Chinese translation
 
-## F.65.1.4 Build System
+### F.65.1.4 Build System
 
 - Automatic fix for VC6 SP6 compile error
 - Moved most of the configuration from config.h to the build system
@@ -11549,18 +13149,18 @@ Previous | Contents | Next
 
 Released on August 26th, 2005
 
-# F.66.1 Changelog
+## F.66.1 Changelog
 
-## F.66.1.1 Major Changes
+### F.66.1.1 Major Changes
 
 - Fixed a bug introduced in 2.08, that prevented uninstallers from deleting $INSTDIR
 - Fixed a bug that caused "C:\ " to be considered a valid installation directory, even without AllowRootDirInstall
 
-## F.66.1.2 New/Changed Commands
+### F.66.1.2 New/Changed Commands
 
 - Var can now be used in sections and functions, but only with the /GLOBAL flag
 
-## F.66.1.3 Minor Changes
+### F.66.1.3 Minor Changes
 
 - Applied patch #1248335 for greater portability of examples
 - FileFunc : workaround for GetLongPathName which is not available on Windows 95 (Instructor)
@@ -11569,13 +13169,13 @@ Released on August 26th, 2005
 - Modern UI 1.73 : fixed checkboxes on uninstaller finish page or multiple finish pages
 - WordFunc : fixed incorrect replacement of first word in WordReplace, under some conditions (Instructor)
 
-## F.66.1.4 Translations
+### F.66.1.4 Translations
 
 - Renamed Malaysian to Malay
 - Update Thai translation to the latest version
 - Updated Kurdish MUI translation to the latest version
 
-## F.66.1.5 Build System
+### F.66.1.5 Build System
 
 - Fixed a number of build problems on POSIX platforms which caused plug-ins to malfunction and installers to crash
 
@@ -11585,18 +13185,18 @@ Previous | Contents | Next
 
 Released on July 23rd, 2005
 
-# F.67.1 Release Notes
+## F.67.1 Release Notes
 
 - The Archive has been replaced with a Wiki . The new Wiki allows everyone to edit all pages so there's no longer need to hunt for the original author. It also allows everyone to upload plug-ins and not just administrators. And as if that's not enough, it looks better and provides easier and more feature-rich syntax.
 
-# F.67.2 Changelog
+## F.67.2 Changelog
 
-## F.67.2.1 Major Changes
+### F.67.2.1 Major Changes
 
 - Added Instructor's header files of useful functions
 - Library improvements: ordered registration after reboot, smaller RegTool and separate process for each registration to avoid conflicts (thanks stb)
 
-## F.67.2.2 Minor Changes
+### F.67.2.2 Minor Changes
 
 - Added Bosnian and Kurdish translations
 - Added per-user nsisconf.nsh file in %APPDATA% or $HOME, depending on the platform ( patch #1223041 )
@@ -11610,7 +13210,7 @@ Released on July 23rd, 2005
 - Missing LangString warning now uses the language name, if possible
 - zip2exe: fixed restriction of extraction path length and updated to zlib 1.2.3 ( bug #1226381 )
 
-## F.67.2.3 Build System
+### F.67.2.3 Build System
 
 - Added linker script to assure correct order of sections when building using GNU tools
 - Added test target
@@ -11622,28 +13222,28 @@ Previous | Contents | Next
 
 Released on June 20th, 2005
 
-# F.68.1 Release Notes
+## F.68.1 Release Notes
 
 - NSIS Update was removed and the update check was moved back to MakeNSISw (Help -> NSIS Update). Use the nightly builds to get the latest compiled binaries from CVS.
 - Solid compression is no longer the default for bzip2 and lzma, use SetCompressor /SOLID bzip2 or SetCompressor /SOLID lzma for solid compression.
 - Source code is no longer supplied with the installer package. Source code can be downloaded from CVS or from the download page .
 - The directory structure of the installation has been changed. All documentation is now in the Docs folder and all examples are in the Examples folder.
 
-# F.68.2 Changelog
+## F.68.2 Changelog
 
-## F.68.2.1 Major Changes
+### F.68.2.1 Major Changes
 
 - Added /SOLID switch for SetCompressor
 - New build system (see appendix G )
 - Stubs (exeheads) are no longer compiled into makensis.exe, but kept in the Stubs folder
 
-## F.68.2.2 New/Changed Commands
+### F.68.2.2 New/Changed Commands
 
 - EnumRegValue sets the error flag, if the enumeration index is out of range ( bug #1178756 )
 - ExpandEnvStrings now sets the error flag as the documentation states
 - Made File /oname throw an error if the first character is a quote
 
-## F.68.2.3 Minor Changes
+### F.68.2.3 Minor Changes
 
 - Added $LOCALAPPDATA ( RFE #1172123 )
 - Changed MUI dialogs charset from ANSI_CHARSET to DEFAULT_CHARSET ( bug #1193736 , bug #1201712 )
@@ -11661,18 +13261,18 @@ Released on June 20th, 2005
 - Minor documentation fixes and improvements (including bug #1220940 )
 - Removed NSIS Update, MakeNSISw checks for new versions again
 
-## F.68.2.4 Include Files
+### F.68.2.4 Include Files
 
 - More messages in WinMessages.nsh (Shengalts Aleksander)
 - Some more useful macros in Colors.nsh (Joel)
 
-## F.68.2.5 Utilities and Plug-ins
+### F.68.2.5 Utilities and Plug-ins
 
 - Fixed halibut segfaults on PowerPC ( patch #1180886 )
 - Math : Fixed memory leak (brainsucker)
 - zip2exe: upgraded to zlib 1.2.2
 
-## F.68.2.6 Translations
+### F.68.2.6 Translations
 
 - Added Malaysian translation (Azwa)
 - Added Welsh translation (Rhoslyn Prys)
@@ -11688,19 +13288,19 @@ Previous | Contents | Next
 
 Released on March 19th, 2005
 
-# F.69.1 Changelog
+## F.69.1 Changelog
 
-## F.69.1.1 Major Changes
+### F.69.1.1 Major Changes
 
 - Fixed a bug, introduced in 2.05, that made components selection not function properly if the first section in the script was a section group
 - Fixed a bug, introduced in 2.05, that corrupted the state of section groups inside section groups ( bug #1155836 )
 
-## F.69.1.2 New/Changed Commands
+### F.69.1.2 New/Changed Commands
 
 - Added MB_RTLREADING style to MessageBox ( RFE #1159701 )
 - All registry instructions now accept SHCTX which is replaced with HKLM or HKCU at runtime according to SetShellVarContext ( RFE #1124901 )
 
-## F.69.1.3 Minor Changes
+### F.69.1.3 Minor Changes
 
 - Added Belarusian and Icelandic language files
 - Added components.c to the Makefile ( patch #1123154 )
@@ -11717,7 +13317,7 @@ Released on March 19th, 2005
 - Minor documentation updates and fixes
 - Updated Slovenian, Serbian and Serbian Latin language files
 
-## F.69.1.4 Utilities and Plug-ins
+### F.69.1.4 Utilities and Plug-ins
 
 - AdvSplash : Fixed a small memory leak (Thanks Takhir)
 - StartMenu : Added support for SetCtlColors ( RFE #711900 )
@@ -11728,20 +13328,20 @@ Previous | Contents | Next
 
 Released on February 4th, 2005
 
-# F.70.1 Release Notes
+## F.70.1 Release Notes
 
 - A lot of changes were made to the behavior of sections/components and related instructions. The changes were thoroughly tested, but may still cause minor incompatibilities with old scripts. Please let us know if your script no longer functions as expected with these changes.
 
-# F.70.2 Changelog
+## F.70.2 Changelog
 
-## F.70.2.1 New/Changed Commands
+### F.70.2.1 New/Changed Commands
 
 - Renamed SubSection and SubSectionEnd to SectionGroup and SectionGroupEnd
 - SectionSetFlags , when used on a section group, toggles its children too
 - SectionSetText works better with variables (parses immediately and treats an empty variable as an empty string)
 - SetCurInstType works without the components page
 
-## F.70.2.2 Minor Changes
+### F.70.2.2 Minor Changes
 
 - Added Breton translation
 - AdvSplash : Fixed double delay time in some cases
@@ -11764,16 +13364,16 @@ Previous | Contents | Next
 
 Released on January 7th, 2005
 
-# F.71.1 Changelog
+## F.71.1 Changelog
 
-## F.71.1.1 Major Changes
+### F.71.1.1 Major Changes
 
 - Fixed $0 changed by File /r
 - Fixed empty directory not included by File /r
 - Fixed invalid directory creation by File /r on POSIX
 - Fixed Unicode conversion problems on POSIX
 
-## F.71.1.2 Minor Changes
+### F.71.1.2 Minor Changes
 
 - Added new test for dir_reader::matches
 - Fixed LibraryLocal failure with UNC paths
@@ -11786,27 +13386,27 @@ Previous | Contents | Next
 
 Released on December 3rd, 2004
 
-# F.72.1 Release Notes
+## F.72.1 Release Notes
 
 - If you're using File /r folder in your script, it's recommended you replace it with File /r folder\* for faster compilation and so no other folders named folder will be included
 - Command line switches prefix on POSIX has changed to a dash
 - The plug-in API change is backward compatible
 
-# F.72.2 Changelog
+## F.72.2 Changelog
 
-## F.72.2.1 Major Changes
+### F.72.2.1 Major Changes
 
 - Added another parameter to plug-in functions with a pointer to exec_flags and ExecuteCodeSegment
 - Fixed handling of absolute paths on POSIX
 - Made RegDLL load and unload a DLL exactly once to fix crashes with COM DLLs registration
 
-## F.72.2.2 New/Changed Commands
+### F.72.2.2 New/Changed Commands
 
 - Added /date switch to !define for definition of date and time constants
 - Added /x switch for File and ReserveFile to exclude files and directories
 - Made File 's /r switch always search in subdirectories, even if the given path points to an existing directory
 
-## F.72.2.3 Minor Changes
+### F.72.2.3 Minor Changes
 
 - Added LIBRARY_SHELL_EXTENSION and LIBRARY_COM to Library
 - Added missing #include
@@ -11826,9 +13426,9 @@ Previous | Contents | Next
 
 Released on October 23rd, 2004
 
-# F.73.1 Changelog
+## F.73.1 Changelog
 
-## F.73.1.1 Major Changes
+### F.73.1.1 Major Changes
 
 - Added lots of small usage examples to the documentation
 - Made relative jumps work with instructions that add multiple entries
@@ -11836,14 +13436,14 @@ Released on October 23rd, 2004
 - Made the installer deny reboots while running ( WM_QUERYENDSESSION )
 - Made the Reboot command first quit and then reboot so everything is always cleaned-up
 
-## F.73.1.2 New/Changed Commands
+### F.73.1.2 New/Changed Commands
 
 - Added << and >> to IntOp
 - Added GetErrorLevel and SetErrorLevel
 - Fixed CopyFiles usage checking problem
 - Made Reboot call .onRebootFailed and quit on failure instead of setting the error flag
 
-## F.73.1.3 Minor Changes
+### F.73.1.3 Minor Changes
 
 - Added Albanian language files
 - Added NSIS_CONFIG_COMPONENTPAGE_ALTERNATIVE configuration option which makes components only be toggled when the user clicks on the checkbox and makes .onMouseOverSection only be called when the user selects a component
@@ -11861,7 +13461,7 @@ Released on October 23rd, 2004
 - Some code refactoring
 - StrFunc : Rewrote StrSort and fixed StrStrAdv. See the readme for a complete changelog
 
-## F.73.1.4 Utilities and Plug-ins
+### F.73.1.4 Utilities and Plug-ins
 
 - Banner : Fixed some cases where the banner would not show on the foreground
 
@@ -11871,20 +13471,20 @@ Previous | Contents | Next
 
 Released on September 24th, 2004
 
-# F.74.1 Release Notes
+## F.74.1 Release Notes
 
 - See Compiling NSIS Sources for information about compiling makensis on POSIX platforms
 - NSIS doesn't create installers for Linux/Mac OS X etc., but you can compile Windows installers on these platforms
 - UpgradeDLL is still provided in UpgradeDLL.nsh for backwards compatibility
 
-# F.74.2 Changelog
+## F.74.2 Changelog
 
-## F.74.2.1 Major Changes
+### F.74.2.1 Major Changes
 
 - Compiler (makensis) supports POSIX platforms (Linux, *BSD, Mac OS X, etc.)
 - New system for DLL/TLB library setup
 
-## F.74.2.2 New/Changed Commands
+### F.74.2.2 New/Changed Commands
 
 - Added BGFont that allows setting the background text font
 - Added SW_HIDE to ExecShell 's accepted show modes
@@ -11892,7 +13492,7 @@ Released on September 24th, 2004
 - Extended maximum binary data for WriteRegBin to 3 * NSIS_MAX_STRLEN
 - Added !execute
 
-## F.74.2.3 Minor Changes
+### F.74.2.3 Minor Changes
 
 - LZMA exehead is now 34KB and should also decompress faster
 - Windows 95 (OSR2)/98/ME no longer see drive free space capped to 2GB
@@ -11916,7 +13516,7 @@ Released on September 24th, 2004
 - SetCtlColors /BRANDING wasn't working right, if just one of the background or text color were specified
 - Language file fixes and improvements
 
-## F.74.2.4 Utilities and Plug-ins
+### F.74.2.4 Utilities and Plug-ins
 
 - System : New, hopefully more informative, documentation; fixed some bugs
 - Banner : Added getWindow to allow greater control over the banner window
@@ -11932,13 +13532,13 @@ Previous | Contents | Next
 
 Released on February 7th, 2004
 
-# F.75.1 Release Notes
+## F.75.1 Release Notes
 
 - Finnish, Bulgarian and Thai language files are outdated and do not contain all needed translations
 
-# F.75.2 Changelog
+## F.75.2 Changelog
 
-## F.75.2.1 Changes from 1.98
+### F.75.2.1 Changes from 1.98
 
 - Multiple languages in one installer support (with RTL support)
 - Easier plug-in system
@@ -11962,7 +13562,7 @@ Released on February 7th, 2004
 - All this and a smaller overhead! =)
 - A lot more... See below for more information
 
-## F.75.2.2 Changes from RC4
+### F.75.2.2 Changes from RC4
 
 - Command line parser ignored any switches after tokens that are not switches
 - Last part of the path specified in InstallDir was appended even if selected folder name was the same
@@ -11977,13 +13577,13 @@ Previous | Contents | Next
 
 Released on February 2nd, 2004
 
-# F.76.1 Changelog
+## F.76.1 Changelog
 
-## F.76.1.1 Major Changes
+### F.76.1.1 Major Changes
 
 - Fixed MBCS mishandling in exehead, InstallOptions and nsExec
 
-## F.76.1.2 Minor Changes
+### F.76.1.2 Minor Changes
 
 - Language files updates and fixes
 - Fixed logging (NSIS_CONFIG_LOG)
@@ -11991,7 +13591,7 @@ Released on February 2nd, 2004
 - NSIS compiles without PSDK again
 - Documentation fixes
 
-## F.76.1.3 Utilities and Plug-ins
+### F.76.1.3 Utilities and Plug-ins
 
 - NSISdl : All potential and rare crashes should be completely fixed now
 - InstallOptions : Fixed a rare crash related to ListItems and a small memory leak when using ValidateText
@@ -12002,9 +13602,9 @@ Previous | Contents | Next
 
 Released on January 26th, 2004
 
-# F.77.1 Changelog
+## F.77.1 Changelog
 
-## F.77.1.1 Minor Changes
+### F.77.1.1 Minor Changes
 
 - Fixed some bugs with LZMA/bzip2 and non-solid compression
 - Fixed a bug that caused escaping not to be ignored on extended !define lines
@@ -12015,7 +13615,7 @@ Released on January 26th, 2004
 - Some documentation improvements and fix-ups
 - Modern UI 1.69 : Made all uninstaller pages work without installer pages and fixed top text on uninstaller license page
 
-## F.77.1.2 Utilities and Plug-ins
+### F.77.1.2 Utilities and Plug-ins
 
 - MakeNSISW : Fixed resize bug, fixed some UI issues in the settings dialog
 - NSIS Update: Improved UI
@@ -12027,9 +13627,9 @@ Previous | Contents | Next
 
 Released on January 5th, 2004
 
-# F.78.1 Changelog
+## F.78.1 Changelog
 
-## F.78.1.1 Minor Changes
+### F.78.1.1 Minor Changes
 
 - Set focus to the main control in each page to ease keyboard control (plug-ins too)
 - LangStrings and user variables limit is now 16383 and is enforced
@@ -12042,7 +13642,7 @@ Released on January 5th, 2004
 - Fixed CHM's script errors
 - Documentation improvements
 
-## F.78.1.2 Utilities and Plug-ins
+### F.78.1.2 Utilities and Plug-ins
 
 - InstallOptions 2.4 : NOTIFY for link, drop list and list box; UI fixes and improvements. See IO's change log for a complete list
 - MakeNSISW : Improved user interface, added support for named symbol sets and fixed best compressor selector
@@ -12053,14 +13653,14 @@ Previous | Contents | Next
 
 Released on December 27th, 2003
 
-# F.79.1 Release Notes
+## F.79.1 Release Notes
 
 - Trying the LZMA compression method for your installer is recommended. It often gives a 20% better compression ratio.
 - Modern UI 1.68 : The setting to change the title size on the Welcome page and Finish page has been changed
 
-# F.79.2 Changelog
+## F.79.2 Changelog
 
-## F.79.2.1 Major Changes
+### F.79.2.1 Major Changes
 
 - LZMA compression support. Added SetCompresssorDictSize .
 - Modern UI 1.68 : New settings for extra space for title and text on Welcome page and Finish page, improved handling of verbose settings, language file string for uninstaller reboot information, more
@@ -12073,7 +13673,7 @@ Released on December 27th, 2003
 - New sections macros for mutually exclusive section selection
 - Improved RTL support by adding WS_EX_RTLREADING wherever possible
 
-## F.79.2.2 Utilities and Plug-ins
+### F.79.2.2 Utilities and Plug-ins
 
 - InstallOptions 2.3 : Added new control type "Button", added new flag "NOTIFY", added new flag "NOWORDWRAP" for multi-line text boxes, reduced size down to 12K
 - MakeNSISW : More options to set the compression method
@@ -12086,7 +13686,7 @@ Previous | Contents | Next
 
 Released on November 19th, 2003
 
-# F.80.1 Release Notes
+## F.80.1 Release Notes
 
 - The /LANG parameter is no longer available for any text setting instructions. You must use a LangString if you want to make a certain text multilingual. This means you can also set one text for all languages. To make the license data multilingual you should use LicenseLangString .
 - Modern UI 1.67 : Because of the new syntax for pages, renaming of settings and variable names etc., you have to make some changes to your scripts, see the Modern UI Readme for details.
@@ -12095,9 +13695,9 @@ Released on November 19th, 2003
 - The icons folder has been renamed to Graphics and was reorganized. If you were using any files from Contrib\Icons in your script, you should update it to point to the new image or icon path.
 - UpgradeDLL has been changed, it's highly recommend that you include the new version in your script using !include "UpgradeDLL.nsh" instead of the old one.
 
-# F.80.2 Changelog
+## F.80.2 Changelog
 
-## F.80.2.1 Major Changes
+### F.80.2.1 Major Changes
 
 - CHM documentation - searchable and comes with an index
 - User variables ($VARNAME) that can be declared with the Var command
@@ -12115,7 +13715,7 @@ Released on November 19th, 2003
 - No more /LANG, only LangStrings - easier to set one string to all languages
 - LangStrings are no longer installer/uninstaller specific (no un.)
 
-## F.80.2.2 New/Changed Commands
+### F.80.2.2 New/Changed Commands
 
 - Added PageEx , PageCallbacks and DirVar - it's now a lot easier to add the same page type twice
 - Added FileBufSize
@@ -12133,7 +13733,7 @@ Released on November 19th, 2003
 - InstType /NOCUSTOM and /COMPONENTSONLYONCUSTOM work together
 - Added base_dir for GetTempFileName
 
-## F.80.2.3 Minor Changes
+### F.80.2.3 Minor Changes
 
 - RO sections can now be in InstTypes too (defaults to old behavior)
 - Increased limit of InstTypes to 32
@@ -12148,7 +13748,7 @@ Released on November 19th, 2003
 - Code clean-ups and some more comments
 - More...
 
-## F.80.2.4 Utilities and Plug-ins
+### F.80.2.4 Utilities and Plug-ins
 
 - MakeNSISW 2.0 : UI to define symbols, easy access to recent scripts, toolbar and more
 - Zip2Exe 0.3: based on header files, improved interface, Modern UI support, new script code, improved folder detection
@@ -12466,7 +14066,7 @@ NSIS uses the zlib compression library. As a consequence the header and library 
 
 In case these zlib development files aren't present then they could be installed via a package manager (apt-get, aptitude, rpm, yum) on POSIX platforms. Another option is to build zlib from scratch and install it.
 
-For Windows it is recommended to download zlib from  . Extract the contents of this zip archive to a folder of your choice, e.g. C:\dev\zlib-1.2.7 and set an environment variable named ZLIB_W32 containing this path.
+For Windows it is recommended to download zlib from http://nsis.sf.net/Zlib . Extract the contents of this zip archive to a folder of your choice, e.g. C:\dev\zlib-1.2.7 and set an environment variable named ZLIB_W32 containing this path.
 
 ```
 C:\>set ZLIB_W32=C:\dev\zlib-1.2.7
@@ -12661,6 +14261,8 @@ Olivier Marcoux aka Wizou
 
 - Unicode merge
 
+nnop@newmail.ru
+
 Ryan Geiss
 
 Andras Varga
@@ -12675,7 +14277,7 @@ Jeff Doozan
 
 - NSIS 2's new TreeView
 
-Nike ()
+Nike (nike@sendmail.ru)
 
 - HTML Help support for Halibut
 
@@ -12728,7 +14330,7 @@ Arabic - asdfuae, Rami Kattan
 
 Armenian - Hrant Ohanyan
 
-Asturian - Marcos ()
+Asturian - Marcos (marcoscostales@gmail.com)
 
 Basque - Iñaki San Vicente
 
@@ -12818,7 +14420,7 @@ Portuguese Brasil - Layout do Brasil, deguix
 
 Romanian - Sorin Sbarnea, Cristian Pirvu, George Radu, Vlad Rusu
 
-Russian - Sergey Timon Kusnetsov, Nik Medved, Scam, THRaSH, Dmitry Yerokhin
+Russian - Sergey `Timon` Kusnetsov, Nik Medved, Scam, THRaSH, Dmitry Yerokhin
 
 Serbian - Srdjan Obucina
 
@@ -12840,7 +14442,7 @@ Turkish - Bertan Kodamanoglu, Cagatay Dilsiz, Fatih BOY
 
 Ukrainian - Yuri Holubow, Nash-Soft
 
-Uzbek - Emil Garipov ()
+Uzbek - Emil Garipov (emil.garipov@gmail.com)
 
 Valencian - Bernardo Arlandis Mañó
 
@@ -12910,6 +14512,8 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Julian Seward, Cambridge, UK.
+
+jseward@acm.org
 
 Previous | Contents | Next
 

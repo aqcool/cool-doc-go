@@ -6,8 +6,10 @@ package ooxml
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"fmt"
 	"io"
+	"math"
 	"regexp"
 	"strings"
 )
@@ -45,28 +47,41 @@ var strictOOXMLNamespaceOverrides = map[string]string{
 // normalizeStrictOOXMLPackage 检测并把 Strict OOXML 包转换为当前解析器及
 // excelize 可消费的 Transitional URI。返回值在普通包上复用原始切片；
 // Strict 包的 ZIP 路径或体积越界时返回错误，不尝试带风险的降级解析。
-func NormalizeStrictOOXMLPackage(data []byte) ([]byte, error) {
+func NormalizeStrictOOXMLPackage(data []byte, maxPart, maxTotal int64) ([]byte, error) {
 	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, err
 	}
-	strict, err := IsStrictOOXMLPackage(reader)
-	if err != nil || !strict {
+	probeLimit := cmp.Or(maxPart, strictOOXMLRootRelsMaxBytes)
+	if maxTotal > 0 {
+		probeLimit = min(probeLimit, maxTotal)
+	}
+	strict, err := isStrictOOXMLPackage(reader, uint64(probeLimit))
+	if err != nil || (!strict && maxPart == 0 && maxTotal == 0) {
 		return data, err
 	}
 
-	var total uint64
+	if strict {
+		maxPart = cmp.Or(maxPart, strictOOXMLMaxMemberBytes)
+		maxTotal = cmp.Or(maxTotal, strictOOXMLMaxTotalBytes)
+	}
+	left := uint64(maxTotal)
 	for _, file := range reader.File {
-		if !isSafeOOXMLZipMember(file.Name) {
-			return nil, fmt.Errorf("docling: OOXML ZIP 路径越界: %s", file.Name)
+		if strict && !isSafeOOXMLZipMember(file.Name) {
+			return nil, fmt.Errorf("cooldoc: OOXML ZIP 路径越界: %s", file.Name)
 		}
-		if file.UncompressedSize64 > strictOOXMLMaxMemberBytes {
-			return nil, fmt.Errorf("docling: OOXML 部件过大: %s", file.Name)
+		if maxPart > 0 && file.UncompressedSize64 > uint64(maxPart) {
+			return nil, fmt.Errorf("cooldoc: OOXML 部件过大: %s", file.Name)
 		}
-		total += file.UncompressedSize64
-		if total > strictOOXMLMaxTotalBytes {
-			return nil, fmt.Errorf("docling: OOXML 解压总量过大")
+		if maxTotal > 0 {
+			if file.UncompressedSize64 > left {
+				return nil, fmt.Errorf("cooldoc: OOXML 解压总量过大")
+			}
+			left -= file.UncompressedSize64
 		}
+	}
+	if !strict {
+		return data, nil
 	}
 
 	var output bytes.Buffer
@@ -75,14 +90,14 @@ func NormalizeStrictOOXMLPackage(data []byte) ([]byte, error) {
 		if !isOOXMLXMLPart(file.Name) {
 			if err := writer.Copy(file); err != nil {
 				_ = writer.Close()
-				return nil, fmt.Errorf("docling: 复制 OOXML 部件 %s: %w", file.Name, err)
+				return nil, fmt.Errorf("cooldoc: 复制 OOXML 部件 %s: %w", file.Name, err)
 			}
 			continue
 		}
-		payload, err := readOOXMLZipFileLimited(file, strictOOXMLMaxMemberBytes)
+		payload, err := readOOXMLZipFileLimited(file, uint64(maxPart))
 		if err != nil {
 			_ = writer.Close()
-			return nil, fmt.Errorf("docling: 读取 OOXML 部件 %s: %w", file.Name, err)
+			return nil, fmt.Errorf("cooldoc: 读取 OOXML 部件 %s: %w", file.Name, err)
 		}
 		payload = strictOOXMLNamespacePattern.ReplaceAllFunc(payload, func(uri []byte) []byte {
 			return []byte(strictOOXMLNamespaceToTransitional(string(uri)))
@@ -92,26 +107,26 @@ func NormalizeStrictOOXMLPackage(data []byte) ([]byte, error) {
 		entry, err := writer.CreateHeader(header)
 		if err != nil {
 			_ = writer.Close()
-			return nil, fmt.Errorf("docling: 创建 OOXML 部件 %s: %w", file.Name, err)
+			return nil, fmt.Errorf("cooldoc: 创建 OOXML 部件 %s: %w", file.Name, err)
 		}
 		if _, err := entry.Write(payload); err != nil {
 			_ = writer.Close()
-			return nil, fmt.Errorf("docling: 写入 OOXML 部件 %s: %w", file.Name, err)
+			return nil, fmt.Errorf("cooldoc: 写入 OOXML 部件 %s: %w", file.Name, err)
 		}
 	}
 	if err := writer.Close(); err != nil {
-		return nil, fmt.Errorf("docling: 完成 Strict OOXML 归一化: %w", err)
+		return nil, fmt.Errorf("cooldoc: 完成 Strict OOXML 归一化: %w", err)
 	}
 	return output.Bytes(), nil
 }
 
 // isStrictOOXMLPackage 只读取根关系部件的有界前缀识别 Strict URI。
-func IsStrictOOXMLPackage(reader *zip.Reader) (bool, error) {
+func isStrictOOXMLPackage(reader *zip.Reader, limit uint64) (bool, error) {
 	for _, file := range reader.File {
 		if file.Name != strictOOXMLRootRelationships {
 			continue
 		}
-		payload, err := readOOXMLZipFileLimited(file, strictOOXMLRootRelsMaxBytes)
+		payload, err := readOOXMLZipFileLimited(file, limit)
 		if err != nil {
 			return false, err
 		}
@@ -130,7 +145,7 @@ func readOOXMLZipFileLimited(file *zip.File, limit uint64) ([]byte, error) {
 		return nil, err
 	}
 	defer rc.Close()
-	payload, err := io.ReadAll(io.LimitReader(rc, int64(limit)+1))
+	payload, err := io.ReadAll(io.LimitReader(rc, min(int64(limit), math.MaxInt64-1)+1))
 	if err != nil {
 		return nil, err
 	}

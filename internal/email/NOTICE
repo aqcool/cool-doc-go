@@ -1,0 +1,14 @@
+go-fast-email
+Copyright (c) 2025 Andrew O'Shei. Licensed under the MIT License (see LICENSE).
+
+Character sets are decoded by go-fast-core's charset package, messages
+and MIME read by its rfc822 package and compound files (.msg) by its cfb
+package; this library's internal/charset, internal/rfc822 and
+internal/cfb were merged into them. Their tables and the sources of the
+tables (the Unicode Consortium's mapping files and Unihan database,
+Python's codecs, the WHATWG Encoding Standard) are listed in go-fast-core's
+NOTICE.
+
+testdata/encoding
+  Copies of some of go-fast-core charset's testdata/detect: texts written
+  for these tests.

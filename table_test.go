@@ -1,9 +1,18 @@
-package docling
+package cooldoc
 
 import (
 	"strings"
 	"testing"
 )
+
+// 用同一条渲染路径验证规范 GFM 和缺少分隔行的宽松输入。
+func postprocessTableMarkdown(md string) string {
+	rows := ParseMarkdownTable(md)
+	if len(rows) == 0 {
+		return md
+	}
+	return tableMarkdown(&Table{Rows: rows, HeaderRows: 1})
+}
 
 func TestPostprocessTableMarkdown_RemovesEmptyRowsAndColumns(t *testing.T) {
 	input := `| 姓名 | 年龄 |  | 部门 |
@@ -24,50 +33,15 @@ func TestPostprocessTableMarkdown_RemovesEmptyRowsAndColumns(t *testing.T) {
 	}
 }
 
-func TestPostprocessTableMarkdown_MergesDuplicateAdjacentColumns(t *testing.T) {
+func TestPostprocessTableMarkdown_PreservesRepeatedRowsAndColumns(t *testing.T) {
 	input := `| 指标 | 指标 | 数值 | 数值 |
-|---|---|---|---|
+| --- | --- | --- | --- |
+| 指标 | 指标 | 100 | 100 |
 | 长度 | 长度 | 100 | 100 |
-| 宽度 | 宽度 | 50 | 50 |`
+| 长度 | 长度 | 100 | 100 |`
 
-	got := postprocessTableMarkdown(input)
-	lines := strings.Split(got, "\n")
-	if len(lines) < 2 {
-		t.Fatalf("expected at least header and separator, got:\n%s", got)
-	}
-	cols := strings.Split(lines[0], "|")
-	// 去除首尾空串
-	var nonEmpty []string
-	for _, c := range cols {
-		if strings.TrimSpace(c) != "" {
-			nonEmpty = append(nonEmpty, strings.TrimSpace(c))
-		}
-	}
-	if len(nonEmpty) != 2 {
-		t.Errorf("expected 2 unique columns, got %d: %v", len(nonEmpty), nonEmpty)
-	}
-}
-
-func TestPostprocessTableMarkdown_DeduplicatesMergedCells(t *testing.T) {
-	input := `| 项目 | 阶段 |
-|---|---|
-| 项目A | 设计 |
-| 项目A | 开发 |
-| 项目A | 测试 |`
-
-	got := postprocessTableMarkdown(input)
-	t.Logf("got:\n%s", got)
-	lines := strings.Split(got, "\n")
-	if len(lines) < 4 {
-		t.Fatalf("expected header + separator + 3 data rows, got:\n%s", got)
-	}
-	// 第二行数据（索引 3，表头+分隔行之后）的项目列应该为空（被去重）
-	cols := strings.Split(lines[3], "|")
-	if len(cols) < 3 {
-		t.Fatalf("unexpected column count: %v", cols)
-	}
-	if strings.TrimSpace(cols[1]) != "" {
-		t.Errorf("expected duplicate merged cell text to be empty, got %q", cols[1])
+	if got := postprocessTableMarkdown(input); got != input {
+		t.Fatalf("重复行列应原样保留，得到：\n%s", got)
 	}
 }
 

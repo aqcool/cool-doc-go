@@ -1,10 +1,10 @@
-// cad.go 实现 CAD 图纸（DWG/DXF）输入解析为 DoclingDocument：以库依赖
+// cad.go 实现 CAD 图纸（DWG/DXF）输入解析为 Document：以库依赖
 // 方式引入 github.com/unitedrhino/go-cad（同进程纯 Go，不走 CLI 子进程），
 // 流程为格式识别 → go-cad 解析 → 图框识别与渲染 → 文本按图框归属产出。
 // 文档组织对齐图纸语义：
 //   - 每个图框一页（页尺寸=该图框渲染 PNG 的像素尺寸），页内依次为
 //     section 分组（组名=图名）、图名 section_header、整幅渲染 PNG 的
-//     PictureItem、图框内文本（bbox 由世界坐标近似映射到页面像素）；
+//     pictureNode、图框内文本（bbox 由世界坐标近似映射到页面像素）；
 //   - go-cad RenderAllSheets 在有图框时首项固定为"整图全览"张，其内容
 //     与逐图框张重复，且页号需与 SheetTexts 的图框序号对齐，故不作为
 //     页面产出；
@@ -16,7 +16,7 @@
 //
 // 文本由矢量层直接提取（TEXT/MTEXT/ATTRIB，含 INSERT 块引用展开），
 // 无需 OCR 兜底，PDFOptions 中的 OCR 钩子对 CAD 不生效。
-package docling
+package cooldoc
 
 import (
 	"bytes"
@@ -44,18 +44,24 @@ const (
 // 修改需与 go-cad 保持同步）。
 var dxfBinarySentinel = []byte("AutoCAD Binary DXF\r\n\x1a\x00")
 
-// ParseCAD 解析 CAD 图纸字节为 DoclingDocument（无文件名上下文的便捷
+// ParseCAD 解析 CAD 图纸字节为 Document（无文件名上下文的便捷
 // 版）：MIME 与容器格式按字节特征识别，文档名回退 "cad"。
-func ParseCAD(data []byte) (*DoclingDocument, error) {
-	return ParseCADWithOptions(data, PDFOptions{})
+func ParseCAD(data []byte) (*Document, error) { return finishLayout(buildCAD(data)) }
+
+func buildCAD(data []byte) (*layoutBuilder, error) {
+	return buildCADWithOptions(data, PDFOptions{})
 }
 
-// ParseCADWithOptions 解析 CAD 图纸（DWG/DXF）字节为多页 DoclingDocument：
+// ParseCADWithOptions 解析 CAD 图纸（DWG/DXF）字节为多页 Document：
 // 每图框一页（页尺寸=渲染 PNG 像素尺寸），页内为图名标题、整幅渲染 PNG
-// PictureItem 与图框内文本；图框外文本归首页并置于文档最前；无图框时
+// pictureNode 与图框内文本；图框外文本归首页并置于文档最前；无图框时
 // 单页整图兜底。opt 复用 PDFOptions：仅 MIMEType（默认按格式取
 // image/vnd.dwg / image/vnd.dxf）与 Filename（文档主干名来源）生效。
-func ParseCADWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) {
+func ParseCADWithOptions(data []byte, opt PDFOptions) (*Document, error) {
+	return finishLayout(buildCADWithOptions(data, opt))
+}
+
+func buildCADWithOptions(data []byte, opt PDFOptions) (*layoutBuilder, error) {
 	format, err := detectCADFormat(data)
 	if err != nil {
 		return nil, err
@@ -74,19 +80,21 @@ func ParseCADWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) 
 		cdoc, err = cad.ParseDXF(data)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("docling: CAD %s 解析失败: %w", format, err)
+		return nil, fmt.Errorf("cooldoc: CAD %s 解析失败: %w", format, err)
 	}
 
-	doc := NewDoclingDocument(cadDocumentName(opt.Filename))
+	doc := newLayout(cadDocumentName(opt.Filename))
 
 	sheets := cad.DetectSheets(cdoc)
 	// 兜底整图单张不是真实图框：剔除语义与 go-cad cad.SheetTexts 同口径，
 	// 此时唯一渲染项即整图兜底页，全部文本归该页
 	fallbackWhole := len(sheets) == 1 && sheets[0].Name == "整图"
 	texts := cad.SheetTexts(cdoc)
-	results, err := cad.RenderAllSheets(cdoc, cad.RenderOptions{}, "png")
+	fontPath, cleanup := cadFontPath()
+	defer cleanup()
+	results, err := cad.RenderAllSheets(cdoc, cad.RenderOptions{FontPath: fontPath}, "png")
 	if err != nil {
-		return nil, fmt.Errorf("docling: CAD 渲染失败: %w", err)
+		return nil, fmt.Errorf("cooldoc: CAD 渲染失败: %w", err)
 	}
 	// 有图框时渲染清单首项是"整图全览"张（内容与逐图框重复），跳过使
 	// 页号与 SheetTexts 的 1-based 图框序号严格对齐
@@ -95,7 +103,7 @@ func ParseCADWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) 
 		pages = pages[1:]
 	}
 	if len(pages) != len(sheets) {
-		return nil, fmt.Errorf("docling: CAD 渲染张数 %d 与图框数 %d 不一致", len(pages), len(sheets))
+		return nil, fmt.Errorf("cooldoc: CAD 渲染张数 %d 与图框数 %d 不一致", len(pages), len(sheets))
 	}
 
 	// 图框外文本（仅真实图框场景存在）：归首页、文档最前，bbox 按首页
@@ -114,11 +122,12 @@ func ParseCADWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) 
 		pageNo := int64(i + 1)
 		height := pageHeightOf(res)
 		doc.AddPage(pageNo, float64(res.Width), height)
+		doc.Pages[i].Name = sheets[i].Name
 		box := sheets[i].Box
 		group := doc.AddSectionGroup(sheets[i].Name, nil)
-		prov := []ProvenanceItem{{
+		prov := []sourcePosition{{
 			PageNo: pageNo,
-			BBox:   &DoclingBBox{L: 0, T: 0, R: float64(res.Width), B: height, CoordOrigin: CoordOriginTopLeft},
+			BBox:   &SourceBox{L: 0, T: 0, R: float64(res.Width), B: height, CoordOrigin: CoordOriginTopLeft},
 		}}
 		doc.AddHeading(1, sheets[i].Name, prov, &group)
 		doc.AddPicture(&ImageRef{
@@ -138,7 +147,7 @@ func ParseCADWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) 
 			doc.AddText(LabelText, st.Text, cadSheetTextProv(pageNo, st, box, float64(res.Width), height), &group)
 		}
 	}
-	doc.Meta = &DocMeta{PageCount: len(pages)}
+	doc.Meta = &sourceMeta{PageCount: len(pages)}
 	return doc, nil
 }
 
@@ -155,7 +164,7 @@ func pageHeightOf(res cad.SheetResult) float64 {
 }
 
 // cadDocumentName 从文件名提取文档主干名（go-cad 图名之外的文档级命名，
-// 与 ParseByExt 链路 applyDocumentOrigin 的 stem 口径一致）；无文件名
+// 用于 HTML 标题）；无文件名
 // 或无主干时回退 "cad"。
 func cadDocumentName(filename string) string {
 	base := filepath.Base(strings.TrimSpace(filename))
@@ -169,15 +178,15 @@ func cadDocumentName(filename string) string {
 // cadSheetTextProv 把图纸文本的世界坐标近似映射为页面像素 bbox：渲染
 // 视口在图框包围盒外扩 2% 边距（go-cad 内部口径，常量未导出），此处按
 // 图框盒直接线性映射，bbox 存在边距级（约 2%）系统偏差，仅作检索定位
-// 参考；Y 轴翻转到 Docling 默认 TOPLEFT 原点，插入点为基线左端。文本
+// 参考；Y 轴翻转到 左上角 原点，插入点为基线左端。文本
 // 宽度按 CJK 全角/半角字宽估算（真实字形宽依赖渲染字体链，无法精确
 // 复原）。图框盒退化（零宽高/非有限值）时退化为仅页号。
-func cadSheetTextProv(pageNo int64, st cad.SheetText, box [4]float64, pageW, pageH float64) []ProvenanceItem {
+func cadSheetTextProv(pageNo int64, st cad.SheetText, box [4]float64, pageW, pageH float64) []sourcePosition {
 	worldW := box[2] - box[0]
 	worldH := box[3] - box[1]
 	if worldW <= 0 || worldH <= 0 || math.IsNaN(worldW) || math.IsInf(worldW, 0) ||
 		math.IsNaN(st.X) || math.IsInf(st.X, 0) || math.IsNaN(st.Y) || math.IsInf(st.Y, 0) {
-		return []ProvenanceItem{{PageNo: pageNo}}
+		return []sourcePosition{{PageNo: pageNo}}
 	}
 	scaleX := pageW / worldW
 	scaleY := pageH / worldH
@@ -189,9 +198,9 @@ func cadSheetTextProv(pageNo int64, st cad.SheetText, box [4]float64, pageW, pag
 	px := (st.X - box[0]) * scaleX
 	py := (box[3] - st.Y) * scaleY
 	textW := cadTextWidthEstimate(st.Text) * textH * scaleY
-	return []ProvenanceItem{{
+	return []sourcePosition{{
 		PageNo: pageNo,
-		BBox: &DoclingBBox{
+		BBox: &SourceBox{
 			L:           px,
 			T:           py - textH*scaleY,
 			R:           px + textW,
@@ -232,7 +241,7 @@ func detectCADFormat(data []byte) (cadFormat, error) {
 	if looksLikeASCIIDXF(data) {
 		return cadFormatDXF, nil
 	}
-	return "", fmt.Errorf("docling: 无法识别 CAD 格式：既非 DWG 版本串也非 DXF（ASCII/二进制）特征")
+	return "", fmt.Errorf("cooldoc: 无法识别 CAD 格式：既非 DWG 版本串也非 DXF（ASCII/二进制）特征")
 }
 
 // isDWGVersionMagic 判断 6 字节文件头是否为 DWG 版本串：AC1002~AC1032

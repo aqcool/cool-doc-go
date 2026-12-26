@@ -4581,7 +4581,7 @@ pm.SendAll("Hello everyone")
 
 | //The Hon. MP | M P 2 | received a message from | P r i m e : Hello everyone |
 | --- | --- | --- | --- |
-|  | M P 1 |  |  |
+| //The Hon. MP | M P 1 | received a message from | P r i m e : Hello everyone |
 
 mp1.Send("MP2", "Hello back")
 //The Hon. MP M P 2 received a message from M P 1 : Hello back

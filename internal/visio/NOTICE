@@ -1,0 +1,7 @@
+go-fast-ooxml
+Copyright (c) 2025 Andrew O'Shei. Licensed under the MIT License (see LICENSE).
+
+The tables of symbol fonts (Symbol, Wingdings, Wingdings 2, Wingdings 3
+and Webdings) and of code pages that this library uses are go-fast-core's
+(its symbol and charset packages), no longer in this repository; their
+sources and notices are in go-fast-core's NOTICE.

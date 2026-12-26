@@ -1,5 +1,5 @@
-// pptx.go 实现 PPTX（PowerPoint OOXML）到 DoclingDocument 的 Go 本地解析后端，
-// 复刻 docling mspowerpoint_backend.py 的核心行为（纯 Go：archive/zip + encoding/xml
+// pptx.go 实现 PPTX（PowerPoint OOXML）到 Document 的 Go 本地解析后端，
+// 复刻 Docling mspowerpoint_backend.py 的核心行为（纯 Go：archive/zip + encoding/xml
 // 手写 token 流状态机，不依赖 python-pptx）：
 //   - 每 slide 建 slide-N 分组（CHAPTER 组的 Go 侧用 AddSectionGroup 表达）并登记
 //     页面尺寸（presentation.xml 的 sldSz EMU 原始值）；
@@ -15,14 +15,14 @@
 //
 // 有意简化（复刻边界，注释逐条记录）：
 //   - p:pic 图片提取为 picture 元素（r:embed 经 slide 关系表定位 ppt/media
-//     部件内嵌 data URI，超限/缺失时 URI 留空；P0 增强，超出 docling 复刻
+//     部件内嵌 data URI，超限/缺失时 URI 留空；P0 增强，超出 Docling 复刻
 //     边界——Go 各后端原统一不做图片资产提取）；
 //   - 图表 graphicFrame 保留 chart 关系引用，并委托共享 OOXML 图表解析器产出图片项；
 //   - 备注取 notesSlide 的 body 占位符文本并写入 NOTES content layer；
 //   - 幻灯片旧式及 Office 2021+ 现代 comments 部件转为 NOTES 文本；现代
 //     批注保留 authors、replyLst 与解决状态，按批注坐标关联最近正文项；
 //   - 空段落不产出元素（源码会产出空文本元素，知识库场景无需空块）。
-package docling
+package cooldoc
 
 import (
 	"archive/zip"
@@ -38,7 +38,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/unitedrhino/docling/internal/ooxml"
+	"github.com/aqcool/cool-doc-go/internal/ooxml"
 )
 
 // pptx OOXML 关系命名空间与关键部件路径。
@@ -130,23 +130,29 @@ type pptxTable struct {
 	rows [][]pptxCell
 }
 
-// ParsePPTX 解析 PPTX（OOXML zip）为 DoclingDocument，复刻 docling
+// ParsePPTX 解析 PPTX（OOXML zip）为 Document，复刻 Docling
 // mspowerpoint_backend.py 的 slide 遍历与形状处理行为（详见文件头注释）。
 // 非 pptx / 损坏 zip / 缺少 presentation.xml 返回 error；
 // slide 集合为空时返回元素为空的文档（不视为错误）。
-func ParsePPTX(data []byte) (*DoclingDocument, error) {
+func ParsePPTX(data []byte) (*Document, error) { return finishLayout(buildPPTX(data)) }
+
+func buildPPTX(data []byte) (*layoutBuilder, error) {
+	return ParseOptions{}.buildPPTX(data)
+}
+
+func (options ParseOptions) buildPPTX(data []byte) (*layoutBuilder, error) {
 	var err error
-	data, err = ooxml.NormalizeStrictOOXMLPackage(data)
+	data, err = ooxml.NormalizeStrictOOXMLPackage(data, options.MaxPartBytes, options.MaxDecodedBytes)
 	if err != nil {
-		return nil, fmt.Errorf("docling: 归一化 Strict PPTX 失败: %w", err)
+		return nil, fmt.Errorf("cooldoc: 归一化 Strict PPTX 失败: %w", err)
 	}
 	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		return nil, fmt.Errorf("docling: 解析 pptx zip 失败: %w", err)
+		return nil, fmt.Errorf("cooldoc: 解析 pptx zip 失败: %w", err)
 	}
 	presentationXML, ok := readPptxZipFile(reader, pptxPresentationPath)
 	if !ok {
-		return nil, fmt.Errorf("docling: 缺少 %s，不是有效的 pptx", pptxPresentationPath)
+		return nil, fmt.Errorf("cooldoc: 缺少 %s，不是有效的 pptx", pptxPresentationPath)
 	}
 
 	// 解析 presentation.xml：sldSz 页面 EMU 尺寸 + sldIdLst 的 r:id 顺序
@@ -156,14 +162,15 @@ func ParsePPTX(data []byte) (*DoclingDocument, error) {
 	relTargets := parseOOXMLRelationships(relsXML, "/slide", path.Dir(pptxPresentationPath))
 	commentAuthors := parsePptxCommentAuthors(reader, relsXML)
 
-	doc := NewDoclingDocument("pptx")
+	doc := newLayout("pptx")
 	// 文档元数据（docProps/core.xml）+ 页数（slide 数，含关系缺失的引用）；
 	// core.xml 缺失时仍建 Meta 以携带 PageCount
 	doc.Meta = ooxmlCorePropsMeta(reader)
 	if doc.Meta == nil {
-		doc.Meta = &DocMeta{}
+		doc.Meta = &sourceMeta{}
 	}
 	doc.Meta.PageCount = len(slideRefs)
+	doc.Pages = make([]Page, len(slideRefs))
 	for slideInd, refID := range slideRefs {
 		slidePath, ok := relTargets[refID]
 		if !ok {
@@ -177,6 +184,7 @@ func ParsePPTX(data []byte) (*DoclingDocument, error) {
 		group := doc.AddSectionGroup(fmt.Sprintf("slide-%d", slideInd), nil)
 		// 页号从 1 起；尺寸用 sldSz 的 EMU 原始值（对齐源码 add_page(size=Size(EMU))）
 		doc.AddPage(int64(slideInd+1), slideW, slideH)
+		doc.Pages[slideInd].Name = doc.Groups[group.Idx].Name
 
 		// slide 关系表：图片目标（p:pic 的 r:embed）经此定位 ppt/media 部件
 		dir, name := path.Split(slidePath)
@@ -393,7 +401,7 @@ func parsePptxMasterTextStyles(xmlBytes []byte) map[string]map[int64]pptxBulletK
 // handlePptxPicture 产出 p:pic 图片元素（P0 增强，见文件头注释）：pictureRID
 // 经 slide 关系表定位 ppt/media 部件并内嵌为 data URI（关系缺失、读取失败或
 // 超过 maxMediaDataURIBytes 时 URI 留空仍产出元素），prov 按形状几何生成。
-func handlePptxPicture(doc *DoclingDocument, sh *pptxShape, group RefItem, slideInd int64, slideW, slideH float64, imageTargets map[string]string, reader *zip.Reader) {
+func handlePptxPicture(doc *layoutBuilder, sh *pptxShape, group nodeRef, slideInd int64, slideW, slideH float64, imageTargets map[string]string, reader *zip.Reader) {
 	imageRef := &ImageRef{Mimetype: "application/octet-stream", Dpi: defaultImageDPI, Size: &ImageSize{}}
 	if target, ok := imageTargets[sh.pictureRID]; ok {
 		imageRef.Mimetype = ooxmlMediaMime(filepath.Ext(target))
@@ -806,7 +814,7 @@ func sortPptxShapes(shapes []*pptxShape) []*pptxShape {
 // title/ctrTitle 占位符 → title，其余 → paragraph；
 // 列表段落（buChar/buAutoNum）按 lvl 组织层级列表分组，连续同组共享，
 // 有序项 marker 自增；非列表段落中断当前列表组。
-func handlePptxTextShape(doc *DoclingDocument, sh *pptxShape, group RefItem, slideInd int64, slideW, slideH float64) {
+func handlePptxTextShape(doc *layoutBuilder, sh *pptxShape, group nodeRef, slideInd int64, slideW, slideH float64) {
 	// shape 级全文本为空白时整形状跳过（对齐源码 len(shape.text.strip())==0 分支）
 	shapeText := strings.TrimSpace(pptxAllParaText(sh))
 	if shapeText == "" {
@@ -818,9 +826,9 @@ func handlePptxTextShape(doc *DoclingDocument, sh *pptxShape, group RefItem, sli
 	// 列表层级栈：stack[i] 对应段落 lvl=i 的列表组（lvl=0 挂 slide 分组，
 	// lvl>0 的子组挂上一列表项下）；非列表段落清栈中断列表。
 	type pptxListLevel struct {
-		group    RefItem // 该层列表分组
+		group    nodeRef // 该层列表分组
 		counter  int64   // 该层有序项计数器（新建组时归零）
-		lastItem RefItem // 该层最后一个列表项（子列表的挂载父节点）
+		lastItem nodeRef // 该层最后一个列表项（子列表的挂载父节点）
 	}
 	var stack []pptxListLevel
 
@@ -854,7 +862,7 @@ func handlePptxTextShape(doc *DoclingDocument, sh *pptxShape, group RefItem, sli
 		}
 		for len(stack) <= int(lvl) {
 			// 子列表挂上一列表项下；上层尚无列表项（如首段即深层）时回退 slide 分组
-			var parent *RefItem
+			var parent *nodeRef
 			if len(stack) == 0 || stack[len(stack)-1].lastItem.Kind != refTexts {
 				parent = &group
 			} else {
@@ -876,10 +884,10 @@ func handlePptxTextShape(doc *DoclingDocument, sh *pptxShape, group RefItem, sli
 	}
 }
 
-// handlePptxOfficeObject 把 SmartArt、艺术字与 OLE 对象转换为 PictureItem。
+// handlePptxOfficeObject 把 SmartArt、艺术字与 OLE 对象转换为 pictureNode。
 // SmartArt 文本从 diagramData 关系部件提取；OLE 仅保留程序、关系和目标，
 // 从不执行嵌入内容。
-func handlePptxOfficeObject(doc *DoclingDocument, sh *pptxShape, group RefItem, slideInd int64, slideW, slideH float64, diagramTargets, oleTargets map[string]string, reader *zip.Reader) {
+func handlePptxOfficeObject(doc *layoutBuilder, sh *pptxShape, group nodeRef, slideInd int64, slideW, slideH float64, diagramTargets, oleTargets map[string]string, reader *zip.Reader) {
 	if sh.officeObject == nil {
 		return
 	}
@@ -907,7 +915,7 @@ func handlePptxOfficeObject(doc *DoclingDocument, sh *pptxShape, group RefItem, 
 // num_rows/num_cols 按含跨列的全尺寸声明；空文本 cell 丢弃不产 cell；
 // 首行 column_header；全空表格不建；prov 的 charspan 为 [0,0]。
 // vMerge 跨行延续格无独立文本，经空文本丢弃规则自然滤除。
-func handlePptxTableShape(doc *DoclingDocument, sh *pptxShape, group RefItem, slideInd int64, slideW, slideH float64, chartTargets map[string]string, reader *zip.Reader) {
+func handlePptxTableShape(doc *layoutBuilder, sh *pptxShape, group nodeRef, slideInd int64, slideW, slideH float64, chartTargets map[string]string, reader *zip.Reader) {
 	if sh.table == nil {
 		// 图表 graphicFrame 复用共享 OOXML 图表解析器，锚点沿用 frame 几何。
 		if target, ok := chartTargets[sh.chartRID]; ok {
@@ -916,7 +924,7 @@ func handlePptxTableShape(doc *DoclingDocument, sh *pptxShape, group RefItem, sl
 		}
 		return
 	}
-	var cells []DoclingTableCell
+	var cells []TableCell
 	numRows := int64(len(sh.table.rows))
 	numCols := int64(0)
 	for r, row := range sh.table.rows {
@@ -932,7 +940,7 @@ func handlePptxTableShape(doc *DoclingDocument, sh *pptxShape, group RefItem, sl
 		colIdx := int64(0)
 		for _, c := range row {
 			if strings.TrimSpace(c.text) != "" {
-				cells = append(cells, DoclingTableCell{
+				cells = append(cells, TableCell{
 					Text:              c.text,
 					RowSpan:           c.rowSpan,
 					ColSpan:           c.colSpan,
@@ -958,7 +966,7 @@ func handlePptxTableShape(doc *DoclingDocument, sh *pptxShape, group RefItem, sl
 // 经 slide 关系表定位 notesSlide 部件，取 body 占位符文本（对齐
 // notes_text_frame 语义），产出普通 text 元素挂 slide 分组；
 // prov bbox 全 0（源码行为），charspan=[0, 文本长度]。
-func handlePptxNotes(doc *DoclingDocument, reader *zip.Reader, slidePath string, group RefItem, slideInd int64) {
+func handlePptxNotes(doc *layoutBuilder, reader *zip.Reader, slidePath string, group nodeRef, slideInd int64) {
 	// slide 关系文件：ppt/slides/_rels/slideN.xml.rels，Target 相对 slide 所在目录解析
 	dir, name := path.Split(slidePath)
 	relsXML, ok := readPptxZipFile(reader, path.Join(dir, "_rels", name+".rels"))
@@ -985,12 +993,12 @@ func handlePptxNotes(doc *DoclingDocument, reader *zip.Reader, slidePath string,
 	if strings.TrimSpace(notesText) == "" {
 		return
 	}
-	prov := ProvenanceItem{
+	prov := sourcePosition{
 		PageNo:   slideInd + 1,
-		BBox:     &DoclingBBox{},
+		BBox:     &SourceBox{},
 		CharSpan: [2]int64{0, int64(utf8.RuneCountInString(notesText))},
 	}
-	ref := doc.AddText(LabelText, notesText, []ProvenanceItem{prov}, &group)
+	ref := doc.AddText(LabelText, notesText, []sourcePosition{prov}, &group)
 	doc.Texts[ref.Idx].ContentLayer = LayerNotes
 }
 
@@ -1013,7 +1021,7 @@ type pptxComment struct {
 
 // handlePptxComments 把幻灯片批注写入 NOTES 层，并把最近正文项的 comments
 // 字段指向该批注。找不到正文目标时仍保留批注文本，避免协作信息丢失。
-func handlePptxComments(doc *DoclingDocument, reader *zip.Reader, slidePath string, group RefItem, slideInd int64, slideRelsXML []byte, authors map[string]officeCommentAuthor) {
+func handlePptxComments(doc *layoutBuilder, reader *zip.Reader, slidePath string, group nodeRef, slideInd int64, slideRelsXML []byte, authors map[string]officeCommentAuthor) {
 	targets := parseOOXMLRelationships(slideRelsXML, "/comments", path.Dir(slidePath))
 	for _, commentsPath := range targets {
 		commentsXML, ok := readPptxZipFile(reader, commentsPath)
@@ -1033,22 +1041,22 @@ func handlePptxComments(doc *DoclingDocument, reader *zip.Reader, slidePath stri
 				continue
 			}
 			target := nearestPptxCommentTarget(doc, slideInd+1, comment.x, comment.y, comment.hasPos)
-			bbox := &DoclingBBox{CoordOrigin: CoordOriginBottomLeft}
+			bbox := &SourceBox{CoordOrigin: CoordOriginBottomLeft}
 			if comment.hasPos {
 				bbox.L, bbox.T, bbox.R, bbox.B = comment.x, comment.y, comment.x, comment.y
 			}
-			prov := []ProvenanceItem{{
+			prov := []sourcePosition{{
 				PageNo:   slideInd + 1,
 				BBox:     bbox,
 				CharSpan: [2]int64{0, int64(utf8.RuneCountInString(comment.text))},
 			}}
-			commentRef := doc.AddText(LabelText, comment.text, prov, &group)
-			doc.Texts[commentRef.Idx].ContentLayer = LayerNotes
-			doc.Texts[commentRef.Idx].Meta = officeCommentMeta(officeCommentData{
+			noteRef := doc.AddText(LabelText, comment.text, prov, &group)
+			doc.Texts[noteRef.Idx].ContentLayer = LayerNotes
+			doc.Texts[noteRef.Idx].Comment = &officeCommentData{
 				ID: comment.id, Author: comment.author, Created: comment.created,
-			})
+			}
 			if target != nil {
-				appendPptxCommentRef(doc, *target, FineRef{RefItem: commentRef})
+				appendPptxCommentRef(doc, *target, commentRef{nodeRef: noteRef})
 			}
 		}
 	}
@@ -1248,24 +1256,23 @@ func makePptxModernComment(item pptxModernCommentXML, parentID string, authors m
 }
 
 // appendPptxModernComments 把现代批注根节点与回复统一挂到 comment_section。
-func appendPptxModernComments(doc *DoclingDocument, comments []pptxComment, slideGroup RefItem, slideInd int64) {
-	groups := map[string]RefItem{}
+func appendPptxModernComments(doc *layoutBuilder, comments []pptxComment, slideGroup nodeRef, slideInd int64) {
+	groups := map[string]nodeRef{}
 	for _, comment := range comments {
 		if comment.parentID != "" {
 			continue
 		}
-		group := GroupItem{
-			Parent: &slideGroup, Children: []RefItem{}, ContentLayer: LayerNotes,
+		group := groupNode{
+			Parent: &slideGroup, Children: []nodeRef{}, ContentLayer: LayerNotes,
 			Label: GroupLabelCommentSection, Name: "comment-slide" + strconv.FormatInt(slideInd+1, 10) + "-" + comment.id,
-			Meta: officeCommentMeta(officeCommentData{
+			Comment: &officeCommentData{
 				ID: comment.id, Author: comment.author, Created: comment.created, Status: comment.status,
 				Resolved: comment.resolved, AssignedTo: comment.assignedTo, StartDate: comment.startDate,
 				DueDate: comment.dueDate, Completion: comment.completion, Title: comment.title,
-			}),
+			},
 		}
 		doc.Groups = append(doc.Groups, group)
-		groupRef := RefItem{Kind: refGroups, Idx: int64(len(doc.Groups) - 1)}
-		doc.Groups[groupRef.Idx].SelfRef = groupRef.String()
+		groupRef := nodeRef{Kind: refGroups, Idx: int64(len(doc.Groups) - 1)}
 		doc.appendChild(&slideGroup, groupRef)
 		groups[comment.id] = groupRef
 	}
@@ -1278,36 +1285,36 @@ func appendPptxModernComments(doc *DoclingDocument, comments []pptxComment, slid
 		if !ok {
 			continue
 		}
-		bbox := &DoclingBBox{CoordOrigin: CoordOriginBottomLeft}
+		bbox := &SourceBox{CoordOrigin: CoordOriginBottomLeft}
 		if comment.hasPos {
 			bbox.L, bbox.T, bbox.R, bbox.B = comment.x, comment.y, comment.x, comment.y
 		}
-		prov := []ProvenanceItem{{
+		prov := []sourcePosition{{
 			PageNo: slideInd + 1, BBox: bbox,
 			CharSpan: [2]int64{0, int64(utf8.RuneCountInString(comment.text))},
 		}}
 		noteRef := doc.AddText(LabelText, comment.text, prov, &groupRef)
 		doc.Texts[noteRef.Idx].ContentLayer = LayerNotes
-		doc.Texts[noteRef.Idx].Meta = officeCommentMeta(officeCommentData{
+		doc.Texts[noteRef.Idx].Comment = &officeCommentData{
 			ID: comment.id, ParentID: comment.parentID, Author: comment.author,
 			Created: comment.created, Status: comment.status, Resolved: comment.resolved,
 			AssignedTo: comment.assignedTo, StartDate: comment.startDate, DueDate: comment.dueDate,
 			Completion: comment.completion, Title: comment.title,
-		})
+		}
 		if comment.parentID == "" {
 			target := nearestPptxCommentTarget(doc, slideInd+1, comment.x, comment.y, comment.hasPos)
 			if target != nil {
-				appendPptxCommentRef(doc, *target, FineRef{RefItem: groupRef})
+				appendPptxCommentRef(doc, *target, commentRef{nodeRef: groupRef})
 			}
 		}
 	}
 }
 
 // nearestPptxCommentTarget 按批注锚点与正文项 bbox 中心距离选择最近目标。
-func nearestPptxCommentTarget(doc *DoclingDocument, pageNo int64, x, y float64, hasPos bool) *RefItem {
+func nearestPptxCommentTarget(doc *layoutBuilder, pageNo int64, x, y float64, hasPos bool) *nodeRef {
 	bestDistance := float64(1 << 62)
-	var best *RefItem
-	consider := func(ref RefItem, layer ContentLayer, prov []ProvenanceItem) {
+	var best *nodeRef
+	consider := func(ref nodeRef, layer ContentLayer, prov []sourcePosition) {
 		if layer != LayerBody || len(prov) == 0 || prov[0].PageNo != pageNo || prov[0].BBox == nil {
 			return
 		}
@@ -1325,19 +1332,19 @@ func nearestPptxCommentTarget(doc *DoclingDocument, pageNo int64, x, y float64, 
 		}
 	}
 	for i := range doc.Texts {
-		consider(RefItem{Kind: refTexts, Idx: int64(i)}, doc.Texts[i].ContentLayer, doc.Texts[i].Prov)
+		consider(nodeRef{Kind: refTexts, Idx: int64(i)}, doc.Texts[i].ContentLayer, doc.Texts[i].Prov)
 	}
 	for i := range doc.Tables {
-		consider(RefItem{Kind: refTables, Idx: int64(i)}, doc.Tables[i].ContentLayer, doc.Tables[i].Prov)
+		consider(nodeRef{Kind: refTables, Idx: int64(i)}, doc.Tables[i].ContentLayer, doc.Tables[i].Prov)
 	}
 	for i := range doc.Pictures {
-		consider(RefItem{Kind: refPictures, Idx: int64(i)}, doc.Pictures[i].ContentLayer, doc.Pictures[i].Prov)
+		consider(nodeRef{Kind: refPictures, Idx: int64(i)}, doc.Pictures[i].ContentLayer, doc.Pictures[i].Prov)
 	}
 	return best
 }
 
 // appendPptxCommentRef 把批注引用写入支持 comments 字段的 DocItem。
-func appendPptxCommentRef(doc *DoclingDocument, target RefItem, comment FineRef) {
+func appendPptxCommentRef(doc *layoutBuilder, target nodeRef, comment commentRef) {
 	switch target.Kind {
 	case refTexts:
 		doc.Texts[target.Idx].Comments = append(doc.Texts[target.Idx].Comments, comment)
@@ -1374,15 +1381,15 @@ func pptxAllParaText(sh *pptxShape) string {
 // 有几何时 bbox=[l,t,l+w,t+h]（EMU 原始值），否则回退整页 (0,0,slideW,slideH)；
 // 坐标原点 BOTTOMLEFT（pptx 页面坐标自底向上）；页号 1 起；
 // charspan=[0,textLen]，表格/图片传 0 即 [0,0]。
-func makePptxProv(hasGeom bool, left, top, width, height float64, slideInd, textLen int64, slideW, slideH float64) []ProvenanceItem {
+func makePptxProv(hasGeom bool, left, top, width, height float64, slideInd, textLen int64, slideW, slideH float64) []sourcePosition {
 	l, t, r, b := 0.0, 0.0, slideW, slideH
 	if hasGeom {
 		l, t = left, top
 		r, b = left+width, top+height
 	}
-	return []ProvenanceItem{{
+	return []sourcePosition{{
 		PageNo:   slideInd + 1,
-		BBox:     &DoclingBBox{L: l, T: t, R: r, B: b, CoordOrigin: CoordOriginBottomLeft},
+		BBox:     &SourceBox{L: l, T: t, R: r, B: b, CoordOrigin: CoordOriginBottomLeft},
 		CharSpan: [2]int64{0, textLen},
 	}}
 }

@@ -1,6 +1,6 @@
 // pdf_security_test.go 覆盖 PDF 文件、页数和结构资源边界，以及统一入口
 // 对限制配置的透传；所有超限必须返回可由 errors.Is 稳定识别的错误。
-package docling
+package cooldoc
 
 import (
 	"bytes"
@@ -83,7 +83,7 @@ func TestPDFCPULimitErrorClassification(t *testing.T) {
 	}
 }
 
-// TestPDFCPUConfigurationLimits 验证 Docling 固定维护的底层限制不会随
+// TestPDFCPUConfigurationLimits 验证 CoolDoc 固定维护的底层限制不会随
 // pdfcpu 默认值变化而放宽。
 func TestPDFCPUConfigurationLimits(t *testing.T) {
 	limits := newPDFCPUConfiguration().Limits
@@ -96,7 +96,7 @@ func TestPDFCPUConfigurationLimits(t *testing.T) {
 	}
 }
 
-// TestPDFCPURejectsOversizedXRef 验证 Docling 配置能让 pdfcpu 在 xref
+// TestPDFCPURejectsOversizedXRef 验证 CoolDoc 配置能让 pdfcpu 在 xref
 // stream 声明巨大 /Size 时先拒绝，且错误可被资源限制分类器识别。
 func TestPDFCPURejectsOversizedXRef(t *testing.T) {
 	stream := pdfcputypes.StreamDict{Dict: pdfcputypes.Dict{

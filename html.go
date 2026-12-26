@@ -1,8 +1,8 @@
-// html.go 把 HTML 文档解析为 DoclingDocument，是 docling 通用组件的 HTML 后端。
+// html.go 把 HTML 文档解析为 Document，是 cooldoc 通用组件的 HTML 后端。
 // 块级标签分发、平铺标题、列表/表格/代码块/图片语义、<br> 哨兵换行与
-// 隐藏元素过滤均复刻 docling 的 html_backend.py；
+// 隐藏元素过滤均复刻 Docling 的 html_backend.py；
 // 图片占位和首标题前 furniture 分层对齐 Docling HTML 后端；prov 全空不生成。
-package docling
+package cooldoc
 
 import (
 	"bytes"
@@ -14,7 +14,7 @@ import (
 	"golang.org/x/net/html"
 )
 
-// htmlBrSentinel <br> 哨兵字符（Unicode 私有区）：复刻 docling 用哨兵区分
+// htmlBrSentinel <br> 哨兵字符（Unicode 私有区）：复刻 Docling 用哨兵区分
 // 显式换行与源码换行的做法——单个哨兵表示段内换行，连续两个及以上表示分段。
 const htmlBrSentinel = "\ue000"
 
@@ -39,22 +39,24 @@ var htmlInlineTags = map[string]bool{
 // htmlDisplayNoneRe 内联样式中 display:none 的匹配（隐藏元素判定之一）。
 var htmlDisplayNoneRe = regexp.MustCompile(`(?i)display\s*:\s*none`)
 
-// htmlNewlineSpacesRe 压缩换行符两侧空格（对齐 docling 的 " *\n *" → "\n" 清洗）。
+// htmlNewlineSpacesRe 压缩换行符两侧空格（对齐 Docling 的 " *\n *" → "\n" 清洗）。
 var htmlNewlineSpacesRe = regexp.MustCompile(` *\n *`)
 
 // htmlLeadingIntRe 提取属性值开头连续数字（colspan/rowspan 解析容错）。
 var htmlLeadingIntRe = regexp.MustCompile(`^\d+`)
 
-// ParseHTML 解析 HTML 为 DoclingDocument（复刻 docling html_backend 语义）。
+// ParseHTML 解析 HTML 为 Document（复刻 Docling html_backend 语义）。
 // html 解析器自容错，畸形输入不报错；空输入或无有效内容时返回元素为空的文档。
-func ParseHTML(data []byte) (*DoclingDocument, error) {
-	doc := NewDoclingDocument("html")
+func ParseHTML(data []byte) (*Document, error) { return finishLayout(buildHTML(data)) }
+
+func buildHTML(data []byte) (*layoutBuilder, error) {
+	doc := newLayout("html")
 	if strings.TrimSpace(string(data)) == "" {
 		return doc, nil
 	}
 	root, err := html.Parse(bytes.NewReader(data))
 	if err != nil {
-		return nil, fmt.Errorf("docling: 解析 html 失败: %w", err)
+		return nil, fmt.Errorf("cooldoc: 解析 html 失败: %w", err)
 	}
 	body := htmlFindElement(root, "body")
 	if body == nil {
@@ -73,9 +75,9 @@ func ParseHTML(data []byte) (*DoclingDocument, error) {
 	return doc, nil
 }
 
-// htmlParser HTML 遍历状态：标题按官方协议平铺，首个标题前的块挂 furniture。
+// htmlParser HTML 遍历状态：标题平铺，首个标题前的块挂 furniture。
 type htmlParser struct {
-	doc                *DoclingDocument
+	doc                *layoutBuilder
 	hasDocumentHeading bool
 	seenHeading        bool
 }
@@ -89,7 +91,7 @@ type htmlInlineBuf struct {
 	hasFormatting bool
 }
 
-// addText 追加折叠空白后的文本片段；两侧均非空时按 docling
+// addText 追加折叠空白后的文本片段；两侧均非空时按 Docling
 // simplify_text_elements 的分隔语义补一个空格。
 func (b *htmlInlineBuf) addText(s string) {
 	if s == "" {
@@ -107,7 +109,7 @@ func (b *htmlInlineBuf) addBR() {
 }
 
 // nearestHeadingParent 在首标题之前返回 furniture，之后标题与正文均平铺到 body。
-func (p *htmlParser) nearestHeadingParent() *RefItem {
+func (p *htmlParser) nearestHeadingParent() *nodeRef {
 	if p.hasDocumentHeading && !p.seenHeading {
 		ref := p.doc.furnitureRef()
 		return &ref
@@ -117,7 +119,7 @@ func (p *htmlParser) nearestHeadingParent() *RefItem {
 
 // walk 遍历块级上下文的子节点：行内文本进缓冲，块级标签在缓冲冲刷后分发处理，
 // 复刻 html_backend _walk 的"只在块边界产出文本节点"语义。
-func (p *htmlParser) walk(n *html.Node, parent *RefItem) {
+func (p *htmlParser) walk(n *html.Node, parent *nodeRef) {
 	buf := &htmlInlineBuf{}
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		switch {
@@ -205,7 +207,7 @@ func (p *htmlParser) collectChildrenInline(n *html.Node, buf *htmlInlineBuf) {
 // flushInline 把行内缓冲按 <br> 规则切分产出 text 元素：单个哨兵为段内换行，
 // 连续两个以上为分段；段落整体的首个链接目标写入 Hyperlink。
 // parent 为 nil 时挂最近的标题父节点（对齐 markdown.go 的标题父挂接模式）。
-func (p *htmlParser) flushInline(buf *htmlInlineBuf, parent *RefItem) {
+func (p *htmlParser) flushInline(buf *htmlInlineBuf, parent *nodeRef) {
 	if parent == nil {
 		parent = p.nearestHeadingParent()
 	}
@@ -244,7 +246,7 @@ func splitByHtmlBR(s string) []string {
 
 // handleBlock 块级标签分发（对齐 html_backend _handle_block 的分支结构）。
 // parent 为 nil 时取最近的标题父节点：顶层块的挂接跟随当前标题栈。
-func (p *htmlParser) handleBlock(n *html.Node, parent *RefItem) {
+func (p *htmlParser) handleBlock(n *html.Node, parent *nodeRef) {
 	if parent == nil {
 		parent = p.nearestHeadingParent()
 	}
@@ -272,7 +274,7 @@ func (p *htmlParser) handleBlock(n *html.Node, parent *RefItem) {
 
 // handleHeading 处理 h1-h6：h1 产出 title 并清空层级栈（开启新文档级章节），
 // h2-h6 产出 section_header（TextLevel 保持原始级别）；标题作为后续内容父节点。
-func (p *htmlParser) handleHeading(n *html.Node, _ *RefItem) {
+func (p *htmlParser) handleHeading(n *html.Node, _ *nodeRef) {
 	buf := &htmlInlineBuf{}
 	p.collectInline(n, buf)
 	// 标题为单行语义：哨兵换行折叠为空格
@@ -293,7 +295,7 @@ func (p *htmlParser) handleHeading(n *html.Node, _ *RefItem) {
 
 // handleParagraph 处理 p/address/summary：行内文本按 <br> 规则切分产出
 // text 元素，段内嵌套 img 的 alt 兜底产出 caption 文本。
-func (p *htmlParser) handleParagraph(n *html.Node, parent *RefItem) {
+func (p *htmlParser) handleParagraph(n *html.Node, parent *nodeRef) {
 	buf := &htmlInlineBuf{}
 	p.collectInline(n, buf)
 	p.flushInline(buf, parent)
@@ -302,7 +304,7 @@ func (p *htmlParser) handleParagraph(n *html.Node, parent *RefItem) {
 
 // emitNestedImages 产出块元素子树内 img 的 alt 文本（跳过嵌套表格/图片容器，
 // 避免与其各自分支重复产出）。
-func (p *htmlParser) emitNestedImages(n *html.Node, parent *RefItem) {
+func (p *htmlParser) emitNestedImages(n *html.Node, parent *nodeRef) {
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type != html.ElementNode || htmlIsSuppressed(c) {
 			continue
@@ -318,8 +320,8 @@ func (p *htmlParser) emitNestedImages(n *html.Node, parent *RefItem) {
 	}
 }
 
-// emitImageAlt 为 img 产出 PictureItem 占位，alt 作为 captions 引用。
-func (p *htmlParser) emitImageAlt(n *html.Node, parent *RefItem) {
+// emitImageAlt 为 img 产出 pictureNode 占位，alt 作为 captions 引用。
+func (p *htmlParser) emitImageAlt(n *html.Node, parent *nodeRef) {
 	alt := strings.TrimSpace(htmlAttr(n, "alt"))
 	if parent == nil {
 		parent = p.nearestHeadingParent()
@@ -329,7 +331,7 @@ func (p *htmlParser) emitImageAlt(n *html.Node, parent *RefItem) {
 
 // handlePre 处理 pre 代码块：保留换行提取文本，语言从 class 的
 // language-xxx / lang-xxx 前缀提取。
-func (p *htmlParser) handlePre(n *html.Node, parent *RefItem) {
+func (p *htmlParser) handlePre(n *html.Node, parent *nodeRef) {
 	code := strings.TrimSpace(htmlPreText(n))
 	if code == "" {
 		return
@@ -394,7 +396,7 @@ func htmlCodeLanguage(pre *html.Node) string {
 // handleList 处理 ul/ol：建 list 分组后逐项产出 list_item，列表项内的
 // 嵌套列表挂到该列表项下（对齐 html_backend 的列表项上下文）；ol 产出
 // "N." 有序编号标记（start 属性修正起点）。
-func (p *htmlParser) handleList(n *html.Node, parent *RefItem) {
+func (p *htmlParser) handleList(n *html.Node, parent *nodeRef) {
 	ordered := n.Data == "ol"
 	name := "list"
 	start := 1
@@ -493,9 +495,9 @@ func htmlListItemText(li *html.Node) string {
 }
 
 // handleDescList 处理 dl：dt/dd 均简化为普通 text 元素挂列表分组
-// （docling 的 dt 加粗与 descriptions 子分组在 Go 协议无对应字段，
+// （Docling 的 dt 加粗与 descriptions 子分组在 Go 协议无对应字段，
 // 按任务约定简化），项内嵌套列表挂到对应项。
-func (p *htmlParser) handleDescList(n *html.Node, parent *RefItem) {
+func (p *htmlParser) handleDescList(n *html.Node, parent *nodeRef) {
 	group := p.doc.AddListGroup("description list", parent)
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type != html.ElementNode || htmlIsSuppressed(c) {
@@ -518,7 +520,7 @@ func (p *htmlParser) handleDescList(n *html.Node, parent *RefItem) {
 }
 
 // handleFigure 处理 figure：img 产出图片占位，figcaption 优先、alt 兜底。
-func (p *htmlParser) handleFigure(n *html.Node, parent *RefItem) {
+func (p *htmlParser) handleFigure(n *html.Node, parent *nodeRef) {
 	caption := ""
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type == html.ElementNode && c.Data == "figcaption" && !htmlIsSuppressed(c) {
@@ -541,11 +543,11 @@ func (p *htmlParser) handleFigure(n *html.Node, parent *RefItem) {
 	addPicturePlaceholder(p.doc, htmlAttr(img, "src"), strings.TrimSpace(caption), parent)
 }
 
-// handleTable 处理 table：thead/tbody 解包（tfoot 内行按 docling recursive=False
+// handleTable 处理 table：thead/tbody 解包（tfoot 内行按 Docling recursive=False
 // 的行为不参与）、不递归嵌套表；行内无 td 则该行标记 column_header，数据行中的
 // th 单元格标记 row_header；colspan/rowspan 转单元格跨度（start 闭 end 开），
 // 已占格跳过。单元格定位逻辑逐条对齐 html_backend parse_table_data。
-func (p *htmlParser) handleTable(n *html.Node, parent *RefItem) {
+func (p *htmlParser) handleTable(n *html.Node, parent *nodeRef) {
 	rows := htmlTableRows(n)
 	// 先算行列规模：row_header 行（全 th 且跨多行）不计入行数，colspan 计入列数
 	numRows, numCols := 0, 0
@@ -572,7 +574,7 @@ func (p *htmlParser) handleTable(n *html.Node, parent *RefItem) {
 	for i := range occupied {
 		occupied[i] = make([]bool, numCols)
 	}
-	cells := make([]DoclingTableCell, 0, numRows*numCols)
+	cells := make([]TableCell, 0, numRows*numCols)
 	richCells := make([]htmlInlineBuf, 0, numRows*numCols)
 	rowIdx, startRowSpan := -1, 0
 	for _, row := range rows {
@@ -612,7 +614,7 @@ func (p *htmlParser) handleTable(n *html.Node, parent *RefItem) {
 					}
 				}
 			}
-			cells = append(cells, DoclingTableCell{
+			cells = append(cells, TableCell{
 				Text:              text,
 				RowSpan:           int64(rowSpan),
 				ColSpan:           int64(colSpan),
@@ -633,10 +635,10 @@ func (p *htmlParser) handleTable(n *html.Node, parent *RefItem) {
 			continue
 		}
 		text := p.doc.Tables[tableRef.Idx].Data.TableCells[index].Text
-		textRef := RefItem{Kind: refTexts, Idx: int64(len(p.doc.Texts))}
-		item := TextItem{
-			SelfRef: textRef.String(), Parent: &tableRef, Children: []RefItem{},
-			ContentLayer: LayerBody, Label: LabelText, Prov: []ProvenanceItem{},
+		textRef := nodeRef{Kind: refTexts, Idx: int64(len(p.doc.Texts))}
+		item := textNode{
+			Parent: &tableRef, Children: []nodeRef{},
+			ContentLayer: LayerBody, Label: LabelText, Prov: []sourcePosition{},
 			Orig: text, Text: text, Hyperlink: rich.hyperlink,
 		}
 		if rich.hasFormatting {
@@ -644,12 +646,12 @@ func (p *htmlParser) handleTable(n *html.Node, parent *RefItem) {
 			item.Formatting = &formatting
 		}
 		p.doc.Texts = append(p.doc.Texts, item)
-		p.doc.Tables[tableRef.Idx].Data.TableCells[index].Ref = &textRef
+		p.doc.Tables[tableRef.Idx].Data.TableCells[index].ref = &textRef
 	}
 }
 
 // htmlTableRows 收集表格数据行：table 直接子级的 tr，加上 thead/tbody
-// 直接子级的 tr（模拟 docling 的 thead/tbody unwrap）。
+// 直接子级的 tr（模拟 Docling 的 thead/tbody unwrap）。
 func htmlTableRows(table *html.Node) []*html.Node {
 	var rows []*html.Node
 	for c := table.FirstChild; c != nil; c = c.NextSibling {
@@ -797,7 +799,7 @@ func htmlElementText(n *html.Node) string {
 
 // setTreeContentLayer 把指定根引用的完整子树设置为同一内容层。用于 HTML
 // 首标题前内容：节点在构建时已挂 furniture，此处统一修正节点层与说明引用。
-func setTreeContentLayer(doc *DoclingDocument, refs []RefItem, layer ContentLayer) {
+func setTreeContentLayer(doc *layoutBuilder, refs []nodeRef, layer ContentLayer) {
 	for _, ref := range refs {
 		switch ref.Kind {
 		case refTexts:
@@ -811,8 +813,8 @@ func setTreeContentLayer(doc *DoclingDocument, refs []RefItem, layer ContentLaye
 				setTreeContentLayer(doc, doc.Tables[ref.Idx].Captions, layer)
 				if doc.Tables[ref.Idx].Data != nil {
 					for _, cell := range doc.Tables[ref.Idx].Data.TableCells {
-						if cell.Ref != nil {
-							setTreeContentLayer(doc, []RefItem{*cell.Ref}, layer)
+						if cell.ref != nil {
+							setTreeContentLayer(doc, []nodeRef{*cell.ref}, layer)
 						}
 					}
 				}
@@ -874,7 +876,7 @@ func htmlClassList(n *html.Node) []string {
 }
 
 // htmlCollapseSpaces 折叠文本片段内空白为单个空格并去首尾（对齐 HTML 规范的
-// 源码换行折叠行为；docling 用 " ".join(text.split()) 实现）。
+// 源码换行折叠行为；Docling 用 " ".join(text.split()) 实现）。
 func htmlCollapseSpaces(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }

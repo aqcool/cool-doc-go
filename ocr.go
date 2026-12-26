@@ -1,8 +1,8 @@
 // ocr.go 定义 PDF 解析的外部 OCR 钩子能力：扫描件页与高乱码页可回调
 // 调用方注入的识别实现（如大模型视觉识别服务），识别结果以
-// Markdown 结构化子文档并入主文档——docling 本身不引入任何 OCR
+// Markdown 结构化子文档并入主文档——cooldoc 本身不引入任何 OCR
 // 引擎或渲染依赖，识别完全由调用方决定。
-package docling
+package cooldoc
 
 import (
 	"bytes"
@@ -39,8 +39,8 @@ type OCRRequest struct {
 	MIMEType           string // MIMEType 是原文件 MIME。
 	Filename           string // Filename 是原文件名。
 	Data               []byte // Data 是原始文件字节，作为现有调用方兼容字段保留。
-	PageData           []byte // PageData 是 Docling 安全抽取的单页 PDF；图片输入为空。
-	ExistingText       string // ExistingText 是 Go Docling 或 Poppler 已提取的页面文本。
+	PageData           []byte // PageData 是 CoolDoc 安全抽取的单页 PDF；图片输入为空。
+	ExistingText       string // ExistingText 是 CoolDoc 或 Poppler 已提取的页面文本。
 	Attempt            int    // Attempt 是从 1 开始的本页调用次数。
 	ValidationFeedback string // ValidationFeedback 是前一次失败的纠错提示，首次为空。
 }
@@ -255,7 +255,7 @@ func isMarkdownTableSeparatorLine(line string) bool {
 }
 
 // ParsePDFWithOptions 解析 PDF 并支持外部 OCR 钩子（能力全集入口）；
-// ParsePDF 等价于 ParsePDFWithOptions(data, PDFOptions{})。
+// ParsePDF 等价于 buildPDFWithOptions(data, PDFOptions{})。
 //
 // 触发时机（逐页）：
 //   - 无字符内容的扫描兜底页（GetPlainText 亦为空）→ 调 hook；
@@ -264,7 +264,11 @@ func isMarkdownTableSeparatorLine(line string) bool {
 // hook 成功且返回非空文本时，识别文本经 ParseMarkdown 转为结构化子文档，
 // 按页序并入主文档（元素 prov 标注实际页号）；失败或未设置钩子时维持
 // 原有行为（扫描页无内容、乱码页保留原文本）。
-func ParsePDFWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) {
+func ParsePDFWithOptions(data []byte, opt PDFOptions) (*Document, error) {
+	return finishLayout(buildPDFWithOptions(data, opt))
+}
+
+func buildPDFWithOptions(data []byte, opt PDFOptions) (*layoutBuilder, error) {
 	runtime, err := newPDFRuntime(data, opt.Limits)
 	if err != nil {
 		return nil, err
@@ -273,11 +277,12 @@ func ParsePDFWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) 
 	if err != nil {
 		return nil, err
 	}
-	doc := NewDoclingDocument("pdf")
+	doc := newLayout("pdf")
 	pageCount := reader.NumPage()
 	// 文档级元数据尽力填充：PDF 仅可靠取到页数（标题/作者需解析 Info 字典，
 	// 取不到不填）。
-	doc.Meta = &DocMeta{PageCount: pageCount}
+	doc.Meta = &sourceMeta{PageCount: pageCount}
+	doc.Pages = make([]Page, pageCount)
 	imagePlacementsByPage := make(map[int64][]pdfImagePlacement, pageCount)
 	pageGeometries := make(map[int]pdfPageGeometry, pageCount)
 	for i := 1; i <= pageCount; i++ {
@@ -315,6 +320,7 @@ func ParsePDFWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) 
 		}
 		width, height := geometry.width, geometry.height
 		doc.AddPage(int64(i), width, height)
+		doc.Pages[i-1].Rotation = geometry.rotation
 		lines := normalizePDFLinesGeometry(assemblePDFPageLines(page, int64(i-1)), geometry)
 		// 对无坐标的恢复文本，明确的未解码字形也可触发 Poppler，
 		// 避免少量坏字被整页阈值掩盖。有坐标的页面沿用乱码率阈值。
@@ -361,7 +367,7 @@ func ParsePDFWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) 
 				if ocrText, ok := runOCR(opt, OCRRequest{
 					PageNo: int64(i), Data: data, PageData: runtime.singlePageData(i), ExistingText: pageText,
 				}); ok {
-					if sub, subErr := ParseMarkdown([]byte(ocrText)); subErr == nil &&
+					if sub, subErr := buildMarkdown([]byte(ocrText)); subErr == nil &&
 						len(sub.Texts)+len(sub.Tables) > 0 {
 						allLines = append(allLines, pdfLine{
 							PageIdx:  int64(i - 1),
@@ -399,8 +405,8 @@ func ParsePDFWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) 
 			allLines = preparePDFLinesForDocument(allLines)
 			allLines = mergePDFContinuationTables(allLines, doc.Pages)
 			allLines = mergePDFPictureLines(allLines, pictureLines)
-			buildPDFDoclingDocument(buildPDFBlocks(buildPDFElements(allLines)), doc)
-			if strings.TrimSpace(sanitizeText(doc.Text())) != "" || len(doc.Pictures) > 0 {
+			buildPDFLayout(buildPDFBlocks(buildPDFElements(allLines)), doc)
+			if doc.hasContent() || len(doc.Pictures) > 0 {
 				return doc, nil
 			}
 			return nil, fmt.Errorf("pdf content is empty")
@@ -408,7 +414,7 @@ func ParsePDFWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) 
 		// 即使没有文本层和 OCR，成功解码的内嵌图片本身也是有效结构，
 		// 先写入文档，后续 OCR 子文档继续追加且不会把图片导入判为失败。
 		if len(pictureLines) > 0 {
-			buildPDFDoclingDocument(buildPDFBlocks(buildPDFElements(pictureLines)), doc)
+			buildPDFLayout(buildPDFBlocks(buildPDFElements(pictureLines)), doc)
 		}
 		if !hasOCRHook(opt) {
 			if len(doc.Pictures) > 0 {
@@ -426,7 +432,7 @@ func ParsePDFWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) 
 			if !ok {
 				continue
 			}
-			if sub, subErr := ParseMarkdown([]byte(ocrText)); subErr == nil &&
+			if sub, subErr := buildMarkdown([]byte(ocrText)); subErr == nil &&
 				len(sub.Texts)+len(sub.Tables) > 0 {
 				mergeOCRSubDocument(doc, sub, int64(i))
 			}
@@ -443,9 +449,9 @@ func ParsePDFWithOptions(data []byte, opt PDFOptions) (*DoclingDocument, error) 
 	allLines = preparePDFLinesForDocument(allLines)
 	allLines = mergePDFContinuationTables(allLines, doc.Pages)
 	allLines = mergePDFPictureLines(allLines, pictureLines)
-	buildPDFDoclingDocument(buildPDFBlocks(buildPDFElements(allLines)), doc)
+	buildPDFLayout(buildPDFBlocks(buildPDFElements(allLines)), doc)
 	// 兜底语义保留：产物聚合纯文本为空（如正文全为空白字符）时视为解析失败
-	if strings.TrimSpace(sanitizeText(doc.Text())) == "" && len(doc.Pictures) == 0 {
+	if !doc.hasContent() && len(doc.Pictures) == 0 {
 		return nil, fmt.Errorf("pdf content is empty")
 	}
 	return doc, nil
@@ -466,7 +472,7 @@ func joinPDFLineText(lines []pdfLine) string {
 // 追加到主文档 body 末尾；子文档元素缺 prov 时补页级 prov（标注实际页号，
 // 保证简化后 PageIdx 正确）。引用偏移方案保留子文档全部内部结构
 // （标题层级树/列表分组/表格网格）。
-func mergeOCRSubDocument(doc *DoclingDocument, sub *DoclingDocument, pageNo int64) {
+func mergeOCRSubDocument(doc *layoutBuilder, sub *layoutBuilder, pageNo int64) {
 	if sub == nil || sub.Body == nil {
 		return
 	}
@@ -475,7 +481,7 @@ func mergeOCRSubDocument(doc *DoclingDocument, sub *DoclingDocument, pageNo int6
 	picOff := int64(len(doc.Pictures))
 	groupOff := int64(len(doc.Groups))
 	// offsetRef 把子文档引用平移到主文档索引空间。
-	offsetRef := func(r RefItem) RefItem {
+	offsetRef := func(r nodeRef) nodeRef {
 		switch r.Kind {
 		case refTexts:
 			r.Idx += textOff
@@ -492,35 +498,34 @@ func mergeOCRSubDocument(doc *DoclingDocument, sub *DoclingDocument, pageNo int6
 		}
 		return r
 	}
-	offsetRefPtr := func(r *RefItem) *RefItem {
+	offsetRefPtr := func(r *nodeRef) *nodeRef {
 		if r == nil {
 			return nil
 		}
 		out := offsetRef(*r)
 		return &out
 	}
-	offsetFineRefs := func(refs []FineRef) []FineRef {
+	offsetFineRefs := func(refs []commentRef) []commentRef {
 		for index := range refs {
-			refs[index].RefItem = offsetRef(refs[index].RefItem)
+			refs[index].nodeRef = offsetRef(refs[index].nodeRef)
 		}
 		return refs
 	}
-	appendProv := func(prov []ProvenanceItem) []ProvenanceItem {
+	appendProv := func(prov []sourcePosition) []sourcePosition {
 		if len(prov) > 0 {
 			return prov
 		}
 		if pageNo <= 0 {
-			return []ProvenanceItem{}
+			return []sourcePosition{}
 		}
-		return []ProvenanceItem{{PageNo: pageNo}}
+		return []sourcePosition{{PageNo: pageNo}}
 	}
 	for i := range sub.Texts {
 		t := sub.Texts[i]
-		t.SelfRef = fmt.Sprintf("#/texts/%d", textOff+int64(i))
 		t.Parent = offsetRefPtr(t.Parent)
 		t.Children = offsetRefList(t.Children, offsetRef)
 		t.Captions = offsetRefList(t.Captions, offsetRef)
-		t.References = offsetRefList(t.References, offsetRef)
+
 		t.Footnotes = offsetRefList(t.Footnotes, offsetRef)
 		t.Comments = offsetFineRefs(t.Comments)
 		t.Prov = appendProv(t.Prov)
@@ -528,16 +533,15 @@ func mergeOCRSubDocument(doc *DoclingDocument, sub *DoclingDocument, pageNo int6
 	}
 	for i := range sub.Tables {
 		tb := sub.Tables[i]
-		tb.SelfRef = fmt.Sprintf("#/tables/%d", tableOff+int64(i))
 		tb.Parent = offsetRefPtr(tb.Parent)
 		tb.Children = offsetRefList(tb.Children, offsetRef)
 		tb.Captions = offsetRefList(tb.Captions, offsetRef)
-		tb.References = offsetRefList(tb.References, offsetRef)
+
 		tb.Footnotes = offsetRefList(tb.Footnotes, offsetRef)
 		tb.Comments = offsetFineRefs(tb.Comments)
 		if tb.Data != nil {
 			for cellIndex := range tb.Data.TableCells {
-				tb.Data.TableCells[cellIndex].Ref = offsetRefPtr(tb.Data.TableCells[cellIndex].Ref)
+				tb.Data.TableCells[cellIndex].ref = offsetRefPtr(tb.Data.TableCells[cellIndex].ref)
 			}
 		}
 		tb.Prov = appendProv(tb.Prov)
@@ -545,11 +549,10 @@ func mergeOCRSubDocument(doc *DoclingDocument, sub *DoclingDocument, pageNo int6
 	}
 	for i := range sub.Pictures {
 		p := sub.Pictures[i]
-		p.SelfRef = fmt.Sprintf("#/pictures/%d", picOff+int64(i))
 		p.Parent = offsetRefPtr(p.Parent)
 		p.Children = offsetRefList(p.Children, offsetRef)
 		p.Captions = offsetRefList(p.Captions, offsetRef)
-		p.References = offsetRefList(p.References, offsetRef)
+
 		p.Footnotes = offsetRefList(p.Footnotes, offsetRef)
 		p.Comments = offsetFineRefs(p.Comments)
 		p.Prov = appendProv(p.Prov)
@@ -557,7 +560,6 @@ func mergeOCRSubDocument(doc *DoclingDocument, sub *DoclingDocument, pageNo int6
 	}
 	for i := range sub.Groups {
 		g := sub.Groups[i]
-		g.SelfRef = fmt.Sprintf("#/groups/%d", groupOff+int64(i))
 		g.Parent = offsetRefPtr(g.Parent)
 		g.Children = offsetRefList(g.Children, offsetRef)
 		doc.Groups = append(doc.Groups, g)
@@ -565,20 +567,19 @@ func mergeOCRSubDocument(doc *DoclingDocument, sub *DoclingDocument, pageNo int6
 	for _, c := range sub.Body.Children {
 		doc.Body.Children = append(doc.Body.Children, offsetRef(c))
 	}
-	// OCR 页面尺寸登记（子文档 pages 键即页号，通常为 "1"）
-	for k, p := range sub.Pages {
-		if _, exists := doc.Pages[k]; !exists {
-			doc.Pages[k] = p
+	for i, page := range sub.Pages {
+		if i >= len(doc.Pages) {
+			doc.Pages = append(doc.Pages, page)
 		}
 	}
 }
 
 // offsetRefList 引用列表批量平移。
-func offsetRefList(refs []RefItem, offset func(RefItem) RefItem) []RefItem {
+func offsetRefList(refs []nodeRef, offset func(nodeRef) nodeRef) []nodeRef {
 	if refs == nil {
 		return nil
 	}
-	out := make([]RefItem, 0, len(refs))
+	out := make([]nodeRef, 0, len(refs))
 	for _, r := range refs {
 		out = append(out, offset(r))
 	}

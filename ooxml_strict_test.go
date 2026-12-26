@@ -1,6 +1,6 @@
 // ooxml_strict_test.go 验证 Strict OOXML 命名空间在纯 Go 路径中统一
 // 归一化，确保 DOCX 公式、PPTX 幻灯片关系和 XLSX 工作表不会静默丢失。
-package docling
+package cooldoc
 
 import (
 	"archive/zip"
@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/unitedrhino/docling/internal/ooxml"
+	"github.com/aqcool/cool-doc-go/internal/ooxml"
 )
 
 // TestParseStrictOOXMLFormats 验证三种 Office Open XML 格式从 ISO Strict
@@ -32,7 +32,7 @@ func TestParseStrictOOXMLFormats(t *testing.T) {
 		// 当前 DOCX 语义把行内公式并入段落；这里验证 Strict 归一化没有
 		// 丢失正文和 OMML 转换结果，不改变既有行内公式协议。
 		if !strings.Contains(doc.Text(), "严格正文") || !strings.Contains(doc.Text(), `\frac{a}{b}`) {
-			t.Fatalf("strict docx content missing: text=%q items=%+v", doc.Text(), doc.Texts)
+			t.Fatalf("strict docx content missing: text=%q items=%+v", doc.Text(), doc.Blocks)
 		}
 	})
 
@@ -52,8 +52,8 @@ func TestParseStrictOOXMLFormats(t *testing.T) {
 		if err != nil {
 			t.Fatalf("parse strict xlsx: %v", err)
 		}
-		if len(doc.Tables) == 0 || !strings.Contains(doc.Text(), "温度") {
-			t.Fatalf("strict xlsx content missing: tables=%d text=%q", len(doc.Tables), doc.Text())
+		if countBlocks(doc, BlockTable) == 0 || !strings.Contains(doc.Text(), "温度") {
+			t.Fatalf("strict xlsx content missing: tables=%d text=%q", countBlocks(doc, BlockTable), doc.Text())
 		}
 	})
 }
@@ -65,7 +65,7 @@ func TestNormalizeStrictOOXMLPackageSafety(t *testing.T) {
 		data := mustZipEntriesForTest(t, map[string]string{
 			"_rels/.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>`,
 		})
-		got, err := ooxml.NormalizeStrictOOXMLPackage(data)
+		got, err := ooxml.NormalizeStrictOOXMLPackage(data, 0, 0)
 		if err != nil {
 			t.Fatalf("normalize transitional OOXML: %v", err)
 		}
@@ -79,7 +79,7 @@ func TestNormalizeStrictOOXMLPackageSafety(t *testing.T) {
 			"_rels/.rels":          `<Relationships xmlns="http://purl.oclc.org/ooxml/package/relationships"></Relationships>`,
 			"../word/document.xml": `<w:document xmlns:w="http://purl.oclc.org/ooxml/wordprocessingml/main"/>`,
 		})
-		if _, err := ooxml.NormalizeStrictOOXMLPackage(data); err == nil || !strings.Contains(err.Error(), "路径越界") {
+		if _, err := ooxml.NormalizeStrictOOXMLPackage(data, 0, 0); err == nil || !strings.Contains(err.Error(), "路径越界") {
 			t.Fatalf("strict zip-slip error = %v", err)
 		}
 	})

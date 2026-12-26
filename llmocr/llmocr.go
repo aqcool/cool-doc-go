@@ -1,7 +1,7 @@
-// Package llmocr 提供把任意 OpenAI 兼容多模态模型接入 docling 解析钩子的
+// Package llmocr 提供把任意 OpenAI 兼容多模态模型接入 cooldoc 解析钩子的
 // 适配层：OCRHook 负责扫描页/乱码页的逐字识别，PDFVisualHook 负责疑难页
 // 的结构化视觉识别。本包只定义"发请求"的最小抽象（LLMClient）与两个钩子
-// 构造器；结果校验（重试、乱码率、拒答、bbox 合法性）由 docling 库内置
+// 构造器；结果校验（重试、乱码率、拒答、bbox 合法性）由 cooldoc 库内置
 // 完成，本包不重复实现。
 package llmocr
 
@@ -31,7 +31,7 @@ type LLMClient interface {
 	Complete(ctx context.Context, req VisionRequest) (string, error)
 }
 
-// 默认提示词：与 docling 库的校验语义对齐（逐字输出、拒绝拒答、Markdown 结构）。
+// 默认提示词：与 cooldoc 库的校验语义对齐（逐字输出、拒绝拒答、Markdown 结构）。
 const (
 	// DefaultOCRSystemPrompt 是 OCR 识别的系统提示。
 	DefaultOCRSystemPrompt = "你是精确的文档识别引擎。只输出页面内容的 Markdown 表示：标题用 # 层级、表格用 GFM 管道表格、公式用 $...$ 或 $$...$$ LaTeX、列表保留层级。不总结、不解释、不改写、不添加 Markdown 代码围栏或任何说明文字。"

@@ -1,5 +1,5 @@
 // pdf_table_test.go 验证 PDF 坐标表格识别的网格恢复、正文去重和保守误判边界。
-package docling
+package cooldoc
 
 import (
 	"strings"
@@ -171,7 +171,7 @@ func TestDetectPDFSparseTablesRejectsThreeColumnProse(t *testing.T) {
 }
 
 // TestMergePDFContinuationTablesJoinsRepeatedHeader 验证跨页续表在列锚和
-// 重复表头一致时合并为一个 TableItem，并保留两页来源框。
+// 重复表头一致时合并为一个 tableNode，并保留两页来源框。
 func TestMergePDFContinuationTablesJoinsRepeatedHeader(t *testing.T) {
 	lines := []pdfLine{
 		pdfTableTestLine(0, 125, "名称", 40, 70, "数值", 180, 210),
@@ -180,10 +180,7 @@ func TestMergePDFContinuationTablesJoinsRepeatedHeader(t *testing.T) {
 		pdfTableTestLine(1, 725, "乙", 42, 56, "2", 182, 190),
 	}
 	prepared := preparePDFLinesForDocument(lines)
-	pages := map[string]PageItem{
-		"1": {PageNo: 1, Size: &ImageSize{Width: 600, Height: 800}},
-		"2": {PageNo: 2, Size: &ImageSize{Width: 600, Height: 800}},
-	}
+	pages := []Page{{Width: 600, Height: 800}, {Width: 600, Height: 800}}
 	merged := mergePDFContinuationTables(prepared, pages)
 	if len(merged) != 1 || merged[0].Table == nil {
 		t.Fatalf("continuation result=%+v", merged)
@@ -196,9 +193,9 @@ func TestMergePDFContinuationTablesJoinsRepeatedHeader(t *testing.T) {
 		t.Fatalf("second page row not shifted: %+v", table.Data.TableCells)
 	}
 
-	doc := NewDoclingDocument("continuation")
+	doc := newLayout("continuation")
 	doc.Pages = pages
-	buildPDFDoclingDocument(buildPDFBlocks(buildPDFElements(merged)), doc)
+	buildPDFLayout(buildPDFBlocks(buildPDFElements(merged)), doc)
 	if len(doc.Tables) != 1 || len(doc.Tables[0].Prov) != 2 ||
 		doc.Tables[0].Prov[0].PageNo != 1 || doc.Tables[0].Prov[1].PageNo != 2 {
 		t.Fatalf("table provenance=%+v", doc.Tables)
@@ -215,10 +212,7 @@ func TestMergePDFContinuationTablesRejectsIndependentTables(t *testing.T) {
 		pdfTableTestLine(1, 480, "乙", 40, 54, "2", 180, 188),
 	}
 	prepared := preparePDFLinesForDocument(lines)
-	pages := map[string]PageItem{
-		"1": {PageNo: 1, Size: &ImageSize{Width: 600, Height: 800}},
-		"2": {PageNo: 2, Size: &ImageSize{Width: 600, Height: 800}},
-	}
+	pages := []Page{{Width: 600, Height: 800}, {Width: 600, Height: 800}}
 	if merged := mergePDFContinuationTables(prepared, pages); len(merged) != 2 {
 		t.Fatalf("independent tables merged: %+v", merged)
 	}

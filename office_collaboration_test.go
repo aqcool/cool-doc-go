@@ -1,41 +1,18 @@
 // office_collaboration_test.go 验证 DOCX、XLSX 与 PPTX 的现代协作批注、
 // 回复链、作者信息和解决状态均可在纯 Go 解析路径中保留。
-package docling
+package cooldoc
 
 import (
 	"archive/zip"
 	"bytes"
-	"encoding/json"
 	"io"
 	"sort"
 	"testing"
 )
 
-// commentMetaStringForTest 读取批注节点的字符串元数据。
-func commentMetaStringForTest(t *testing.T, meta BaseMeta, key string) string {
+func validateOfficeCollaborationDocumentForTest(t *testing.T, name string, doc *layoutBuilder) {
 	t.Helper()
-	var value string
-	if err := json.Unmarshal(meta[key], &value); err != nil {
-		t.Fatalf("decode comment meta %s: %v, raw=%s", key, err, meta[key])
-	}
-	return value
-}
-
-// commentMetaBoolForTest 读取批注节点的布尔元数据。
-func commentMetaBoolForTest(t *testing.T, meta BaseMeta, key string) bool {
-	t.Helper()
-	var value bool
-	if err := json.Unmarshal(meta[key], &value); err != nil {
-		t.Fatalf("decode comment meta %s: %v, raw=%s", key, err, meta[key])
-	}
-	return value
-}
-
-// validateOfficeCollaborationDocumentForTest 在显式配置官方 Python 环境时，
-// 额外确认带协作批注的文档仍满足 Docling Core 1.10 模型。
-func validateOfficeCollaborationDocumentForTest(t *testing.T, name string, doc *DoclingDocument) {
-	t.Helper()
-	validateDocumentWithDoclingCore110ForTest(t, name, doc)
+	checkLayoutRoundTrip(t, name, doc)
 }
 
 // mustRewriteOOXMLForTest 在已有 OOXML zip 上覆盖或追加测试部件。
@@ -115,7 +92,7 @@ func TestParseDocxCommentRepliesAndMetadata(t *testing.T) {
 		"word/commentsExtended.xml": commentsExtendedXML,
 	})
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx collaborative comments: %v", err)
 	}
@@ -126,17 +103,17 @@ func TestParseDocxCommentRepliesAndMetadata(t *testing.T) {
 		t.Fatalf("comment thread texts = %+v", doc.Texts)
 	}
 	root, reply := doc.Texts[1], doc.Texts[2]
-	if commentMetaStringForTest(t, root.Meta, commentMetaAuthor) != "审核员" ||
-		commentMetaStringForTest(t, root.Meta, commentMetaInitials) != "SH" ||
-		commentMetaStringForTest(t, root.Meta, commentMetaCreated) != "2026-09-09T08:00:00Z" ||
-		!commentMetaBoolForTest(t, root.Meta, commentMetaResolved) {
-		t.Fatalf("root comment metadata = %+v", root.Meta)
+	if root.Comment.Author.Name != "审核员" ||
+		root.Comment.Author.Initials != "SH" ||
+		root.Comment.Created != "2026-09-09T08:00:00Z" ||
+		root.Comment.Resolved == nil || !*root.Comment.Resolved {
+		t.Fatalf("root comment metadata = %+v", root.Comment)
 	}
-	if commentMetaStringForTest(t, reply.Meta, commentMetaParentID) != "7" ||
-		commentMetaStringForTest(t, reply.Meta, commentMetaAuthor) != "撰写人" {
-		t.Fatalf("reply metadata = %+v", reply.Meta)
+	if reply.Comment.ParentID != "7" ||
+		reply.Comment.Author.Name != "撰写人" {
+		t.Fatalf("reply metadata = %+v", reply.Comment)
 	}
-	if len(doc.Texts[0].Comments) != 1 || doc.Texts[0].Comments[0].RefItem.String() != doc.Groups[0].SelfRef {
+	if len(doc.Texts[0].Comments) != 1 || doc.Texts[0].Comments[0].nodeRef != (nodeRef{Kind: refGroups}) {
 		t.Fatalf("body comment thread reference = %+v", doc.Texts[0].Comments)
 	}
 	validateOfficeCollaborationDocumentForTest(t, "collaboration.docx", doc)
@@ -161,11 +138,11 @@ func TestParseXLSXThreadedComments(t *testing.T) {
 			`</ThreadedComments>`,
 	})
 
-	doc, err := ParseXLSX(data)
+	doc, err := buildXLSX(data)
 	if err != nil {
 		t.Fatalf("parse xlsx threaded comments: %v", err)
 	}
-	var thread *GroupItem
+	var thread *groupNode
 	for i := range doc.Groups {
 		if doc.Groups[i].Label == GroupLabelCommentSection {
 			thread = &doc.Groups[i]
@@ -177,20 +154,20 @@ func TestParseXLSXThreadedComments(t *testing.T) {
 	}
 	root := doc.Texts[thread.Children[0].Idx]
 	reply := doc.Texts[thread.Children[1].Idx]
-	if root.Text != "@撰写人 数值是否准确" || commentMetaStringForTest(t, root.Meta, commentMetaAuthor) != "审核员" ||
-		commentMetaStringForTest(t, root.Meta, commentMetaUserID) != "review@example.com" ||
-		!commentMetaBoolForTest(t, root.Meta, commentMetaResolved) {
+	if root.Text != "@撰写人 数值是否准确" || root.Comment.Author.Name != "审核员" ||
+		root.Comment.Author.UserID != "review@example.com" ||
+		root.Comment.Resolved == nil || !*root.Comment.Resolved {
 		t.Fatalf("xlsx root comment = %+v", root)
 	}
-	var mentions []officeCommentMention
-	if err := json.Unmarshal(root.Meta[commentMetaMentions], &mentions); err != nil || len(mentions) != 1 ||
+	mentions := root.Comment.Mentions
+	if len(mentions) != 1 ||
 		mentions[0].PersonID != "{PERSON-2}" || mentions[0].Start != 0 || mentions[0].Length != 4 {
-		t.Fatalf("xlsx comment mentions = %+v, err=%v", mentions, err)
+		t.Fatalf("xlsx comment mentions = %+v", mentions)
 	}
-	if reply.Text != "已经复核" || commentMetaStringForTest(t, reply.Meta, commentMetaParentID) != "{COMMENT-1}" {
+	if reply.Text != "已经复核" || reply.Comment.ParentID != "{COMMENT-1}" {
 		t.Fatalf("xlsx reply comment = %+v", reply)
 	}
-	if len(doc.Tables) != 1 || len(doc.Tables[0].Comments) != 1 || doc.Tables[0].Comments[0].RefItem.String() != thread.SelfRef {
+	if len(doc.Tables) != 1 || len(doc.Tables[0].Comments) != 1 || &doc.Groups[doc.Tables[0].Comments[0].Idx] != thread {
 		t.Fatalf("xlsx table thread reference missing: tables=%+v thread=%+v", doc.Tables, thread)
 	}
 	validateOfficeCollaborationDocumentForTest(t, "collaboration.xlsx", doc)
@@ -227,12 +204,12 @@ func TestParsePPTXModernCommentReplies(t *testing.T) {
 			`</p188:cmLst>`,
 	})
 
-	doc, err := ParsePPTX(data)
+	doc, err := buildPPTX(data)
 	if err != nil {
 		t.Fatalf("parse pptx modern comments: %v", err)
 	}
-	var body *TextItem
-	var thread *GroupItem
+	var body *textNode
+	var thread *groupNode
 	for i := range doc.Texts {
 		if doc.Texts[i].Text == "需要评审" {
 			body = &doc.Texts[i]
@@ -248,19 +225,19 @@ func TestParsePPTXModernCommentReplies(t *testing.T) {
 	}
 	root := doc.Texts[thread.Children[0].Idx]
 	reply := doc.Texts[thread.Children[1].Idx]
-	if root.Text != "请调整此处" || commentMetaStringForTest(t, root.Meta, commentMetaAuthor) != "审核员" ||
-		!commentMetaBoolForTest(t, root.Meta, commentMetaResolved) {
+	if root.Text != "请调整此处" || root.Comment.Author.Name != "审核员" ||
+		root.Comment.Resolved == nil || !*root.Comment.Resolved {
 		t.Fatalf("pptx root comment = %+v", root)
 	}
-	if commentMetaStringForTest(t, root.Meta, commentMetaCompletion) != "100%" ||
-		commentMetaStringForTest(t, root.Meta, commentMetaTitle) != "版式评审" {
-		t.Fatalf("pptx task comment metadata = %+v", root.Meta)
+	if root.Comment.Completion != "100%" ||
+		root.Comment.Title != "版式评审" {
+		t.Fatalf("pptx task comment metadata = %+v", root.Comment)
 	}
-	if reply.Text != "已经调整" || commentMetaStringForTest(t, reply.Meta, commentMetaParentID) != "{COMMENT-1}" ||
-		commentMetaStringForTest(t, reply.Meta, commentMetaAuthor) != "撰写人" {
+	if reply.Text != "已经调整" || reply.Comment.ParentID != "{COMMENT-1}" ||
+		reply.Comment.Author.Name != "撰写人" {
 		t.Fatalf("pptx reply comment = %+v", reply)
 	}
-	if len(body.Comments) != 1 || body.Comments[0].RefItem.String() != thread.SelfRef {
+	if len(body.Comments) != 1 || &doc.Groups[body.Comments[0].Idx] != thread {
 		t.Fatalf("pptx body thread reference = %+v", body.Comments)
 	}
 	validateOfficeCollaborationDocumentForTest(t, "collaboration.pptx", doc)

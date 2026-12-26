@@ -1,7 +1,7 @@
 // pdf.go 实现 PDF 纯文本解析：基于 ledongthuc/pdf 的字符级 Content() 提取
-// （对应 docling pypdfium2_backend 的 rect 级文本路径，Go 侧为 char 级聚合），
+// （对应 Docling pypdfium2_backend 的 rect 级文本路径，Go 侧为 char 级聚合），
 // 按 Y 坐标垂直分行、行内按 X 水平合并，并以字号启发式识别标题，
-// 产出 DoclingDocument 文档树。
+// 产出 Document 文档树。
 //
 // 有意设计（非复刻误差）：官方无模型 PDF 路径不产 label 与 prov，
 // 本项目的 Go 实现由既有字号启发式提供 label/层级，并由行聚合坐标填充
@@ -17,10 +17,10 @@
 //     （全文档行字号中位数估正文字号，字号显著更大的短行判为标题，
 //     字号降序映射 1-3 级；页眉/页脚/目录行不参与统计与标题判定）；
 //   - 块组装：buildPDFBlocks（标题独立成块、正文按页归组并按长度分段）；
-//   - 树构建：buildPDFDoclingDocument（标题按层级父挂接表达章节路径）；
+//   - 树构建：buildPDFLayout（标题按层级父挂接表达章节路径）；
 //   - 兼容出口：buildPDFContentItems / classifyPDFLines（旧 content_list 视图，
 //     供既有测试与统计使用）。
-package docling
+package cooldoc
 
 import (
 	"math"
@@ -79,7 +79,7 @@ type pdfLine struct {
 	MaxFontSize float64           // 行内最大字号（pt）
 	PageIdx     int64             // 所在页（从 0 开始）
 	Fallback    bool              // 是否为扫描件/解析兜底页（无字号信息，不参与标题判定）
-	OCRSub      *DoclingDocument  // 非空：外部 OCR 钩子返回的识别子文档（结构化并入主文档）
+	OCRSub      *layoutBuilder    // 非空：外部 OCR 钩子返回的识别子文档（结构化并入主文档）
 	MinX        float64           // 行左边缘（页内 pt，X 向右递增）
 	MaxX        float64           // 行右边缘（含末字符宽度）
 	MinY        float64           // BOTTOMLEFT 坐标系下的行下边缘（字符路径为最低基线）
@@ -104,7 +104,7 @@ type pdfBlock struct {
 	Text         string            // 块文本（多行以换行连接）
 	PageIdx      int64             // 所在页（从 0 开始）
 	Lines        []pdfLine         // 组内行
-	OCRSub       *DoclingDocument  // 非空：外部 OCR 识别子文档块（结构化并入）
+	OCRSub       *layoutBuilder    // 非空：外部 OCR 识别子文档块（结构化并入）
 	Table        *pdfDetectedTable // 非空：结构化表格块
 	Picture      *ImageRef         // 非空：带页面绘制 bbox 的内嵌图片块
 }
@@ -130,7 +130,7 @@ type pdfElement struct {
 
 // preparePDFLinesForDocument 在页眉页脚和目录完成标注后恢复表格，并对每页
 // 剩余内容应用 XY-cut。表格以携带原始 bbox 的占位行参与版面排序，构建文档时
-// 再转成 TableItem；被表格消费的文字行不会重复进入正文。
+// 再转成 tableNode；被表格消费的文字行不会重复进入正文。
 func preparePDFLinesForDocument(lines []pdfLine) []pdfLine {
 	if len(lines) == 0 {
 		return nil
@@ -169,7 +169,7 @@ func preparePDFLinesForDocument(lines []pdfLine) []pdfLine {
 	return sortPDFLinesByPageXYCut(prepared)
 }
 
-// ParsePDF 解析 PDF 为 DoclingDocument（复刻 docling pypdfium2_backend 的
+// ParsePDF 解析 PDF 为 Document（复刻 Docling pypdfium2_backend 的
 // PDF 纯文本路径，label/层级与 prov 为本项目有意增强）：
 //   - 基于 ledongthuc/pdf 的 Content() 拿到带字号与坐标的字符，按 Y 聚合成行；
 //   - 以全文档行字号中位数为正文字号，字号显著更大且行长短的行识别为标题，
@@ -182,8 +182,10 @@ func preparePDFLinesForDocument(lines []pdfLine) []pdfLine {
 //
 // 解析失败或解析后无文本内容时返回 error。
 // 需要外部 OCR（扫描页/乱码页回调识别服务）时使用 ParsePDFWithOptions。
-func ParsePDF(data []byte) (*DoclingDocument, error) {
-	return ParsePDFWithOptions(data, PDFOptions{})
+func ParsePDF(data []byte) (*Document, error) { return finishLayout(buildPDF(data)) }
+
+func buildPDF(data []byte) (*layoutBuilder, error) {
+	return buildPDFWithOptions(data, PDFOptions{})
 }
 
 // pdfPageGeometry 描述 PDF 默认用户空间到可见页面坐标的映射。
@@ -283,7 +285,7 @@ func isFinitePDFGeometry(value float64) bool {
 }
 
 // transformBBox 映射矩形四角并裁剪到显示页范围。
-func (geometry pdfPageGeometry) transformBBox(minX, minY, maxX, maxY float64) *DoclingBBox {
+func (geometry pdfPageGeometry) transformBBox(minX, minY, maxX, maxY float64) *SourceBox {
 	if geometry.width <= 0 || geometry.height <= 0 || !isFinitePDFGeometry(minX) ||
 		!isFinitePDFGeometry(minY) || !isFinitePDFGeometry(maxX) || !isFinitePDFGeometry(maxY) {
 		return nil
@@ -303,7 +305,7 @@ func (geometry pdfPageGeometry) transformBBox(minX, minY, maxX, maxY float64) *D
 	if right < left || top < bottom {
 		return nil
 	}
-	return &DoclingBBox{L: left, B: bottom, R: right, T: top, CoordOrigin: CoordOriginBottomLeft}
+	return &SourceBox{L: left, B: bottom, R: right, T: top, CoordOrigin: CoordOriginBottomLeft}
 }
 
 // normalizePDFLinesGeometry 将字符后端的原始行/词坐标转换到显示页。
@@ -977,7 +979,7 @@ func buildPDFBlocks(elements []pdfElement) []pdfBlock {
 // BOTTOMLEFT bbox 取组内行 bbox 的并集（上边缘取最大、下边缘取最小、
 // 左右取最小/最大），charspan 覆盖整块文本（[0, rune 数]）；
 // 扫描件兜底块无坐标信息，返回 nil 产出无 prov 元素。
-func pdfBlockProv(b pdfBlock) []ProvenanceItem {
+func pdfBlockProv(b pdfBlock) []sourcePosition {
 	if b.Table != nil {
 		if provenance := pdfDetectedTableProvenance(b.Table); len(provenance) > 0 {
 			return provenance
@@ -991,10 +993,10 @@ func pdfBlockProv(b pdfBlock) []ProvenanceItem {
 	if len(b.Lines) == 0 {
 		return nil
 	}
-	prov := ProvenanceItem{
+	prov := sourcePosition{
 		PageNo:   b.PageIdx + 1,
 		CharSpan: [2]int64{0, int64(len([]rune(b.Text)))},
-		BBox:     &DoclingBBox{CoordOrigin: CoordOriginBottomLeft},
+		BBox:     &SourceBox{CoordOrigin: CoordOriginBottomLeft},
 	}
 	for i, l := range b.Lines {
 		if i == 0 {
@@ -1016,10 +1018,10 @@ func pdfBlockProv(b pdfBlock) []ProvenanceItem {
 			prov.BBox.B = l.MinY
 		}
 	}
-	return []ProvenanceItem{prov}
+	return []sourcePosition{prov}
 }
 
-// buildPDFDoclingDocument 把块序列挂接为 DoclingDocument 文档树：
+// buildPDFLayout 把块序列挂接为 layoutBuilder 文档树：
 //   - 标题按层级父挂接（headingRefs 栈模式，对齐 markdown.go：处理标题时先失效
 //     自身级及更深层级，再挂最近的可用祖先标题，跳级不补隐式分组），
 //     正文挂最近的祖先标题（无则挂 body），章节路径由简化器从树推导；
@@ -1027,11 +1029,11 @@ func pdfBlockProv(b pdfBlock) []ProvenanceItem {
 //   - 连续目录块收进同一"目次"分组（AddSectionGroup），行以
 //     label=document_index 挂组下，遇标题/正文块关闭分组；
 //   - 封面主标题块走 AddTitle（label=title，挂 body，为后续标题的树祖先）。
-func buildPDFDoclingDocument(blocks []pdfBlock, doc *DoclingDocument) {
+func buildPDFLayout(blocks []pdfBlock, doc *layoutBuilder) {
 	// 章节父栈：headingRefs[level] 记录最近该级标题引用（层级 1-3）
-	var headingRefs [4]RefItem
+	var headingRefs [4]nodeRef
 	var hasHeading [4]bool
-	nearestParent := func() *RefItem {
+	nearestParent := func() *nodeRef {
 		for lv := 3; lv >= 1; lv-- {
 			if hasHeading[lv] {
 				r := headingRefs[lv]
@@ -1042,7 +1044,7 @@ func buildPDFDoclingDocument(blocks []pdfBlock, doc *DoclingDocument) {
 	}
 	// tocGroup 当前打开的"目次"分组引用；页眉/页脚块不打断分组
 	// （跨页目录区域中间可夹页眉页脚行）
-	var tocGroup *RefItem
+	var tocGroup *nodeRef
 	for _, b := range blocks {
 		prov := pdfBlockProv(b)
 		switch {
@@ -1091,7 +1093,7 @@ func buildPDFDoclingDocument(blocks []pdfBlock, doc *DoclingDocument) {
 // Label 字段标注（page_header/page_footer/document_index），
 // 封面主标题块按简化器 walkText 现状视作 1 级标题入路径栈。
 // 供既有测试与统计口径使用；主流程的章节路径已改由树父挂接表达
-// （buildPDFDoclingDocument），由简化器 ToContentList 统一推导。
+// （buildPDFLayout），由简化器 ToContentList 统一推导。
 func buildPDFContentItems(elements []pdfElement) []Item {
 	blocks := buildPDFBlocks(elements)
 	items := make([]Item, 0, len(blocks))
@@ -1106,7 +1108,7 @@ func buildPDFContentItems(elements []pdfElement) []Item {
 			item := Item{
 				Type:      ItemTypeTable,
 				PageIdx:   b.PageIdx,
-				TableBody: renderTableMarkdown(b.Table.Data.TableCells, b.Table.Data.NumRows, b.Table.Data.NumCols),
+				TableBody: tableMarkdown(tableFromCells(&b.Table.Data)),
 			}
 			item.SectionPath = append([]string(nil), headingStack...)
 			items = append(items, item)

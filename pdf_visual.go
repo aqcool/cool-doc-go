@@ -1,7 +1,7 @@
 // pdf_visual.go 定义 PDF 复杂页面的质量评估与可选大模型结构化视觉协议。
 // 纯 Go 坐标解析始终是主路径；只有页面存在扫描、乱码、疑似未恢复表格、
 // 公式密集或栏位歧义时才建议调用钩子，结果无效时安全回退原解析结果。
-package docling
+package cooldoc
 
 import (
 	"errors"
@@ -45,7 +45,7 @@ type PDFVisualRequest struct {
 	MIMEType           string           `json:"mimetype"`                      // MIMEType 是原文件 MIME。
 	Filename           string           `json:"filename"`                      // Filename 是原文件名。
 	Data               []byte           `json:"-"`                             // Data 是原始 PDF 字节。
-	PageData           []byte           `json:"-"`                             // PageData 是 Docling 安全抽取的单页 PDF。
+	PageData           []byte           `json:"-"`                             // PageData 是 CoolDoc 安全抽取的单页 PDF。
 	Width              float64          `json:"width"`                         // Width 是页面宽度，单位为 point。
 	Height             float64          `json:"height"`                        // Height 是页面高度，单位为 point。
 	ExistingText       string           `json:"existing_text"`                 // ExistingText 是现有规则文本。
@@ -59,8 +59,8 @@ type PDFVisualRequest struct {
 // PDFVisualImage 描述页面内一个已由纯 Go 解码的图片资产；Image 保存像素
 // 引用，BBox 保存该资源在 PDF 页面上的实际绘制区域。
 type PDFVisualImage struct {
-	Image *ImageRef    `json:"image"`
-	BBox  *DoclingBBox `json:"bbox"`
+	Image *ImageRef  `json:"image"`
+	BBox  *SourceBox `json:"bbox"`
 }
 
 // PDFVisualItem 是模型返回的单个版面对象。
@@ -68,7 +68,7 @@ type PDFVisualItem struct {
 	Label      DocItemLabel `json:"label"`
 	Text       string       `json:"text,omitempty"`
 	Level      int64        `json:"level,omitempty"`
-	BBox       *DoclingBBox `json:"bbox"`
+	BBox       *SourceBox   `json:"bbox"`
 	Confidence float64      `json:"confidence"`
 	TableData  *TableData   `json:"table_data,omitempty"`
 	Enumerated bool         `json:"enumerated,omitempty"`
@@ -243,7 +243,7 @@ func runPDFVisualHook(hook PDFVisualHook, request PDFVisualRequest) (PDFVisualRe
 	return PDFVisualResult{}, false
 }
 
-// normalizePDFVisualResult 把模型常见的 TOPLEFT bbox 转换为 Docling PDF
+// normalizePDFVisualResult 把模型常见的 TOPLEFT bbox 转换为 CoolDoc PDF
 // 使用的 BOTTOMLEFT；未声明坐标原点时按提示词约定视为 BOTTOMLEFT。
 func normalizePDFVisualResult(result *PDFVisualResult, pageHeight float64) {
 	if result == nil {
@@ -265,7 +265,7 @@ func normalizePDFVisualResult(result *PDFVisualResult, pageHeight float64) {
 }
 
 // normalizePDFVisualBBox 原地转换单个模型 bbox。
-func normalizePDFVisualBBox(bbox *DoclingBBox, pageHeight float64) {
+func normalizePDFVisualBBox(bbox *SourceBox, pageHeight float64) {
 	if bbox == nil {
 		return
 	}
@@ -286,29 +286,29 @@ func normalizePDFVisualBBox(bbox *DoclingBBox, pageHeight float64) {
 // validatePDFVisualResult 校验标签、置信度、坐标及表格矩形范围。
 func validatePDFVisualResult(result PDFVisualResult, width, height float64) error {
 	if len(result.Items) == 0 || len(result.Items) > 2000 {
-		return errors.New("docling: PDF 视觉结果元素数量无效")
+		return errors.New("cooldoc: PDF 视觉结果元素数量无效")
 	}
 	allowed := map[DocItemLabel]bool{
 		LabelTitle: true, LabelSectionHeader: true, LabelText: true, LabelParagraph: true,
 		LabelListItem: true, LabelCode: true, LabelFormula: true, LabelCaption: true,
 		LabelFootnote: true, LabelReference: true, LabelTable: true, LabelPicture: true,
 	}
-	seen := make(map[string][]*DoclingBBox, len(result.Items))
+	seen := make(map[string][]*SourceBox, len(result.Items))
 	var visibleText strings.Builder
 	totalRunes := 0
 	for _, item := range result.Items {
 		if !allowed[item.Label] || !isFinitePDFVisualNumber(item.Confidence) || item.Confidence < 0 || item.Confidence > 1 || item.BBox == nil {
-			return errors.New("docling: PDF 视觉结果基础字段无效")
+			return errors.New("cooldoc: PDF 视觉结果基础字段无效")
 		}
 		if item.Confidence < pdfVisualMinConfidence {
-			return errors.New("docling: PDF 视觉结果置信度过低")
+			return errors.New("cooldoc: PDF 视觉结果置信度过低")
 		}
 		if item.BBox.CoordOrigin != CoordOriginBottomLeft {
-			return errors.New("docling: PDF 视觉结果坐标原点无效")
+			return errors.New("cooldoc: PDF 视觉结果坐标原点无效")
 		}
 		if !isFinitePDFVisualBBox(item.BBox) || item.BBox.L < 0 || item.BBox.B < 0 || item.BBox.R <= item.BBox.L || item.BBox.T <= item.BBox.B ||
 			(width > 0 && item.BBox.R > width) || (height > 0 && item.BBox.T > height) {
-			return errors.New("docling: PDF 视觉结果坐标越界")
+			return errors.New("cooldoc: PDF 视觉结果坐标越界")
 		}
 		if item.Label == LabelTable {
 			if err := validatePDFVisualTable(item.TableData); err != nil {
@@ -323,32 +323,32 @@ func validatePDFVisualResult(result PDFVisualResult, width, height float64) erro
 				totalRunes += utf8.RuneCountInString(cell.Text)
 			}
 		} else if strings.TrimSpace(item.Text) == "" {
-			return errors.New("docling: PDF 视觉结果文本为空")
+			return errors.New("cooldoc: PDF 视觉结果文本为空")
 		} else {
 			visibleText.WriteString(item.Text)
 			visibleText.WriteByte('\n')
 			totalRunes += utf8.RuneCountInString(item.Text)
 		}
 		if totalRunes > ocrMaxResultRunes {
-			return errors.New("docling: PDF 视觉结果文本过长")
+			return errors.New("cooldoc: PDF 视觉结果文本过长")
 		}
 		if item.Label == LabelSectionHeader && (item.Level < 1 || item.Level > 9) {
-			return errors.New("docling: PDF 视觉结果标题层级无效")
+			return errors.New("cooldoc: PDF 视觉结果标题层级无效")
 		}
 		fingerprint := pdfVisualItemFingerprint(item)
 		for _, previousBBox := range seen[fingerprint] {
 			if pdfBBoxIntersectionRatio(previousBBox, item.BBox) >= 0.9 {
-				return errors.New("docling: PDF 视觉结果包含重复对象")
+				return errors.New("cooldoc: PDF 视觉结果包含重复对象")
 			}
 		}
 		seen[fingerprint] = append(seen[fingerprint], item.BBox)
 	}
 	content := visibleText.String()
 	if containsOCRRefusal(content) {
-		return errors.New("docling: PDF 视觉结果包含拒答或无法识别说明")
+		return errors.New("cooldoc: PDF 视觉结果包含拒答或无法识别说明")
 	}
 	if textGarbageRatio(content) >= 0.5 {
-		return errors.New("docling: PDF 视觉结果含明显乱码")
+		return errors.New("cooldoc: PDF 视觉结果含明显乱码")
 	}
 	return nil
 }
@@ -359,31 +359,31 @@ func isFinitePDFVisualNumber(value float64) bool {
 }
 
 // isFinitePDFVisualBBox 判断矩形四个坐标均为有限值。
-func isFinitePDFVisualBBox(bbox *DoclingBBox) bool {
+func isFinitePDFVisualBBox(bbox *SourceBox) bool {
 	return bbox != nil && isFinitePDFVisualNumber(bbox.L) && isFinitePDFVisualNumber(bbox.T) &&
 		isFinitePDFVisualNumber(bbox.R) && isFinitePDFVisualNumber(bbox.B)
 }
 
 // validatePDFVisualTableCellGeometry 校验模型可选返回的单元格 bbox。允许
 // 一点的边界误差，但不允许单元格越出页面或所属表格区域。
-func validatePDFVisualTableCellGeometry(table *TableData, tableBBox *DoclingBBox, width, height float64) error {
+func validatePDFVisualTableCellGeometry(table *TableData, tableBBox *SourceBox, width, height float64) error {
 	const boundaryTolerance = 1.0
 	for _, cell := range table.TableCells {
 		if cell.BBox == nil {
 			continue
 		}
 		if cell.BBox.CoordOrigin != CoordOriginBottomLeft {
-			return errors.New("docling: PDF 视觉表格单元格坐标原点无效")
+			return errors.New("cooldoc: PDF 视觉表格单元格坐标原点无效")
 		}
 		if !isFinitePDFVisualBBox(cell.BBox) || cell.BBox.L < 0 || cell.BBox.B < 0 ||
 			cell.BBox.R <= cell.BBox.L || cell.BBox.T <= cell.BBox.B ||
 			(width > 0 && cell.BBox.R > width) || (height > 0 && cell.BBox.T > height) {
-			return errors.New("docling: PDF 视觉表格单元格坐标越界")
+			return errors.New("cooldoc: PDF 视觉表格单元格坐标越界")
 		}
 		if tableBBox != nil && (cell.BBox.L < tableBBox.L-boundaryTolerance ||
 			cell.BBox.B < tableBBox.B-boundaryTolerance || cell.BBox.R > tableBBox.R+boundaryTolerance ||
 			cell.BBox.T > tableBBox.T+boundaryTolerance) {
-			return errors.New("docling: PDF 视觉表格单元格坐标越出表格区域")
+			return errors.New("cooldoc: PDF 视觉表格单元格坐标越出表格区域")
 		}
 	}
 	return nil
@@ -421,15 +421,15 @@ func pdfVisualItemFingerprint(item PDFVisualItem) string {
 // 模型省略空白单元格，但至少要有一个非空单元格，且已有单元格不能重叠。
 func validatePDFVisualTable(table *TableData) error {
 	if table == nil || table.NumRows < 1 || table.NumCols < 1 || table.NumRows > 500 || table.NumCols > 100 {
-		return errors.New("docling: PDF 视觉表格尺寸无效")
+		return errors.New("cooldoc: PDF 视觉表格尺寸无效")
 	}
 	switch table.Orientation {
 	case TableOrientation0, TableOrientation90, TableOrientation180, TableOrientation270:
 	default:
-		return errors.New("docling: PDF 视觉表格方向无效")
+		return errors.New("cooldoc: PDF 视觉表格方向无效")
 	}
 	if len(table.TableCells) == 0 || int64(len(table.TableCells)) > table.NumRows*table.NumCols {
-		return errors.New("docling: PDF 视觉表格单元格数量无效")
+		return errors.New("cooldoc: PDF 视觉表格单元格数量无效")
 	}
 	occupied := make(map[int64]struct{}, len(table.TableCells))
 	hasText := false
@@ -437,11 +437,11 @@ func validatePDFVisualTable(table *TableData) error {
 		if cell.StartRowOffsetIdx < 0 || cell.StartColOffsetIdx < 0 ||
 			cell.EndRowOffsetIdx <= cell.StartRowOffsetIdx || cell.EndColOffsetIdx <= cell.StartColOffsetIdx ||
 			cell.EndRowOffsetIdx > table.NumRows || cell.EndColOffsetIdx > table.NumCols {
-			return errors.New("docling: PDF 视觉表格单元格越界")
+			return errors.New("cooldoc: PDF 视觉表格单元格越界")
 		}
 		if cell.RowSpan != cell.EndRowOffsetIdx-cell.StartRowOffsetIdx ||
 			cell.ColSpan != cell.EndColOffsetIdx-cell.StartColOffsetIdx {
-			return errors.New("docling: PDF 视觉表格单元格跨度不一致")
+			return errors.New("cooldoc: PDF 视觉表格单元格跨度不一致")
 		}
 		if strings.TrimSpace(cell.Text) != "" {
 			hasText = true
@@ -450,26 +450,27 @@ func validatePDFVisualTable(table *TableData) error {
 			for column := cell.StartColOffsetIdx; column < cell.EndColOffsetIdx; column++ {
 				position := row*table.NumCols + column
 				if _, exists := occupied[position]; exists {
-					return errors.New("docling: PDF 视觉表格单元格重叠")
+					return errors.New("cooldoc: PDF 视觉表格单元格重叠")
 				}
 				occupied[position] = struct{}{}
 			}
 		}
 	}
 	if !hasText {
-		return errors.New("docling: PDF 视觉表格内容为空")
+		return errors.New("cooldoc: PDF 视觉表格内容为空")
 	}
 	return nil
 }
 
-// pdfVisualResultDocument 把校验后的视觉结果转换为 Docling 子文档。
-func pdfVisualResultDocument(result PDFVisualResult, pageNo int64) *DoclingDocument {
-	doc := NewDoclingDocument("pdf-visual")
-	var listGroup *RefItem
+// pdfVisualResultDocument 把校验后的视觉结果转换为 CoolDoc 子文档。
+func pdfVisualResultDocument(result PDFVisualResult, pageNo int64) *layoutBuilder {
+	doc := newLayout("pdf-visual")
+	var listGroup *nodeRef
 	for _, item := range result.Items {
 		bbox := *item.BBox
 		bbox.CoordOrigin = CoordOriginBottomLeft
-		prov := []ProvenanceItem{{PageNo: pageNo, BBox: &bbox, CharSpan: [2]int64{0, int64(utf8.RuneCountInString(item.Text))}}}
+		confidence := float32(item.Confidence)
+		prov := []sourcePosition{{Confidence: &confidence, PageNo: pageNo, BBox: &bbox, CharSpan: [2]int64{0, int64(utf8.RuneCountInString(item.Text))}}}
 		switch item.Label {
 		case LabelListItem:
 			if listGroup == nil {
@@ -484,9 +485,9 @@ func pdfVisualResultDocument(result PDFVisualResult, pageNo int64) *DoclingDocum
 		case LabelPicture:
 			listGroup = nil
 			ref := doc.AddPicture(nil, prov, nil)
-			captionRef := RefItem{Kind: refTexts, Idx: int64(len(doc.Texts))}
-			doc.Texts = append(doc.Texts, TextItem{
-				SelfRef: captionRef.String(), Parent: &ref, Children: []RefItem{},
+			captionRef := nodeRef{Kind: refTexts, Idx: int64(len(doc.Texts))}
+			doc.Texts = append(doc.Texts, textNode{
+				Parent: &ref, Children: []nodeRef{},
 				ContentLayer: LayerBody, Label: LabelCaption, Prov: prov,
 				Orig: item.Text, Text: item.Text,
 			})
@@ -518,7 +519,7 @@ func mergePDFVisualPage(lines []pdfLine, result PDFVisualResult, pageIdx int64) 
 		return lines
 	}
 	visualText := strings.Builder{}
-	var union *DoclingBBox
+	var union *SourceBox
 	for _, item := range result.Items {
 		union = unionPDFTableBBox(union, item.BBox)
 		visualText.WriteString(item.Text)

@@ -1,23 +1,23 @@
-// Package cli 导出 docling CLI 的通用输出辅助：Outline 生成渐进式披露的
+// Package cli 导出 cooldoc CLI 的通用输出辅助：Outline 生成渐进式披露的
 // 结构地图（标题树/表格/图片/分组），RenderItemsMarkdown 把过滤后的条目
 // 渲染为简化 Markdown，FilterItems 按章节/分组过滤，ParseLayers 解析内容层。
-// 供 cmd/docling 与 ur CLI(ur doc parse) 复用，均只依赖公开 Item 字段。
+// 供 cmd/cooldoc 复用，只依赖公开 Item 字段。
 package cli
 
 import (
 	"fmt"
 	"strings"
 
-	"github.com/unitedrhino/docling"
+	"github.com/aqcool/cool-doc-go"
 )
 
 // buildOutline 生成文档结构地图：首行概览 + 标题树 + 表格清单 + 图片清单
 // + 多分组（工作表/幻灯片）列表。输出控制在几十行内，供 AI 决定下一步。
-func Outline(doc *docling.DoclingDocument) string {
+func Outline(doc *cooldoc.Document) string {
 	items := ToItems(doc)
 	var b strings.Builder
-	fmt.Fprintf(&b, "文档: %s | %d 页 | %d 文本块 | %d 表格 | %d 图片\n",
-		doc.Name, len(doc.Pages), countType(items, docling.ItemTypeText), countType(items, docling.ItemTypeTable), countType(items, docling.ItemTypeImage))
+	fmt.Fprintf(&b, "文档: %d 页 | %d 文本块 | %d 表格 | %d 图片\n",
+		len(doc.Pages), countType(items, cooldoc.ItemTypeText), countType(items, cooldoc.ItemTypeTable), countType(items, cooldoc.ItemTypeImage))
 
 	if sheets := collectGroups(items); len(sheets) > 1 {
 		fmt.Fprintf(&b, "分组(%d): %s\n", len(sheets), strings.Join(sheets, " / "))
@@ -40,7 +40,7 @@ func Outline(doc *docling.DoclingDocument) string {
 	b.WriteString("\n表格:\n")
 	tables := 0
 	for _, item := range items {
-		if item.Type != docling.ItemTypeTable {
+		if item.Type != cooldoc.ItemTypeTable {
 			continue
 		}
 		tables++
@@ -53,7 +53,7 @@ func Outline(doc *docling.DoclingDocument) string {
 
 	images := 0
 	for _, item := range items {
-		if item.Type != docling.ItemTypeImage {
+		if item.Type != cooldoc.ItemTypeImage {
 			continue
 		}
 		images++
@@ -68,11 +68,11 @@ func Outline(doc *docling.DoclingDocument) string {
 
 // renderItemsMarkdown 把过滤后的 content_list 渲染为简化 Markdown：标题按
 // 层级映射 #、表格用现成 GFM TableBody、公式用 LaTeX、代码加围栏。
-func RenderItemsMarkdown(items []docling.Item) string {
+func RenderItemsMarkdown(items []cooldoc.Item) string {
 	var b strings.Builder
 	for _, item := range items {
 		switch {
-		case item.Type == docling.ItemTypeTable:
+		case item.Type == cooldoc.ItemTypeTable:
 			if item.TableCaption != "" {
 				fmt.Fprintf(&b, "**%s**\n\n", strings.TrimSpace(item.TableCaption))
 			}
@@ -83,7 +83,7 @@ func RenderItemsMarkdown(items []docling.Item) string {
 			if item.TableFootnote != "" {
 				fmt.Fprintf(&b, "> %s\n\n", strings.TrimSpace(item.TableFootnote))
 			}
-		case item.Type == docling.ItemTypeImage:
+		case item.Type == cooldoc.ItemTypeImage:
 			caption := strings.TrimSpace(item.ImageCaption)
 			if caption == "" {
 				caption = "图片"
@@ -123,7 +123,7 @@ func RenderItemsMarkdown(items []docling.Item) string {
 }
 
 // countType 统计某类型条目数。
-func countType(items []docling.Item, t docling.ItemType) int {
+func countType(items []cooldoc.Item, t cooldoc.ItemType) int {
 	n := 0
 	for _, item := range items {
 		if item.Type == t {
@@ -134,7 +134,7 @@ func countType(items []docling.Item, t docling.ItemType) int {
 }
 
 // collectGroups 按出现序收集首级分组名（工作表/幻灯片等）。
-func collectGroups(items []docling.Item) []string {
+func collectGroups(items []cooldoc.Item) []string {
 	seen := map[string]bool{}
 	var groups []string
 	for _, item := range items {
@@ -204,8 +204,8 @@ func oneLine(s string) string {
 }
 
 // ToItems 把文档转为 content_list(Golight 来源标记仅供溯源)。
-func ToItems(doc *docling.DoclingDocument) []docling.Item {
-	return docling.ToContentList(doc, docling.SourceGolight)
+func ToItems(doc *cooldoc.Document) []cooldoc.Item {
+	return cooldoc.ToContentList(doc, cooldoc.SourceGolight)
 }
 
 // matchSection 判断章节路径任一层级是否包含 section 前缀(标题自身也算)。
@@ -220,10 +220,10 @@ func matchSection(path []string, section string) bool {
 
 // FilterItems 按章节路径前缀与首级分组名过滤 content_list;两个条件均为
 // 子串匹配(便于"第四章"命中"第四章 系统设计"),空条件跳过。
-func FilterItems(items []docling.Item, section, sheet string) []docling.Item {
+func FilterItems(items []cooldoc.Item, section, sheet string) []cooldoc.Item {
 	section = strings.TrimSpace(section)
 	sheet = strings.TrimSpace(sheet)
-	out := make([]docling.Item, 0, len(items))
+	out := make([]cooldoc.Item, 0, len(items))
 	for _, item := range items {
 		if sheet != "" {
 			if len(item.SectionPath) == 0 || !strings.Contains(item.SectionPath[0], sheet) {
@@ -239,22 +239,22 @@ func FilterItems(items []docling.Item, section, sheet string) []docling.Item {
 }
 
 // ParseLayers 解析逗号分隔的内容层;未知值忽略,空/全未知回退 body。
-func ParseLayers(s string) []docling.ContentLayer {
-	valid := map[string]docling.ContentLayer{
-		"body":       docling.LayerBody,
-		"furniture":  docling.LayerFurniture,
-		"background": docling.LayerBackground,
-		"invisible":  docling.LayerInvisible,
-		"notes":      docling.LayerNotes,
+func ParseLayers(s string) []cooldoc.ContentLayer {
+	valid := map[string]cooldoc.ContentLayer{
+		"body":       cooldoc.LayerBody,
+		"furniture":  cooldoc.LayerFurniture,
+		"background": cooldoc.LayerBackground,
+		"invisible":  cooldoc.LayerInvisible,
+		"notes":      cooldoc.LayerNotes,
 	}
-	var layers []docling.ContentLayer
+	var layers []cooldoc.ContentLayer
 	for _, part := range strings.Split(s, ",") {
 		if layer, ok := valid[strings.TrimSpace(strings.ToLower(part))]; ok {
 			layers = append(layers, layer)
 		}
 	}
 	if len(layers) == 0 {
-		layers = []docling.ContentLayer{docling.LayerBody}
+		layers = []cooldoc.ContentLayer{cooldoc.LayerBody}
 	}
 	return layers
 }

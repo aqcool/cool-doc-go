@@ -1,4 +1,4 @@
-package docling
+package cooldoc
 
 import (
 	"strings"
@@ -21,11 +21,11 @@ func TestParseAsciiDoc_HeadingTreeAndSectionPath(t *testing.T) {
 
 执行安装脚本。
 `
-	doc, err := ParseAsciiDoc([]byte(src))
+	doc, err := buildAsciiDoc([]byte(src))
 	if err != nil {
 		t.Fatalf("parse asciidoc: %v", err)
 	}
-	items := ToContentList(doc, SourceGolight)
+	items := ToContentList(doc.document(), SourceGolight)
 	type expect struct {
 		text string
 		path string
@@ -54,7 +54,7 @@ func TestParseAsciiDoc_HeadingTreeAndSectionPath(t *testing.T) {
 			t.Fatalf("item %q text level = %d, want %d", want.text, items[i].TextLevel, want.lv)
 		}
 	}
-	// 详细树：= → title；== → section_header level 1 且父为 title（对齐 docling
+	// 详细树：= → title；== → section_header level 1 且父为 title（对齐 Docling
 	// 的 parents[level-1] 挂接）；=== → level 2 且父为 == 标题
 	if doc.Texts[0].Label != LabelTitle {
 		t.Fatalf("= label = %s, want title", doc.Texts[0].Label)
@@ -71,7 +71,7 @@ func TestParseAsciiDoc_HeadingTreeAndSectionPath(t *testing.T) {
 }
 
 // TestParseAsciiDoc_ListNesting 验证缩进驱动的列表嵌套与编号 marker：
-// 嵌套子分组挂在上一层列表分组下（对齐 docling asciidoc 后端的分组链），
+// 嵌套子分组挂在上一层列表分组下（对齐 Docling asciidoc 后端的分组链），
 // 编号型 marker 保留、符号 marker 不保留。
 func TestParseAsciiDoc_ListNesting(t *testing.T) {
 	src := `== 操作步骤
@@ -83,11 +83,11 @@ func TestParseAsciiDoc_ListNesting(t *testing.T) {
 1. 第一步
 2. 第二步
 `
-	doc, err := ParseAsciiDoc([]byte(src))
+	doc, err := buildAsciiDoc([]byte(src))
 	if err != nil {
 		t.Fatalf("parse asciidoc: %v", err)
 	}
-	var items []*TextItem
+	var items []*textNode
 	for i := range doc.Texts {
 		if doc.Texts[i].Label == LabelListItem {
 			items = append(items, &doc.Texts[i])
@@ -120,7 +120,7 @@ func TestParseAsciiDoc_ListNesting(t *testing.T) {
 			listGroups = append(listGroups, i)
 		}
 	}
-	// docling 行为：列表类型切换（* → 1.）且缩进不变时不新开分组，
+	// Docling 行为：列表类型切换（* → 1.）且缩进不变时不新开分组，
 	// 编号项直接并入回退后的外层分组，共 2 个分组
 	if len(listGroups) != 2 {
 		t.Fatalf("list groups = %d, want 2 (外层*组、嵌套*组)", len(listGroups))
@@ -140,11 +140,11 @@ func TestParseAsciiDoc_ListNesting(t *testing.T) {
 
 // TestParseAsciiDoc_LiteralBlock 验证 `....` 字面块产出保留换行的 code 元素。
 func TestParseAsciiDoc_LiteralBlock(t *testing.T) {
-	doc, err := ParseAsciiDoc([]byte("前置说明\n\n....\nverbatim line\n保持  原样\n....\n"))
+	doc, err := buildAsciiDoc([]byte("前置说明\n\n....\nverbatim line\n保持  原样\n....\n"))
 	if err != nil {
 		t.Fatalf("parse asciidoc: %v", err)
 	}
-	var codes []*TextItem
+	var codes []*textNode
 	for i := range doc.Texts {
 		if doc.Texts[i].Label == LabelCode {
 			codes = append(codes, &doc.Texts[i])
@@ -162,7 +162,7 @@ func TestParseAsciiDoc_LiteralBlock(t *testing.T) {
 // 带语言标记的 code 元素。
 func TestParseAsciiDoc_SourceBlock(t *testing.T) {
 	src := "[source,go]\n----\nfmt.Println(\"ok\")\nfmt.Println(\"done\")\n----\n"
-	doc, err := ParseAsciiDoc([]byte(src))
+	doc, err := buildAsciiDoc([]byte(src))
 	if err != nil {
 		t.Fatalf("parse asciidoc: %v", err)
 	}
@@ -188,7 +188,7 @@ func TestParseAsciiDoc_TableWithCellSpec(t *testing.T) {
 | beta |
 |===
 `
-	doc, err := ParseAsciiDoc([]byte(src))
+	doc, err := buildAsciiDoc([]byte(src))
 	if err != nil {
 		t.Fatalf("parse asciidoc: %v", err)
 	}
@@ -244,7 +244,7 @@ func TestParseAsciiDoc_ParagraphFlush(t *testing.T) {
 
 这是第二段。
 `
-	doc, err := ParseAsciiDoc([]byte(src))
+	doc, err := buildAsciiDoc([]byte(src))
 	if err != nil {
 		t.Fatalf("parse asciidoc: %v", err)
 	}
@@ -259,14 +259,14 @@ func TestParseAsciiDoc_ParagraphFlush(t *testing.T) {
 	}
 }
 
-// TestParseAsciiDoc_ImageWithCaption 验证 image:: 宏产出 PictureItem，前导
+// TestParseAsciiDoc_ImageWithCaption 验证 image:: 宏产出 pictureNode，前导
 // 块标题优先作为 captions 引用；无 alt 的图片也保留占位。
 func TestParseAsciiDoc_ImageWithCaption(t *testing.T) {
 	src := `.整体架构
 image::images/arch.png[整体架构图, width=600]
 image::images/blank.png[]
 `
-	doc, err := ParseAsciiDoc([]byte(src))
+	doc, err := buildAsciiDoc([]byte(src))
 	if err != nil {
 		t.Fatalf("parse asciidoc: %v", err)
 	}
@@ -306,7 +306,7 @@ func TestParseAsciiDoc_EmptyInput(t *testing.T) {
 }
 
 // TestParseAsciiDoc_BomStripped 验证 UTF-8 BOM 被剥离：BOM 保留时
-// "= 标题" 不再被识别为文档标题（对齐 docling 的 utf-8-sig 解码行为）。
+// "= 标题" 不再被识别为文档标题（对齐 Docling 的 utf-8-sig 解码行为）。
 func TestParseAsciiDoc_BomStripped(t *testing.T) {
 	doc, err := ParseAsciiDoc([]byte("\uFEFF= 标题\n\n正文。\n"))
 	if err != nil {

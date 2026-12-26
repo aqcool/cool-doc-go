@@ -17,7 +17,8 @@
   母版继承与组合形状。全部为代码构造的完整合法 OOXML 包，可直接用 Office/LibreOffice
   打开与 `*.expected.md` 并排对照。
 - 真实世界样本（源文件不参与 `-update` 重建，仅刷新期望输出）：
-  - `doc/sample.doc`、`doc/simple-table.doc`、`xls/sample.xls`、`xls/DateFormats.xls`、`epub/sample.epub`、`chm/sample.chm`：在线取得的旧版 Office、EPUB 与 CHM 文件；覆盖常见段落、DOC 表格文本、XLS 百分比和日期格式，以及章节和主题页。
+  - `xls/merged.xls` 和 `ppt/sample.ppt` 是本地合成样本，由 LibreOffice 一次性转存。前者覆盖横纵合并、重复值、前导零、公式缓存和空表，后者覆盖空白页、备注和跨页复用图片。运行测试无需 LibreOffice。
+  - `doc/sample.doc`、`doc/simple-table.doc`、`xls/sample.xls`、`xls/DateFormats.xls`、`epub/sample.epub`、`chm/sample.chm`：在线取得的旧版 Office、EPUB 与 CHM 文件；覆盖常见段落、DOC 表格结构、XLS 百分比和日期格式，以及章节和主题页。
   - `pdf/design-patterns-thesis.pdf`（196 页硕士论文）、`pdf/gohotdraw-paper.pdf`
     （10 页双栏会议论文）——真实学术 PDF，覆盖长文档、双栏阅读顺序与真实字体编码；
   - `docx/real-charts.docx`、`pptx/real-3dpie.pptx`、`xlsx/real-ole.xlsx`——微软
@@ -39,7 +40,11 @@ go test ./... -run TestExamplesGolden -update    # 解析行为变化后重建�
   pdf/docx/xlsx/pptx 由代码构造，保证可再生产），`-update` 会同时重建样例与期望输出。
 - 常规模式下测试读取磁盘上的 `sample.<ext>` 解析后与 `sample.expected.md` 逐字对比；
   解析器输出发生任何变化都会在此暴露。
-- DOC、XLS、EPUB、CHM 的源文件是外部真实样本，`-update` 只刷新对应的 `*.expected.md`，不会重建或覆盖源文件。
+- DOC、XLS、PPT、EPUB、CHM 使用固定二进制源文件，`-update` 只刷新对应的 `*.expected.md`，不会重建或覆盖源文件。
+
+### LibreOffice 差异测试
+
+`testdata/legacy` 中的 `detail.doc`、`formats.xls`、`table.ppt` 是本地合成的测试文件。分别使用 HTML、XLSX、PPTX 构造内容，经 LibreOffice 26.8 转存为旧格式，覆盖中文列表和表格、数字格式、尾部合并、隐藏行、自动页码与手写数字备注。[对照说明](../internal/msbin/README.md#与-libreoffice-对照) 包含运行方法和检查范围。
 
 ## 新增真实样本来源
 

@@ -1,12 +1,12 @@
 // pdf_table.go 基于 PDF 词级坐标恢复保守的矩形表格网格，并从后续正文流移除
 // 已消费的表格行。识别只接受至少两行两列且列起点稳定的连续区域，避免把普通
 // 双栏长正文当成表格。
-package docling
+package cooldoc
 
 import (
 	"math"
 	"sort"
-	"strconv"
+
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -35,9 +35,9 @@ const (
 type pdfDetectedTable struct {
 	PageIdx   int64            // 表格所在页（从 0 开始）
 	Data      TableData        // 官方表格网格数据
-	BBox      *DoclingBBox     // 全表 BOTTOMLEFT 边界框
+	BBox      *SourceBox       // 全表 BOTTOMLEFT 边界框
 	Lines     []pdfLine        // 被表格消费的原始行
-	Prov      []ProvenanceItem // Prov 保存跨页续表每一页的独立来源框。
+	Prov      []sourcePosition // Prov 保存跨页续表每一页的独立来源框。
 	StartLine int              // 原始行半开区间起点
 	EndLine   int              // 原始行半开区间终点
 }
@@ -45,7 +45,7 @@ type pdfDetectedTable struct {
 // mergePDFContinuationTables 合并翻页边界两侧具有相同表头和列锚的表格。
 // 仅允许家具行位于两段之间；重复表头从后一段结构中移除，但仍保留其页面
 // provenance。规则保持保守，避免把相邻页面上两个独立同构表格误合并。
-func mergePDFContinuationTables(lines []pdfLine, pages map[string]PageItem) []pdfLine {
+func mergePDFContinuationTables(lines []pdfLine, pages []Page) []pdfLine {
 	if len(lines) < 2 {
 		return lines
 	}
@@ -97,28 +97,29 @@ func clonePDFDetectedTable(table *pdfDetectedTable) pdfDetectedTable {
 		return pdfDetectedTable{}
 	}
 	clone := *table
-	clone.Data.TableCells = append([]DoclingTableCell(nil), table.Data.TableCells...)
+	clone.Data.TableCells = append([]TableCell(nil), table.Data.TableCells...)
 	clone.Lines = append([]pdfLine(nil), table.Lines...)
-	clone.Prov = append([]ProvenanceItem(nil), table.Prov...)
+	clone.Prov = append([]sourcePosition(nil), table.Prov...)
 	return clone
 }
 
 // canMergePDFContinuationTables 校验页码、翻页位置、列数、方向、水平锚点
 // 和重复表头；任一证据不足即保持两张独立表格。
-func canMergePDFContinuationTables(first, second *pdfDetectedTable, pages map[string]PageItem) bool {
+func canMergePDFContinuationTables(first, second *pdfDetectedTable, pages []Page) bool {
 	if first == nil || second == nil || first.BBox == nil || second.BBox == nil ||
 		second.PageIdx != first.PageIdx+1 || first.Data.NumCols < 2 ||
 		first.Data.NumCols != second.Data.NumCols || first.Data.Orientation != second.Data.Orientation {
 		return false
 	}
-	firstPage, firstOK := pages[strconv.FormatInt(first.PageIdx+1, 10)]
-	secondPage, secondOK := pages[strconv.FormatInt(second.PageIdx+1, 10)]
-	if !firstOK || !secondOK || firstPage.Size == nil || secondPage.Size == nil ||
-		firstPage.Size.Height <= 0 || secondPage.Size.Height <= 0 {
+	if first.PageIdx < 0 || second.PageIdx < 0 || second.PageIdx >= int64(len(pages)) {
 		return false
 	}
-	if first.BBox.B > firstPage.Size.Height*pdfContinuationBottomRatio ||
-		second.BBox.T < secondPage.Size.Height*pdfContinuationTopRatio {
+	firstPage, secondPage := pages[first.PageIdx], pages[second.PageIdx]
+	if firstPage.Height <= 0 || secondPage.Height <= 0 {
+		return false
+	}
+	if first.BBox.B > firstPage.Height*pdfContinuationBottomRatio ||
+		second.BBox.T < secondPage.Height*pdfContinuationTopRatio {
 		return false
 	}
 	width := math.Max(first.BBox.R-first.BBox.L, second.BBox.R-second.BBox.L)
@@ -199,17 +200,17 @@ func mergePDFTableContinuation(first *pdfDetectedTable, second *pdfDetectedTable
 
 // pdfDetectedTableProvenance 按页聚合表格原始行的来源框；视觉表格没有原始
 // 行时回退到表格 bbox 和 PageIdx。
-func pdfDetectedTableProvenance(table *pdfDetectedTable) []ProvenanceItem {
+func pdfDetectedTableProvenance(table *pdfDetectedTable) []sourcePosition {
 	if table == nil {
 		return nil
 	}
 	if len(table.Prov) > 0 {
-		return append([]ProvenanceItem(nil), table.Prov...)
+		return append([]sourcePosition(nil), table.Prov...)
 	}
-	byPage := map[int64]*DoclingBBox{}
+	byPage := map[int64]*SourceBox{}
 	pageOrder := make([]int64, 0)
 	for _, line := range table.Lines {
-		bbox := &DoclingBBox{L: line.MinX, B: line.MinY, R: line.MaxX, T: line.MaxY, CoordOrigin: CoordOriginBottomLeft}
+		bbox := &SourceBox{L: line.MinX, B: line.MinY, R: line.MaxX, T: line.MaxY, CoordOrigin: CoordOriginBottomLeft}
 		if current, ok := byPage[line.PageIdx]; ok {
 			byPage[line.PageIdx] = unionPDFTableBBox(current, bbox)
 			continue
@@ -221,9 +222,9 @@ func pdfDetectedTableProvenance(table *pdfDetectedTable) []ProvenanceItem {
 		byPage[table.PageIdx] = table.BBox
 		pageOrder = append(pageOrder, table.PageIdx)
 	}
-	provenance := make([]ProvenanceItem, 0, len(pageOrder))
+	provenance := make([]sourcePosition, 0, len(pageOrder))
 	for _, pageIdx := range pageOrder {
-		provenance = append(provenance, ProvenanceItem{
+		provenance = append(provenance, sourcePosition{
 			PageNo: pageIdx + 1, BBox: byPage[pageIdx], CharSpan: [2]int64{0, 0},
 		})
 	}
@@ -390,8 +391,8 @@ func buildPDFSparseTable(rows []pdfTableRowCandidate) (pdfDetectedTable, bool) {
 	}
 
 	header := inferPDFSparseTableHeader(rows, clusters, tolerance)
-	var cells []DoclingTableCell
-	var bbox *DoclingBBox
+	var cells []TableCell
+	var bbox *SourceBox
 	for rowIndex, row := range rows {
 		used := map[int]bool{}
 		for _, cell := range row.cells {
@@ -400,9 +401,9 @@ func buildPDFSparseTable(rows []pdfTableRowCandidate) (pdfDetectedTable, bool) {
 				return pdfDetectedTable{}, false
 			}
 			used[column] = true
-			cellBBox := &DoclingBBox{L: cell.MinX, T: cell.MaxY, R: cell.MaxX, B: cell.MinY, CoordOrigin: CoordOriginBottomLeft}
+			cellBBox := &SourceBox{L: cell.MinX, T: cell.MaxY, R: cell.MaxX, B: cell.MinY, CoordOrigin: CoordOriginBottomLeft}
 			bbox = unionPDFTableBBox(bbox, cellBBox)
-			cells = append(cells, DoclingTableCell{
+			cells = append(cells, TableCell{
 				BBox: cellBBox, RowSpan: 1, ColSpan: 1,
 				StartRowOffsetIdx: int64(rowIndex), EndRowOffsetIdx: int64(rowIndex + 1),
 				StartColOffsetIdx: int64(column), EndColOffsetIdx: int64(column + 1),
@@ -591,16 +592,16 @@ func buildPDFDetectedTable(rows []pdfTableRowCandidate) (pdfDetectedTable, bool)
 	}
 
 	header := inferPDFTableHeader(rows)
-	cells := make([]DoclingTableCell, 0, len(rows)*columnCount)
-	var bbox *DoclingBBox
+	cells := make([]TableCell, 0, len(rows)*columnCount)
+	var bbox *SourceBox
 	for rowIndex, row := range rows {
 		for columnIndex, cell := range row.cells {
-			cellBBox := &DoclingBBox{
+			cellBBox := &SourceBox{
 				L: cell.MinX, T: cell.MaxY, R: cell.MaxX, B: cell.MinY,
 				CoordOrigin: CoordOriginBottomLeft,
 			}
 			bbox = unionPDFTableBBox(bbox, cellBBox)
-			cells = append(cells, DoclingTableCell{
+			cells = append(cells, TableCell{
 				BBox: cellBBox, RowSpan: 1, ColSpan: 1,
 				StartRowOffsetIdx: int64(rowIndex), EndRowOffsetIdx: int64(rowIndex + 1),
 				StartColOffsetIdx: int64(columnIndex), EndColOffsetIdx: int64(columnIndex + 1),
@@ -698,8 +699,8 @@ func pdfTableTextHasDigit(text string) bool {
 	return false
 }
 
-// unionPDFTableBBox 返回两个 BOTTOMLEFT Docling 边界框的并集。
-func unionPDFTableBBox(current, next *DoclingBBox) *DoclingBBox {
+// unionPDFTableBBox 返回两个 BOTTOMLEFT CoolDoc 边界框的并集。
+func unionPDFTableBBox(current, next *SourceBox) *SourceBox {
 	if next == nil {
 		return current
 	}

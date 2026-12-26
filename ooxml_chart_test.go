@@ -1,6 +1,6 @@
-// ooxml_chart_test.go 验证 Office Open XML 图表缓存到官方 PictureItem
+// ooxml_chart_test.go 验证 Office Open XML 图表缓存到图片节点
 // 元数据的转换，覆盖柱状图、折线图和饼图的分类、标题与表格化数据。
-package docling
+package cooldoc
 
 import (
 	"bytes"
@@ -38,7 +38,7 @@ func buildOOXMLChartWorkbookFixture(t *testing.T) []byte {
 // TestAddOOXMLChartPictureBar 验证柱状图生成 label=picture，并把分类、标题、
 // 分类轴和多系列数值写入 meta.tabular_chart.chart_data。
 func TestAddOOXMLChartPictureBar(t *testing.T) {
-	doc := NewDoclingDocument("chart")
+	doc := newLayout("chart")
 	chart := []byte(`<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
 <c:chart><c:title><c:tx><c:rich><a:p><a:r><a:t>季度销量</a:t></a:r></a:p></c:rich></c:tx></c:title><c:plotArea><c:barChart>
 <c:ser><c:tx><c:strRef><c:strCache><c:pt idx="0"><c:v>华东</c:v></c:pt></c:strCache></c:strRef></c:tx><c:cat><c:strRef><c:strCache><c:pt idx="0"><c:v>一季度</c:v></c:pt><c:pt idx="1"><c:v>二季度</c:v></c:pt></c:strCache></c:strRef></c:cat><c:val><c:numRef><c:numCache><c:pt idx="0"><c:v>12</c:v></c:pt><c:pt idx="1"><c:v>18</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser>
@@ -46,7 +46,7 @@ func TestAddOOXMLChartPictureBar(t *testing.T) {
 </c:barChart></c:plotArea></c:chart></c:chartSpace>`)
 
 	ref, ok := addOOXMLChartPicture(doc, chart, nil, nil)
-	if !ok || ref.String() != "#/pictures/0" || len(doc.Pictures) != 1 {
+	if !ok || ref.String() != "pictures-1" || len(doc.Pictures) != 1 {
 		t.Fatalf("add chart picture failed: ok=%v ref=%s pictures=%d", ok, ref.String(), len(doc.Pictures))
 	}
 	picture := doc.Pictures[0]
@@ -69,7 +69,7 @@ func TestAddOOXMLChartPictureBar(t *testing.T) {
 		!strings.HasPrefix(picture.Image.URI, "data:image/svg+xml;base64,") {
 		t.Fatalf("chart SVG preview missing: %+v", picture.Image)
 	}
-	validateDocumentWithDoclingCore110ForTest(t, "chart-svg", doc)
+	checkLayoutRoundTrip(t, "chart-svg", doc)
 }
 
 // TestParseOOXMLChartLineAndPie 验证折线图与饼图使用各自官方分类，并兼容
@@ -129,7 +129,7 @@ func TestParseOOXMLChartCombo(t *testing.T) {
 	assertChartTable(t, meta.TabularChart.ChartData, [][]string{
 		{"类别", "销量", "利润"}, {"一月", "10", "3"}, {"二月", "20", "7"},
 	})
-	if got := string(meta.Extra["docling__chart_series_types"]); got != `["bar_chart","line_chart"]` {
+	if got := strings.Join(meta.SeriesTypes, ","); got != "bar_chart,line_chart" {
 		t.Fatalf("combo series types = %s", got)
 	}
 	image := renderOOXMLChartSVG(meta)
@@ -200,7 +200,7 @@ func TestParseOOXMLChartComboScatter(t *testing.T) {
 		{"一月", "10", "4", "3"},
 		{"二月", "20", "8", "7"},
 	})
-	if got := string(meta.Extra["docling__chart_series_types"]); got != `["bar_chart","scatter_chart"]` {
+	if got := strings.Join(meta.SeriesTypes, ","); got != "bar_chart,scatter_chart" {
 		t.Fatalf("combo series types = %s", got)
 	}
 }
@@ -322,7 +322,7 @@ func TestRenderOOXMLChartSVGCommonTypes(t *testing.T) {
 				Classification: &PictureClassificationMetaField{Predictions: []PictureClassificationPrediction{{ClassName: className}}},
 				TabularChart: &TabularChartMetaField{Title: `<季度&趋势>`, ChartData: &TableData{
 					NumRows: 3, NumCols: 2, Orientation: TableOrientation0,
-					TableCells: []DoclingTableCell{
+					TableCells: []TableCell{
 						{StartRowOffsetIdx: 0, StartColOffsetIdx: 0, Text: "类别"},
 						{StartRowOffsetIdx: 0, StartColOffsetIdx: 1, Text: "销量"},
 						{StartRowOffsetIdx: 1, StartColOffsetIdx: 0, Text: "1"},

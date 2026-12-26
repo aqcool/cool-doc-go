@@ -1,8 +1,8 @@
 // media_test.go 验证 P0 能力补齐的 OOXML 媒体与元数据部分：
 // mediaToDataURI（data URI 封装与 8MB 上限）、parseOOXMLCoreProps（core.xml
 // 解析）、docx/pptx 图片提取（rId → media 部件内嵌 data URI + caption）与
-// docx/pptx/xlsx/pdf 的 DocMeta 填充。zip 样例沿用 docx_test.go 的手工构造法。
-package docling
+// docx/pptx/xlsx/pdf 的 sourceMeta 填充。zip 样例沿用 docx_test.go 的手工构造法。
+package cooldoc
 
 import (
 	"archive/zip"
@@ -113,7 +113,7 @@ func TestMediaToDataURI(t *testing.T) {
 	}
 }
 
-// TestParseOOXMLCoreProps 验证 core.xml → DocMeta：全字段提取、空输入与
+// TestParseOOXMLCoreProps 验证 core.xml → sourceMeta：全字段提取、空输入与
 // 全空字段返回 nil。
 func TestParseOOXMLCoreProps(t *testing.T) {
 	meta := parseOOXMLCoreProps([]byte(testCorePropsXML))
@@ -158,7 +158,7 @@ func TestParseDocxExtractsPicture(t *testing.T) {
 		"word/media/image1.png": string(minimalPNG),
 	})
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -183,7 +183,7 @@ func TestParseDocxExtractsPicture(t *testing.T) {
 		}
 	}
 	// 简化器视角：image Item 携带 ImgPath 与 ImageCaption
-	items := ToContentList(doc, SourceGolight)
+	items := ToContentList(doc.document(), SourceGolight)
 	var img *Item
 	for i := range items {
 		if items[i].Type == ItemTypeImage {
@@ -212,7 +212,7 @@ func TestParseDocxOversizeImageSkipsURI(t *testing.T) {
 		"word/media/big.png": string(bigPNG),
 	})
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -224,7 +224,7 @@ func TestParseDocxOversizeImageSkipsURI(t *testing.T) {
 	}
 }
 
-// TestParseDocxDocMeta 验证 docx 读取 docProps/core.xml 填充 DocMeta；
+// TestParseDocxDocMeta 验证 docx 读取 docProps/core.xml 填充 sourceMeta；
 // core.xml 缺失时 Meta 保持 nil。
 func TestParseDocxDocMeta(t *testing.T) {
 	body := `<w:p><w:r><w:t>正文</w:t></w:r></w:p>`
@@ -232,7 +232,7 @@ func TestParseDocxDocMeta(t *testing.T) {
 		"word/document.xml": buildStructuredDocxXML(body),
 		"docProps/core.xml": testCorePropsXML,
 	})
-	doc, err := ParseDocx(withMeta)
+	doc, err := buildDocx(withMeta)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -241,7 +241,7 @@ func TestParseDocxDocMeta(t *testing.T) {
 		t.Fatalf("docx meta wrong: %+v", doc.Meta)
 	}
 	// 无 core.xml：Meta 为 nil（不产空对象）
-	doc2, err := ParseDocx(mustZipDocx(t, buildStructuredDocxXML(body)))
+	doc2, err := buildDocx(mustZipDocx(t, buildStructuredDocxXML(body)))
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -289,7 +289,7 @@ func buildTestPPTXWithImage(t *testing.T, coreXML string) []byte {
 // TestParsePPTXExtractsPicture 验证 pptx 图片提取：p:pic 的 r:embed 经 slide
 // 关系表定位 ppt/media 部件内嵌 data URI，prov 按形状几何生成。
 func TestParsePPTXExtractsPicture(t *testing.T) {
-	doc, err := ParsePPTX(buildTestPPTXWithImage(t, ""))
+	doc, err := buildPPTX(buildTestPPTXWithImage(t, ""))
 	if err != nil {
 		t.Fatalf("parse pptx: %v", err)
 	}
@@ -309,14 +309,14 @@ func TestParsePPTXExtractsPicture(t *testing.T) {
 // TestParsePPTXDocMeta 验证 pptx 读取 core.xml 并填 PageCount（slide 数）；
 // 无 core.xml 时仍以仅含 PageCount 的 Meta 产出。
 func TestParsePPTXDocMeta(t *testing.T) {
-	doc, err := ParsePPTX(buildTestPPTXWithImage(t, testCorePropsXML))
+	doc, err := buildPPTX(buildTestPPTXWithImage(t, testCorePropsXML))
 	if err != nil {
 		t.Fatalf("parse pptx: %v", err)
 	}
 	if doc.Meta == nil || doc.Meta.Title != "平台接入手册" || doc.Meta.PageCount != 1 {
 		t.Fatalf("pptx meta wrong: %+v", doc.Meta)
 	}
-	doc2, err := ParsePPTX(buildTestPPTXWithImage(t, ""))
+	doc2, err := buildPPTX(buildTestPPTXWithImage(t, ""))
 	if err != nil {
 		t.Fatalf("parse pptx: %v", err)
 	}
@@ -332,7 +332,7 @@ func TestParseXLSXDocMeta(t *testing.T) {
 		"清单":  {{"项目", "数量"}, {"服务器", "2"}},
 	})
 	data := appendZipEntries(t, base, map[string]string{"docProps/core.xml": testCorePropsXML})
-	doc, err := ParseXLSX(data)
+	doc, err := buildXLSX(data)
 	if err != nil {
 		t.Fatalf("parse xlsx: %v", err)
 	}
@@ -340,7 +340,7 @@ func TestParseXLSXDocMeta(t *testing.T) {
 		t.Fatalf("xlsx meta wrong: %+v", doc.Meta)
 	}
 	// 无 core.xml 且有可见 sheet：Meta 仅携带 PageCount
-	doc2, err := ParseXLSX(base)
+	doc2, err := buildXLSX(base)
 	if err != nil {
 		t.Fatalf("parse xlsx: %v", err)
 	}
@@ -355,7 +355,7 @@ func TestParsePDFDocMeta(t *testing.T) {
 		{content: "BT /F1 10 Tf 72 700 Td (First page.) Tj ET\n"},
 		{content: "BT /F1 10 Tf 72 700 Td (Second page.) Tj ET\n"},
 	})
-	doc, err := ParsePDF(data)
+	doc, err := buildPDF(data)
 	if err != nil {
 		t.Fatalf("ParsePDF: %v", err)
 	}

@@ -1,5 +1,5 @@
-// office_object_test.go 验证 OOXML 复杂对象统一映射到官方 PictureItem。
-package docling
+// office_object_test.go 验证 OOXML 复杂对象统一映射到图片节点。
+package cooldoc
 
 import (
 	"archive/zip"
@@ -30,7 +30,7 @@ func TestParseDocxComplexOfficeObjects(t *testing.T) {
 		"word/diagrams/data1.xml": diagramXML, "word/embeddings/sheet1.xlsx": "opaque",
 	})
 
-	doc, err := ParseDocx(data)
+	doc, err := buildDocx(data)
 	if err != nil {
 		t.Fatalf("parse docx: %v", err)
 	}
@@ -51,11 +51,10 @@ func TestParseDocxComplexOfficeObjects(t *testing.T) {
 			t.Fatalf("picture[%d] semantic preview missing: %+v", index, picture.Image)
 		}
 	}
-	var target string
-	if err := json.Unmarshal(doc.Pictures[2].Meta.Extra["docling__office_object_target"], &target); err != nil || target != "word/embeddings/sheet1.xlsx" {
-		t.Fatalf("OLE target=%q err=%v", target, err)
+	if target := doc.Pictures[2].Meta.ObjectTarget; target != "word/embeddings/sheet1.xlsx" {
+		t.Fatalf("OLE target=%q", target)
 	}
-	validateDocumentWithDoclingCore110ForTest(t, "docx-complex-office-objects", doc)
+	checkLayoutRoundTrip(t, "docx-complex-office-objects", doc)
 }
 
 // TestParsePptxComplexShapeRecords 验证幻灯片状态机识别 SmartArt、艺术字和 OLE。
@@ -95,7 +94,7 @@ func TestParsePPTXComplexOfficeObjectsIntegration(t *testing.T) {
 		"ppt/diagrams/data1.xml":           `<dgm:dataModel xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><dgm:ptLst><dgm:pt><dgm:t><a:p><a:r><a:t>提交</a:t></a:r></a:p></dgm:t></dgm:pt><dgm:pt><dgm:t><a:p><a:r><a:t>通过</a:t></a:r></a:p></dgm:t></dgm:pt></dgm:ptLst></dgm:dataModel>`,
 		"ppt/embeddings/object1.bin":       "opaque",
 	}, nil)
-	doc, err := ParsePPTX(data)
+	doc, err := buildPPTX(data)
 	if err != nil {
 		t.Fatalf("parse pptx: %v", err)
 	}
@@ -109,7 +108,7 @@ func TestParsePPTXComplexOfficeObjectsIntegration(t *testing.T) {
 	if classes["smartart"] != "提交\n通过" || classes["wordart"] != "销售冠军" || classes["embedded_object"] != "嵌入表格" {
 		t.Fatalf("PPTX complex objects wrong: %+v", classes)
 	}
-	validateDocumentWithDoclingCore110ForTest(t, "pptx-complex-office-objects", doc)
+	checkLayoutRoundTrip(t, "pptx-complex-office-objects", doc)
 }
 
 // TestParseXLSXDrawingAndOLEObjects 验证工作表 DrawingML 形状、SmartArt
@@ -159,7 +158,7 @@ func TestParseXLSXComplexOfficeObjectsIntegration(t *testing.T) {
 		}
 		return strings.Replace(content, `</worksheet>`, `<drawing r:id="rIdDrawing"/><oleObjects><oleObject r:id="rIdOle" progId="Package" shapeId="7"/></oleObjects></worksheet>`, 1)
 	})
-	doc, err := ParseXLSX(data)
+	doc, err := buildXLSX(data)
 	if err != nil {
 		t.Fatalf("parse xlsx: %v", err)
 	}
@@ -174,22 +173,22 @@ func TestParseXLSXComplexOfficeObjectsIntegration(t *testing.T) {
 			t.Fatalf("missing %s: pictures=%+v", className, doc.Pictures)
 		}
 	}
-	validateDocumentWithDoclingCore110ForTest(t, "xlsx-complex-office-objects", doc)
+	checkLayoutRoundTrip(t, "xlsx-complex-office-objects", doc)
 }
 
 // TestOfficeObjectCaptionRoundTrip 验证扩展元数据与 caption 可官方化序列化。
 func TestOfficeObjectCaptionRoundTrip(t *testing.T) {
-	doc := NewDoclingDocument("office")
+	doc := newLayout("office")
 	addOfficeObjectPicture(doc, officeObjectRecord{kind: "shape", name: "说明", text: "流程说明"}, nil, nil, LayerBody)
-	payload, err := json.Marshal(doc)
+	payload, err := json.Marshal(doc.document())
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	var decoded DoclingDocument
+	var decoded Document
 	if err := json.Unmarshal(payload, &decoded); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if len(decoded.Pictures) != 1 || len(decoded.Pictures[0].Captions) != 1 || decoded.Texts[0].Text != "流程说明" {
+	if len(decoded.Blocks) != 2 || decoded.Blocks[1].TargetID != decoded.Blocks[0].ID || decoded.Blocks[1].Text != "流程说明" {
 		t.Fatalf("round trip wrong: %+v", decoded)
 	}
 }

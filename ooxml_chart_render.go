@@ -1,11 +1,10 @@
 // ooxml_chart_render.go 把结构化 OOXML 图表数据渲染为内嵌 SVG ImageRef。
 // 渲染器覆盖柱状、折线、面积、饼图、圆环、散点和雷达等常见系列；未知
 // 类型输出带标题与数据摘要的稳定占位图。实现仅使用 Go 标准库。
-package docling
+package cooldoc
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"html"
 	"math"
@@ -62,7 +61,7 @@ func renderOOXMLChartSVG(meta *PictureMeta) *ImageRef {
 	case "radar_chart":
 		ooxmlChartSVGRadar(&body, categories, series)
 	case "combo_chart":
-		ooxmlChartSVGCombo(&body, categories, series, ooxmlChartSeriesTypes(meta))
+		ooxmlChartSVGCombo(&body, categories, series, meta.SeriesTypes)
 	default:
 		ooxmlChartSVGEmpty(&body, "图表预览")
 	}
@@ -74,19 +73,6 @@ func renderOOXMLChartSVG(meta *PictureMeta) *ImageRef {
 		Size:     &ImageSize{Width: ooxmlChartSVGWidth, Height: ooxmlChartSVGHeight},
 		URI:      "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(svg)),
 	}
-}
-
-// ooxmlChartSeriesTypes 读取组合图的逐系列类型；元数据损坏时返回空切片，
-// 渲染器会把全部系列按折线安全展示。
-func ooxmlChartSeriesTypes(meta *PictureMeta) []string {
-	if meta == nil || meta.Extra == nil {
-		return nil
-	}
-	var types []string
-	if err := json.Unmarshal(meta.Extra[ooxmlChartSeriesTypesMetaKey], &types); err != nil {
-		return nil
-	}
-	return types
 }
 
 // ooxmlChartSVGFrame 写入 SVG 根节点、背景和标题。

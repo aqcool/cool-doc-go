@@ -1,7 +1,7 @@
 // pdf_unicode_test.go 验证 PDF 字体 Unicode 恢复路径：覆盖多字节
 // ToUnicode CMap 范围进位，以及缺失 ToUnicode 时从嵌入 TrueType cmap
 // 和 Identity CIDToGIDMap 恢复中文文本。
-package docling
+package cooldoc
 
 import (
 	"bytes"
@@ -12,7 +12,7 @@ import (
 
 	"github.com/ledongthuc/pdf"
 
-	"github.com/unitedrhino/docling/internal/pdfenc"
+	"github.com/aqcool/cool-doc-go/internal/pdfenc"
 )
 
 // TestParsePDFKeepsCoordinatesWhenTJAddsSyntheticReplacement 验证坐标解析器
@@ -35,7 +35,7 @@ endbfchar`)
 		pdfTestStream(toUnicode),
 	}
 	data := buildPDFBinaryObjects(t, objects)
-	doc, err := ParsePDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
+	doc, err := buildPDFWithOptions(data, PDFOptions{DisablePopplerFallback: true})
 	if err != nil {
 		t.Fatal(err)
 	}

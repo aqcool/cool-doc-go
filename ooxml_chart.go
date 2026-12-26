@@ -4,20 +4,15 @@
 //
 // 本实现只读取 OOXML 包内已有 XML/缓存，不调用 LibreOffice 或其他外部程序；
 // 公式引用没有缓存值时，由调用方提供的工作簿解析器回填数据。
-package docling
+package cooldoc
 
 import (
 	"bytes"
-	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"io"
 	"strings"
 )
-
-// ooxmlChartSeriesTypesMetaKey 保存组合图中与结构化数据列一一对应的原始
-// 系列图表类型，供纯 Go 语义预览恢复柱形/折线差异。
-const ooxmlChartSeriesTypesMetaKey = "docling__chart_series_types"
 
 // ooxmlChartClassByElement 把 DrawingML 图表元素映射为图片分类名称。
 var ooxmlChartClassByElement = map[string]string{
@@ -135,7 +130,7 @@ type ooxmlChartSeries struct {
 	BubbleSize ooxmlChartValues      `xml:"bubbleSize"`
 }
 
-// parseOOXMLChart 解析单个 chart*.xml，并构造官方 PictureMeta。识别到图表
+// parseOOXMLChart 解析单个 chart*.xml，并构造图表元数据。识别到图表
 // 元素即返回 true；XML 损坏或没有受支持图表时返回 false。
 func parseOOXMLChart(data []byte) (*PictureMeta, bool) {
 	return parseOOXMLChartWithResolver(data, nil)
@@ -196,35 +191,33 @@ func parseOOXMLChartWithResolver(data []byte, resolver ooxmlChartFormulaResolver
 	confidence := 1.0
 	meta := &PictureMeta{
 		Classification: &PictureClassificationMetaField{Predictions: []PictureClassificationPrediction{{
-			PredictionMeta: PredictionMeta{Confidence: &confidence, CreatedBy: "docling-ooxml"},
+			PredictionMeta: PredictionMeta{Confidence: &confidence, CreatedBy: "cooldoc-ooxml"},
 			ClassName:      className,
 		}}},
 		TabularChart: &TabularChartMetaField{
-			PredictionMeta: PredictionMeta{Confidence: &confidence, CreatedBy: "docling-ooxml"},
+			PredictionMeta: PredictionMeta{Confidence: &confidence, CreatedBy: "cooldoc-ooxml"},
 			Title:          title,
 			ChartData:      buildOOXMLChartTable(series, seriesTypes, resolver),
 		},
 	}
 	if combo {
-		if encoded, err := json.Marshal(seriesTypes); err == nil {
-			meta.Extra = map[string]json.RawMessage{ooxmlChartSeriesTypesMetaKey: encoded}
-		}
+		meta.SeriesTypes = seriesTypes
 	}
 	return meta, true
 }
 
-// addOOXMLChartPicture 把 chart XML 直接追加为 PictureItem；prov 与 parent
+// addOOXMLChartPicture 把 chart XML 直接追加为 pictureNode；prov 与 parent
 // 由各 Office 后端根据其锚点语义提供。
-func addOOXMLChartPicture(doc *DoclingDocument, data []byte, prov []ProvenanceItem, parent *RefItem) (RefItem, bool) {
+func addOOXMLChartPicture(doc *layoutBuilder, data []byte, prov []sourcePosition, parent *nodeRef) (nodeRef, bool) {
 	return addOOXMLChartPictureWithResolver(doc, data, nil, prov, parent)
 }
 
-// addOOXMLChartPictureWithResolver 追加图表 PictureItem，并生成纯 Go SVG 预览。
+// addOOXMLChartPictureWithResolver 追加图表 pictureNode，并生成纯 Go SVG 预览。
 // resolver 仅在 OOXML 缓存缺失时参与公式数据回填。
-func addOOXMLChartPictureWithResolver(doc *DoclingDocument, data []byte, resolver ooxmlChartFormulaResolver, prov []ProvenanceItem, parent *RefItem) (RefItem, bool) {
+func addOOXMLChartPictureWithResolver(doc *layoutBuilder, data []byte, resolver ooxmlChartFormulaResolver, prov []sourcePosition, parent *nodeRef) (nodeRef, bool) {
 	meta, ok := parseOOXMLChartWithResolver(data, resolver)
 	if !ok {
-		return RefItem{}, false
+		return nodeRef{}, false
 	}
 	ref := doc.AddPicture(nil, prov, parent)
 	doc.Pictures[ref.Idx].Meta = meta
@@ -314,7 +307,7 @@ func parseOOXMLChartSeries(data []byte) []ooxmlChartSeries {
 // 不因表格形状而丢失。
 func buildOOXMLChartTable(series []ooxmlChartSeries, seriesTypes []string, resolver ooxmlChartFormulaResolver) *TableData {
 	if len(series) == 0 {
-		return &TableData{TableCells: []DoclingTableCell{}, Orientation: TableOrientation0}
+		return &TableData{TableCells: []TableCell{}, Orientation: TableOrientation0}
 	}
 	seriesType := func(index int) string {
 		if index < len(seriesTypes) {
@@ -403,9 +396,9 @@ func buildOOXMLChartTable(series []ooxmlChartSeries, seriesTypes []string, resol
 	}
 	numRows := int64(maxIndex + 2)
 	numCols := int64(len(columns) + 1)
-	cells := make([]DoclingTableCell, 0, numRows*numCols)
+	cells := make([]TableCell, 0, numRows*numCols)
 	for row := int64(0); row < numRows; row++ {
-		cell := DoclingTableCell{
+		cell := TableCell{
 			RowSpan: 1, ColSpan: 1,
 			StartRowOffsetIdx: row, EndRowOffsetIdx: row + 1,
 			StartColOffsetIdx: 0, EndColOffsetIdx: 1,
@@ -441,7 +434,7 @@ func buildOOXMLChartTable(series []ooxmlChartSeries, seriesTypes []string, resol
 				}
 			}
 			col := int64(columnIndex + 1)
-			cells = append(cells, DoclingTableCell{
+			cells = append(cells, TableCell{
 				RowSpan: 1, ColSpan: 1,
 				StartRowOffsetIdx: row, EndRowOffsetIdx: row + 1,
 				StartColOffsetIdx: col, EndColOffsetIdx: col + 1,

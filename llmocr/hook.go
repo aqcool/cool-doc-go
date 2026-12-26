@@ -1,6 +1,6 @@
-// hook.go 把 LLMClient 适配为 docling 的 OCRHook 与 PDFVisualHook：负责单页
+// hook.go 把 LLMClient 适配为 cooldoc 的 OCRHook 与 PDFVisualHook：负责单页
 // PageData 的 data URI 组装、提示词构建与视觉结果 JSON 解码；调用预算（页数上限）
-// 在钩子闭包内计数，超限后返回空结果交还 docling 内置的纯 Go 兜底路径。
+// 在钩子闭包内计数，超限后返回空结果交还 cooldoc 内置的纯 Go 兜底路径。
 package llmocr
 
 import (
@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/unitedrhino/docling"
+	"github.com/aqcool/cool-doc-go"
 )
 
 // maxOriginalPDFFallbackBytes 是单页抽取失败时允许回退整份 PDF 的大小上限，
@@ -26,7 +26,7 @@ type Options struct {
 	// DefaultVisualSystemPrompt。
 	SystemPrompt string
 	// MaxPages 限制本钩子被调用的总页数（OCR 与视觉各自计数）；0 表示不限。
-	// 超限调用返回空结果，由 docling 维持纯 Go 兜底行为。
+	// 超限调用返回空结果，由 cooldoc 维持纯 Go 兜底行为。
 	MaxPages int
 }
 
@@ -50,16 +50,16 @@ func (b *pageBudget) allow() bool {
 	return true
 }
 
-// NewOCRHook 把 client 适配为 docling.OCRHook。图片 Data 直接转 data URI；
-// PDF 优先使用 Docling 提供的 PageData，缺失时仅对安全大小内的原始 Data
+// NewOCRHook 把 client 适配为 cooldoc.OCRHook。图片 Data 直接转 data URI；
+// PDF 优先使用 CoolDoc 提供的 PageData，缺失时仅对安全大小内的原始 Data
 // 做兼容回退，并由提示词限定页号。
-func NewOCRHook(client LLMClient, opts Options) docling.OCRHook {
+func NewOCRHook(client LLMClient, opts Options) cooldoc.OCRHook {
 	budget := &pageBudget{max: opts.MaxPages}
 	system := opts.SystemPrompt
 	if system == "" {
 		system = DefaultOCRSystemPrompt
 	}
-	return func(request docling.OCRRequest) (string, error) {
+	return func(request cooldoc.OCRRequest) (string, error) {
 		if !budget.allow() {
 			return "", nil
 		}
@@ -77,7 +77,7 @@ func NewOCRHook(client LLMClient, opts Options) docling.OCRHook {
 }
 
 // ocrInputs 按 MIME 组装识别输入：图片整份转 data URI；PDF 使用 PageData。
-func ocrInputs(request docling.OCRRequest) ([]ImageInput, bool, error) {
+func ocrInputs(request cooldoc.OCRRequest) ([]ImageInput, bool, error) {
 	mimeType := request.MIMEType
 	if mimeType == "" {
 		mimeType = "application/pdf"
@@ -99,8 +99,8 @@ func ocrInputs(request docling.OCRRequest) ([]ImageInput, bool, error) {
 }
 
 // ocrPrompt 构建单页识别的用户提示词；已有规则文本仅作校对参考，重试时
-// 透传 docling 内置的纠错反馈。
-func ocrPrompt(request docling.OCRRequest, originalFallback bool) string {
+// 透传 cooldoc 内置的纠错反馈。
+func ocrPrompt(request cooldoc.OCRRequest, originalFallback bool) string {
 	mimeType := request.MIMEType
 	if mimeType == "" {
 		mimeType = "application/pdf"
@@ -133,22 +133,22 @@ func ocrPrompt(request docling.OCRRequest, originalFallback bool) string {
 	return b.String()
 }
 
-// NewPDFVisualHook 把 client 适配为 docling.PDFVisualHook。提示词以请求内置
+// NewPDFVisualHook 把 client 适配为 cooldoc.PDFVisualHook。提示词以请求内置
 // 的严格 JSON 协议（request.Prompt）为基础，补充页号、页面尺寸与质量信号；
-// 返回值经去围栏处理后解码为 PDFVisualResult，再由 docling 内置校验合并。
-func NewPDFVisualHook(client LLMClient, opts Options) docling.PDFVisualHook {
+// 返回值经去围栏处理后解码为 PDFVisualResult，再由 cooldoc 内置校验合并。
+func NewPDFVisualHook(client LLMClient, opts Options) cooldoc.PDFVisualHook {
 	budget := &pageBudget{max: opts.MaxPages}
 	system := opts.SystemPrompt
 	if system == "" {
 		system = DefaultVisualSystemPrompt
 	}
-	return func(request docling.PDFVisualRequest) (docling.PDFVisualResult, error) {
+	return func(request cooldoc.PDFVisualRequest) (cooldoc.PDFVisualResult, error) {
 		if !budget.allow() {
-			return docling.PDFVisualResult{}, nil
+			return cooldoc.PDFVisualResult{}, nil
 		}
 		images, originalFallback, err := visualInputs(request)
 		if err != nil {
-			return docling.PDFVisualResult{}, err
+			return cooldoc.PDFVisualResult{}, err
 		}
 		response, err := client.Complete(context.Background(), VisionRequest{
 			SystemPrompt: system,
@@ -156,13 +156,13 @@ func NewPDFVisualHook(client LLMClient, opts Options) docling.PDFVisualHook {
 			Images:       images,
 		})
 		if err != nil {
-			return docling.PDFVisualResult{}, err
+			return cooldoc.PDFVisualResult{}, err
 		}
 		return decodeVisualResult(response)
 	}
 }
 
-func visualInputs(request docling.PDFVisualRequest) ([]ImageInput, bool, error) {
+func visualInputs(request cooldoc.PDFVisualRequest) ([]ImageInput, bool, error) {
 	payload, originalFallback, err := pdfPagePayload(request.Data, request.PageData, int(request.PageNo))
 	if err != nil {
 		return nil, false, err
@@ -192,7 +192,7 @@ func visualInputs(request docling.PDFVisualRequest) ([]ImageInput, bool, error) 
 
 // visualPrompt 在内置协议提示词上补充页号、页面尺寸、质量触发原因与有界
 // 已有文本，避免模型在不知道坐标范围时猜测 bbox。
-func visualPrompt(request docling.PDFVisualRequest, originalFallback bool) string {
+func visualPrompt(request cooldoc.PDFVisualRequest, originalFallback bool) string {
 	var b strings.Builder
 	b.WriteString(strings.TrimSpace(request.Prompt))
 	fmt.Fprintf(&b, "\n当前仅分析第 %d 页；页面宽 %.2f pt、高 %.2f pt。", request.PageNo, request.Width, request.Height)
@@ -201,7 +201,7 @@ func visualPrompt(request docling.PDFVisualRequest, originalFallback bool) strin
 	}
 	b.WriteString("所有 bbox 必须落在该范围内并使用 BOTTOMLEFT：l/r 从左向右，b/t 从下向上；若视觉坐标来自左上角，先按 PDF 高度换算后再输出。")
 	if len(request.Quality.Reasons) > 0 {
-		b.WriteString("\nGo Docling 质量检测触发原因：")
+		b.WriteString("\nCoolDoc 质量检测触发原因：")
 		b.WriteString(strings.Join(request.Quality.Reasons, ", "))
 		b.WriteString("。")
 	}
@@ -223,7 +223,7 @@ func visualPrompt(request docling.PDFVisualRequest, originalFallback bool) strin
 		fmt.Fprintf(&b, "\n补充图片 %d 对应当前 PDF 页面的 bbox：%s。请结合单页 PDF 判断其是照片、图表、图示还是图片表格。", i+1, bboxText)
 	}
 	if s := strings.TrimSpace(request.ExistingText); s != "" {
-		b.WriteString("\n以下是 Go Docling 已提取文本，仅用于逐字校对；乱码、漏字和顺序必须以页面视觉为准：\n<existing_text>\n")
+		b.WriteString("\n以下是 CoolDoc 已提取文本，仅用于逐字校对；乱码、漏字和顺序必须以页面视觉为准：\n<existing_text>\n")
 		b.WriteString(truncateRunes(s, maxExistingTextRunes))
 		b.WriteString("\n</existing_text>")
 	}
@@ -235,8 +235,8 @@ func visualPrompt(request docling.PDFVisualRequest, originalFallback bool) strin
 }
 
 // decodeVisualResult 清理模型常见 JSON 围栏与说明文字并解码结果。
-func decodeVisualResult(response string) (docling.PDFVisualResult, error) {
-	var result docling.PDFVisualResult
+func decodeVisualResult(response string) (cooldoc.PDFVisualResult, error) {
+	var result cooldoc.PDFVisualResult
 	payload := strings.TrimSpace(response)
 	if strings.HasPrefix(payload, "```") {
 		lines := strings.Split(payload, "\n")
@@ -246,15 +246,15 @@ func decodeVisualResult(response string) (docling.PDFVisualResult, error) {
 	}
 	start, end := strings.Index(payload, "{"), strings.LastIndex(payload, "}")
 	if start < 0 || end < start {
-		return docling.PDFVisualResult{}, fmt.Errorf("llmocr: visual response has no json object")
+		return cooldoc.PDFVisualResult{}, fmt.Errorf("llmocr: visual response has no json object")
 	}
 	if err := json.Unmarshal([]byte(payload[start:end+1]), &result); err != nil {
-		return docling.PDFVisualResult{}, fmt.Errorf("llmocr: decode visual result failed: %w", err)
+		return cooldoc.PDFVisualResult{}, fmt.Errorf("llmocr: decode visual result failed: %w", err)
 	}
 	return result, nil
 }
 
-// pdfPagePayload 优先返回 Docling 已安全抽取的单页 PDF；PageData 缺失时
+// pdfPagePayload 优先返回 CoolDoc 已安全抽取的单页 PDF；PageData 缺失时
 // 仅对安全大小内的原始 PDF 做兼容回退，不再重复调用 pdfcpu 解析原文件。
 func pdfPagePayload(pdfBytes, pageData []byte, pageNo int) ([]byte, bool, error) {
 	if pageNo < 1 {

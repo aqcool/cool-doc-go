@@ -1,8 +1,8 @@
-package docling
+package cooldoc
 
 import (
 	"bytes"
-	"encoding/json"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -134,9 +134,8 @@ func mustBuildTestXLSX(t *testing.T, sheets map[string][][]string) []byte {
 	return buf.Bytes()
 }
 
-// TestParseXLSXPreservesFormulaMetadata 验证没有缓存值的公式单元格仍参与
-// 表格区域识别，并通过富单元格引用保存原始公式表达式。
-func TestParseXLSXPreservesFormulaMetadata(t *testing.T) {
+// 没有缓存结果时保留公式文本和单元格位置。
+func TestParseXLSXUncachedFormula(t *testing.T) {
 	file := excelize.NewFile()
 	defer func() { _ = file.Close() }()
 	if err := file.SetCellValue("Sheet1", "A1", "合计"); err != nil {
@@ -157,27 +156,12 @@ func TestParseXLSXPreservesFormulaMetadata(t *testing.T) {
 
 	doc, err := ParseXLSX(buffer.Bytes())
 	if err != nil {
-		t.Fatalf("parse formula xlsx: %v", err)
+		t.Fatal(err)
 	}
-	if len(doc.Tables) != 1 || doc.Tables[0].Data == nil || doc.Tables[0].Data.NumCols != 2 {
-		t.Fatalf("formula table=%+v", doc.Tables)
+	if len(doc.Blocks) != 1 || doc.Blocks[0].Table.Rows[0][1] != "=SUM(A2:A3)" || doc.Blocks[0].Regions[0].Range != "A1:B3" {
+		t.Fatalf("formula table: %+v", doc.Blocks)
 	}
-	var formulaRef *RefItem
-	for index := range doc.Tables[0].Data.TableCells {
-		cell := &doc.Tables[0].Data.TableCells[index]
-		if cell.StartRowOffsetIdx == 0 && cell.StartColOffsetIdx == 1 {
-			formulaRef = cell.Ref
-			break
-		}
-	}
-	if formulaRef == nil || formulaRef.Idx < 0 || formulaRef.Idx >= int64(len(doc.Texts)) {
-		t.Fatalf("formula cell ref missing: %+v", doc.Tables[0].Data.TableCells)
-	}
-	formulaItem := doc.Texts[formulaRef.Idx]
-	if string(formulaItem.Meta[xlsxFormulaMetaKey]) != `"SUM(A2:A3)"` {
-		t.Fatalf("formula metadata=%+v", formulaItem.Meta)
-	}
-	validateDocumentWithDoclingCore110ForTest(t, "xlsx-formula", doc)
+	checkDocument(t, "xlsx-formula", doc)
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -210,34 +194,21 @@ func mustBuildMergedXLSX(t *testing.T, sheet string, values map[string]string, m
 	return buf.Bytes()
 }
 
-// findCellText 按 start 偏移查表格 cell 文本，未命中返回 false。
-func findCellText(tb *TableItem, row, col int64) (string, bool) {
-	if tb.Data == nil {
-		return "", false
-	}
-	for _, c := range tb.Data.TableCells {
-		if c.StartRowOffsetIdx == row && c.StartColOffsetIdx == col {
-			return c.Text, true
-		}
-	}
-	return "", false
-}
-
 // TestParseXLSXMultiSheetOneTablePerRegion 验证 xlsx 每个 sheet 产出独立
 // sheet 分组，sheet 内连续区域各产出一个 table 元素，表格渲染为 GFM
 // （含表头与分隔行）。旧断言"SectionPath 携带 sheet 名"已随 Docling 化调整：
 // 分组节点在 ToContentList 中只透传子树、不产章节路径，sheet 归属改由
-// DoclingDocument 分组树（AddSectionGroup，name=sheet 名）表达。
+// layoutBuilder 分组树（AddSectionGroup，name=sheet 名）表达。
 func TestParseXLSXMultiSheetOneTablePerRegion(t *testing.T) {
 	data := mustBuildTestXLSX(t, map[string][][]string{
 		"参数说明": {{"参数", "说明"}, {"timeout", "超时时间"}},
 		"错误码":  {{"code", "含义"}, {"400", "参数错误"}},
 	})
-	doc, err := ParseXLSX(data)
+	doc, err := buildXLSX(data)
 	if err != nil {
 		t.Fatalf("parse xlsx: %v", err)
 	}
-	items := ToContentList(doc, SourceGolight)
+	items := ToContentList(doc.document(), SourceGolight)
 	var tables []Item
 	for _, item := range items {
 		if item.Type == ItemTypeTable {
@@ -253,7 +224,7 @@ func TestParseXLSXMultiSheetOneTablePerRegion(t *testing.T) {
 		}
 	}
 	// sheet 归属由分组树表达：table 的 parent 指向对应 sheet 分组
-	groupName := func(ref *RefItem) string {
+	groupName := func(ref *nodeRef) string {
 		if ref == nil || ref.Kind != refGroups || ref.Idx < 0 || ref.Idx >= int64(len(doc.Groups)) {
 			return ""
 		}
@@ -283,7 +254,7 @@ func TestParseXLSXLargeSheetSingleTable(t *testing.T) {
 	}
 	data := mustBuildTestXLSX(t, map[string][][]string{"大表": rows})
 
-	doc, err := ParseXLSX(data)
+	doc, err := buildXLSX(data)
 	if err != nil {
 		t.Fatalf("parse xlsx: %v", err)
 	}
@@ -291,17 +262,14 @@ func TestParseXLSXLargeSheetSingleTable(t *testing.T) {
 		t.Fatalf("expected single table for one connected region, got %d", len(doc.Tables))
 	}
 	tb := &doc.Tables[0]
-	if tb.Data.NumRows != 251 || tb.Data.NumCols != 2 {
-		t.Fatalf("unexpected table dims: %dx%d", tb.Data.NumRows, tb.Data.NumCols)
-	}
-	if len(tb.Data.TableCells) != 251*2 {
-		t.Fatalf("unexpected cell count: %d", len(tb.Data.TableCells))
+	if len(tb.Table.Rows) != 251 || len(tb.Table.Rows[0]) != 2 {
+		t.Fatalf("unexpected table dims: %dx%d", len(tb.Table.Rows), len(tb.Table.Rows[0]))
 	}
 	// prov 为 0-based 单元格索引坐标包络：{l:0,t:0,r:2,b:251}
 	if p := tb.Prov[0].BBox; p.L != 0 || p.T != 0 || p.R != 2 || p.B != 251 {
 		t.Fatalf("unexpected prov bbox: %+v", p)
 	}
-	if txt, ok := findCellText(tb, 0, 0); !ok || txt != "参数" {
+	if txt := tb.Table.Rows[0][0]; txt != "参数" {
 		t.Fatalf("header cell wrong: %q", txt)
 	}
 }
@@ -318,7 +286,7 @@ func TestParseXLSXDisconnectedRegionsTwoTables(t *testing.T) {
 		"D4": "e", "E4": "f",
 		"D5": "g", "E5": "h",
 	}, nil)
-	doc, err := ParseXLSX(data)
+	doc, err := buildXLSX(data)
 	if err != nil {
 		t.Fatalf("parse xlsx: %v", err)
 	}
@@ -327,16 +295,16 @@ func TestParseXLSXDisconnectedRegionsTwoTables(t *testing.T) {
 	}
 	// 产出顺序按锚点行列序：块 1 在前
 	t1, t2 := &doc.Tables[0], &doc.Tables[1]
-	if t1.Data.NumRows != 2 || t1.Data.NumCols != 2 {
-		t.Fatalf("table1 dims: %dx%d", t1.Data.NumRows, t1.Data.NumCols)
+	if len(t1.Table.Rows) != 2 || len(t1.Table.Rows[0]) != 2 {
+		t.Fatalf("table1 dims: %dx%d", len(t1.Table.Rows), len(t1.Table.Rows[0]))
 	}
-	if txt, ok := findCellText(t1, 0, 0); !ok || txt != "a" {
+	if txt := t1.Table.Rows[0][0]; txt != "a" {
 		t.Fatalf("table1 anchor cell: %q", txt)
 	}
 	if p := t1.Prov[0].BBox; p.L != 0 || p.T != 0 || p.R != 2 || p.B != 2 {
 		t.Fatalf("table1 prov bbox: %+v", p)
 	}
-	if txt, ok := findCellText(t2, 0, 0); !ok || txt != "e" {
+	if txt := t2.Table.Rows[0][0]; txt != "e" {
 		t.Fatalf("table2 anchor cell: %q", txt)
 	}
 	// D4 为 0-based (3,3)：prov bbox = {l:3,t:3,r:5,b:5}
@@ -345,50 +313,54 @@ func TestParseXLSXDisconnectedRegionsTwoTables(t *testing.T) {
 	}
 }
 
-// TestParseXLSXMergedCellSpans 验证合并单元格：锚点承载行列跨度（end 开区间），
-// 影子位置不产独立 cell，包围盒空洞补空 cell 保持矩形。
 func TestParseXLSXMergedCellSpans(t *testing.T) {
-	// B2:C3 合并（值在锚点 B2）；首行 h1/h2 两个非空 cell 避免触发标题拆分
-	data := mustBuildMergedXLSX(t, "合并", map[string]string{
-		"A1": "h1", "B1": "h2",
-		"A2": "x", "B2": "大格",
-		"A3": "y",
-	}, [][2]string{{"B2", "C3"}})
+	data := mustBuildMergedXLSX(t, "合并", map[string]string{"A1": "h1", "B1": "h2", "A2": "x", "B2": "大格", "A3": "y"}, [][2]string{{"B2", "C3"}})
 	doc, err := ParseXLSX(data)
 	if err != nil {
-		t.Fatalf("parse xlsx: %v", err)
+		t.Fatal(err)
 	}
-	if len(doc.Texts) != 0 {
-		t.Fatalf("no title expected, got %d texts", len(doc.Texts))
+	if len(doc.Blocks) != 1 || doc.Blocks[0].Regions[0].Range != "A1:C3" {
+		t.Fatalf("blocks=%+v", doc.Blocks)
 	}
-	if len(doc.Tables) != 1 {
-		t.Fatalf("expected 1 table, got %d", len(doc.Tables))
+	table := doc.Blocks[0].Table
+	if len(table.Merges) != 1 || table.Merges[0] != ([4]int{1, 1, 2, 2}) || !reflect.DeepEqual(table.Rows, [][]string{{"h1", "h2", ""}, {"x", "大格", ""}, {"y", "", ""}}) {
+		t.Fatalf("table=%+v", table)
 	}
-	tb := &doc.Tables[0]
-	// 合并区域把包围盒扩展到 A1:C3（3x3）
-	if tb.Data.NumRows != 3 || tb.Data.NumCols != 3 {
-		t.Fatalf("table dims: %dx%d", tb.Data.NumRows, tb.Data.NumCols)
+	checkDocument(t, "xlsx-merge", doc)
+}
+
+func TestXLSXMarkdownPreservesRepeatedValuesAndMergedArea(t *testing.T) {
+	data := mustBuildMergedXLSX(t, "库存", map[string]string{
+		"A1": "分类", "B1": "数量", "C1": "数量",
+		"A2": "设备", "B2": "120", "C2": "120",
+		"B3": "120", "C3": "120",
+		"B4": "120", "C4": "120",
+		"A5": "设备", "B5": "合计",
+	}, [][2]string{{"A2", "A4"}, {"B5", "D6"}})
+	doc, err := ParseXLSX(data)
+	if err != nil {
+		t.Fatal(err)
 	}
-	// 合并影子位置不产独立 cell
-	for _, pos := range [][2]int64{{1, 2}, {2, 1}, {2, 2}} {
-		if _, ok := findCellText(tb, pos[0], pos[1]); ok {
-			t.Fatalf("shadow cell at (%d,%d) should not exist", pos[0], pos[1])
-		}
+	// D 列和第 6 行只有合并占位，仍须保留。
+	want := `| 分类 | 数量 | 数量 |  |
+| --- | --- | --- | --- |
+| 设备 | 120 | 120 |  |
+|  | 120 | 120 |  |
+|  | 120 | 120 |  |
+| 设备 | 合计 |  |  |
+|  |  |  |  |`
+	if got := doc.ToMarkdown(); !strings.HasSuffix(strings.TrimSpace(got), want) {
+		t.Errorf("Markdown 表格不符：\n%s", got)
 	}
-	// 包围盒空洞补空 cell 保持矩形：C1 表内 (0,2) 存在且为空
-	if txt, ok := findCellText(tb, 0, 2); !ok || txt != "" {
-		t.Fatalf("hole cell (0,2) = %q, %v", txt, ok)
+	if items := ToContentList(doc, SourceGolight); len(items) != 1 || items[0].TableBody != want {
+		t.Errorf("content_list 表格不符：%+v", items)
 	}
-	// 锚点跨度 2x2，end 开区间（end = start + span）
-	for _, c := range tb.Data.TableCells {
-		if c.StartRowOffsetIdx == 1 && c.StartColOffsetIdx == 1 {
-			if c.RowSpan != 2 || c.ColSpan != 2 || c.EndRowOffsetIdx != 3 || c.EndColOffsetIdx != 3 {
-				t.Fatalf("merged anchor spans: %+v", c)
-			}
-			if c.Text != "大格" {
-				t.Fatalf("merged anchor text: %q", c.Text)
-			}
-		}
+	chunks := HierarchicalChunks(doc)
+	if len(chunks) != 1 {
+		t.Fatalf("期望 1 个表格分块，得到 %d 个", len(chunks))
+	}
+	if chunks[0].Text != want {
+		t.Errorf("chunk 表格不符：\n%s", chunks[0].Text)
 	}
 }
 
@@ -401,7 +373,7 @@ func TestParseXLSXLeadingTitleSplit(t *testing.T) {
 		"A2": "名称", "B2": "数量", "C2": "状态",
 		"A3": "网关", "B3": "3", "C3": "ok",
 	}, [][2]string{{"A1", "C1"}})
-	doc, err := ParseXLSX(data)
+	doc, err := buildXLSX(data)
 	if err != nil {
 		t.Fatalf("parse xlsx: %v", err)
 	}
@@ -424,19 +396,17 @@ func TestParseXLSXLeadingTitleSplit(t *testing.T) {
 		t.Fatalf("expected 1 table, got %d", len(doc.Tables))
 	}
 	tb := &doc.Tables[0]
-	if tb.Data.NumRows != 2 || tb.Data.NumCols != 3 {
-		t.Fatalf("table dims: %dx%d", tb.Data.NumRows, tb.Data.NumCols)
+	if len(tb.Table.Rows) != 2 || len(tb.Table.Rows[0]) != 3 {
+		t.Fatalf("table dims: %dx%d", len(tb.Table.Rows), len(tb.Table.Rows[0]))
 	}
-	if txt, _ := findCellText(tb, 0, 0); txt != "名称" {
+	if txt := tb.Table.Rows[0][0]; txt != "名称" {
 		t.Fatalf("table header cell: %q", txt)
 	}
-	if txt, _ := findCellText(tb, 1, 0); txt != "网关" {
+	if txt := tb.Table.Rows[1][0]; txt != "网关" {
 		t.Fatalf("table data cell: %q", txt)
 	}
-	for _, c := range tb.Data.TableCells {
-		if (c.StartRowOffsetIdx == 0) != c.ColumnHeader {
-			t.Fatalf("column_header wrong on row %d: %+v", c.StartRowOffsetIdx, c)
-		}
+	if tb.Table.HeaderRows != 1 {
+		t.Fatal("missing header")
 	}
 	// 表 prov = {l:0,t:1,r:3,b:3}
 	if p := tb.Prov[0].BBox; p.L != 0 || p.T != 1 || p.R != 3 || p.B != 3 {
@@ -469,7 +439,7 @@ func TestParseXLSXHiddenSheetUsesInvisibleLayer(t *testing.T) {
 		t.Fatalf("write xlsx: %v", err)
 	}
 
-	doc, err := ParseXLSX(buf.Bytes())
+	doc, err := buildXLSX(buf.Bytes())
 	if err != nil {
 		t.Fatalf("parse xlsx: %v", err)
 	}
@@ -482,13 +452,13 @@ func TestParseXLSXHiddenSheetUsesInvisibleLayer(t *testing.T) {
 	if len(doc.Tables) != 2 {
 		t.Fatalf("expected 2 tables, got %d", len(doc.Tables))
 	}
-	if txt, ok := findCellText(&doc.Tables[0], 0, 0); !ok || txt != "v" {
+	if txt := doc.Tables[0].Table.Rows[0][0]; txt != "v" {
 		t.Fatalf("visible sheet cell: %q", txt)
 	}
-	if txt, ok := findCellText(&doc.Tables[1], 0, 0); !ok || txt != "hidden" || doc.Tables[1].ContentLayer != LayerInvisible {
+	if txt := doc.Tables[1].Table.Rows[0][0]; txt != "hidden" || doc.Tables[1].ContentLayer != LayerInvisible {
 		t.Fatalf("hidden sheet table wrong: text=%q layer=%s", txt, doc.Tables[1].ContentLayer)
 	}
-	if _, ok := doc.Pages["2"]; !ok || doc.Meta == nil || doc.Meta.PageCount != 2 {
+	if len(doc.Pages) < 2 || doc.Meta == nil || doc.Meta.PageCount != 2 {
 		t.Fatalf("hidden sheet page missing: pages=%+v meta=%+v", doc.Pages, doc.Meta)
 	}
 }
@@ -517,7 +487,7 @@ func TestParseXLSXPicturesCommentsAndCoordinateOrder(t *testing.T) {
 		t.Fatalf("write xlsx: %v", err)
 	}
 
-	doc, err := ParseXLSX(buf.Bytes())
+	doc, err := buildXLSX(buf.Bytes())
 	if err != nil {
 		t.Fatalf("parse xlsx: %v", err)
 	}
@@ -537,7 +507,7 @@ func TestParseXLSXPicturesCommentsAndCoordinateOrder(t *testing.T) {
 		t.Fatalf("picture caption wrong: %+v", picture.Captions)
 	}
 
-	var note *TextItem
+	var note *textNode
 	for i := range doc.Texts {
 		if doc.Texts[i].ContentLayer == LayerNotes {
 			note = &doc.Texts[i]
@@ -548,7 +518,7 @@ func TestParseXLSXPicturesCommentsAndCoordinateOrder(t *testing.T) {
 		note.Prov[0].BBox.L != 3 || note.Prov[0].BBox.T != 3 {
 		t.Fatalf("comment note wrong: %+v", note)
 	}
-	if len(doc.Tables) != 1 || len(doc.Tables[0].Comments) != 1 || doc.Tables[0].Comments[0].String() != note.SelfRef {
+	if len(doc.Tables) != 1 || len(doc.Tables[0].Comments) != 1 || &doc.Texts[doc.Tables[0].Comments[0].Idx] != note {
 		t.Fatalf("comment reference missing: %+v", doc.Tables)
 	}
 
@@ -562,7 +532,7 @@ func TestParseXLSXPicturesCommentsAndCoordinateOrder(t *testing.T) {
 }
 
 // TestParseXLSXEmbeddedChartUsesPictureMeta 验证普通工作表的嵌入图表
-// 经 DrawingML 锚点解析后产出 PictureItem，且使用实际图表类型分类。
+// 经 DrawingML 锚点解析后产出 pictureNode，且使用实际图表类型分类。
 func TestParseXLSXEmbeddedChartUsesPictureMeta(t *testing.T) {
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
@@ -586,7 +556,7 @@ func TestParseXLSXEmbeddedChartUsesPictureMeta(t *testing.T) {
 		t.Fatalf("write xlsx: %v", err)
 	}
 
-	doc, err := ParseXLSX(buf.Bytes())
+	doc, err := buildXLSX(buf.Bytes())
 	if err != nil {
 		t.Fatalf("parse xlsx: %v", err)
 	}
@@ -609,11 +579,11 @@ func TestParseXLSXEmbeddedChartUsesPictureMeta(t *testing.T) {
 		doc.Groups[0].Children[0].Kind != refTables || doc.Groups[0].Children[1].Kind != refPictures {
 		t.Fatalf("chart coordinate order wrong: %+v", doc.Groups)
 	}
-	validateDocumentWithDoclingCore110ForTest(t, "xlsx-chart-formula", doc)
+	checkLayoutRoundTrip(t, "xlsx-chart-formula", doc)
 }
 
 // TestParseXLSXChartSheetBasicPicture 验证图表工作表不被 GetRows 失败路径
-// 静默丢弃，至少产出一个可定位、可后续注入 chart data 的 PictureItem。
+// 静默丢弃，至少产出一个可定位、可后续注入 chart data 的 pictureNode。
 func TestParseXLSXChartSheetBasicPicture(t *testing.T) {
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
@@ -628,7 +598,7 @@ func TestParseXLSXChartSheetBasicPicture(t *testing.T) {
 		t.Fatalf("write xlsx: %v", err)
 	}
 
-	doc, err := ParseXLSX(buf.Bytes())
+	doc, err := buildXLSX(buf.Bytes())
 	if err != nil {
 		t.Fatalf("parse xlsx: %v", err)
 	}
@@ -646,13 +616,13 @@ func TestParseXLSXChartSheetBasicPicture(t *testing.T) {
 	if meta.TabularChart == nil || meta.TabularChart.Title != "销量图" || meta.TabularChart.ChartData == nil {
 		t.Fatalf("chart data integration point missing: %+v", meta)
 	}
-	if _, ok := doc.Pages["2"]; !ok {
+	if len(doc.Pages) < 2 {
 		t.Fatalf("chart sheet page missing: %+v", doc.Pages)
 	}
 }
 
 // TestParseXLSXPreservesPivotTableSemantics 验证数据透视表的名称、源区域、
-// 行列字段、值聚合与筛选项通过官方 TableItem 与 meta 保留。
+// 行列字段、值聚合与筛选项通过官方 tableNode 与 meta 保留。
 func TestParseXLSXPreservesPivotTableSemantics(t *testing.T) {
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
@@ -685,13 +655,13 @@ func TestParseXLSXPreservesPivotTableSemantics(t *testing.T) {
 		t.Fatalf("write pivot xlsx: %v", err)
 	}
 
-	doc, err := ParseXLSX(buffer.Bytes())
+	doc, err := buildXLSX(buffer.Bytes())
 	if err != nil {
 		t.Fatalf("parse pivot xlsx: %v", err)
 	}
-	var pivotTable *TableItem
+	var pivotTable *tableNode
 	for index := range doc.Tables {
-		if len(doc.Tables[index].Meta[xlsxPivotTableMetaKey]) > 0 {
+		if doc.Tables[index].Pivot != nil {
 			pivotTable = &doc.Tables[index]
 			break
 		}
@@ -699,20 +669,19 @@ func TestParseXLSXPreservesPivotTableSemantics(t *testing.T) {
 	if pivotTable == nil || len(pivotTable.Captions) != 1 {
 		t.Fatalf("pivot table semantics missing: %+v", doc.Tables)
 	}
-	var metadata xlsxPivotTableMeta
-	if err := json.Unmarshal(pivotTable.Meta[xlsxPivotTableMetaKey], &metadata); err != nil ||
-		metadata.Name != "销售汇总" || metadata.DataRange != "Sheet1!A1:D5" ||
+	metadata := pivotTable.Pivot
+	if metadata.Name != "销售汇总" || metadata.DataRange != "Sheet1!A1:D5" ||
 		len(metadata.Rows) != 1 || metadata.Rows[0].Data != "区域" ||
 		len(metadata.Columns) != 1 || metadata.Columns[0].Data != "产品" ||
 		len(metadata.Data) != 1 || metadata.Data[0].Subtotal != "Sum" ||
 		len(metadata.Filters) != 1 || len(metadata.Filters[0].SelectedItems) != 1 || metadata.Filters[0].SelectedItems[0] != "2025" {
-		t.Fatalf("pivot metadata=%+v err=%v", metadata, err)
+		t.Fatalf("pivot metadata=%+v", metadata)
 	}
 	caption := doc.Texts[pivotTable.Captions[0].Idx].Text
 	if !strings.Contains(caption, "数据透视表：销售汇总") || !strings.Contains(caption, "销售总额（Sum）") || !strings.Contains(caption, "2025") {
 		t.Fatalf("pivot caption=%q", caption)
 	}
-	validateDocumentWithDoclingCore110ForTest(t, "xlsx-pivot-table", doc)
+	checkLayoutRoundTrip(t, "xlsx-pivot-table", doc)
 }
 
 // TestParseCSVDelimiterSniffing 验证分隔符嗅探（csv_backend 核心规则）：
@@ -732,26 +701,21 @@ func TestParseCSVDelimiterSniffing(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: parse csv: %v", tc.name, err)
 		}
-		if len(doc.Tables) != 1 {
-			t.Fatalf("%s: expected 1 table, got %d", tc.name, len(doc.Tables))
+		if len(doc.Blocks) != 1 {
+			t.Fatalf("%s: expected 1 table, got %d", tc.name, len(doc.Blocks))
 		}
-		tb := &doc.Tables[0]
-		if tb.Data.NumRows != 3 || tb.Data.NumCols != 2 {
-			t.Fatalf("%s: table dims: %dx%d", tc.name, tb.Data.NumRows, tb.Data.NumCols)
+		tb := &doc.Blocks[0]
+		if len(tb.Table.Rows) != 3 || len(tb.Table.Rows[0]) != 2 {
+			t.Fatalf("%s: table dims: %dx%d", tc.name, len(tb.Table.Rows), len(tb.Table.Rows[0]))
 		}
-		if txt, _ := findCellText(tb, 1, 1); txt != "3" {
+		if txt := tb.Table.Rows[1][1]; txt != "3" {
 			t.Fatalf("%s: cell (1,1) = %q", tc.name, txt)
 		}
-		for _, c := range tb.Data.TableCells {
-			if (c.StartRowOffsetIdx == 0) != c.ColumnHeader {
-				t.Fatalf("%s: column_header wrong on row %d", tc.name, c.StartRowOffsetIdx)
-			}
-			if c.RowSpan != 1 || c.ColSpan != 1 {
-				t.Fatalf("%s: span should be 1: %+v", tc.name, c)
-			}
+		if tb.Table.HeaderRows != 1 || len(tb.Table.Merges) != 0 {
+			t.Fatalf("unexpected table: %+v", tb.Table)
 		}
 		// csv 不生成 prov
-		if len(tb.Prov) != 0 {
+		if len(tb.Regions) != 0 {
 			t.Fatalf("%s: csv should not have prov", tc.name)
 		}
 	}
@@ -760,7 +724,7 @@ func TestParseCSVDelimiterSniffing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse csv: %v", err)
 	}
-	if txt, _ := findCellText(&doc.Tables[0], 2, 0); txt != "摄像头,红外" {
+	if txt := doc.Blocks[0].Table.Rows[2][0]; txt != "摄像头,红外" {
 		t.Fatalf("quoted cell = %q", txt)
 	}
 }
@@ -772,21 +736,12 @@ func TestParseCSVQuotedNewlineAndStableWidth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseCSV: %v", err)
 	}
-	if len(doc.Tables) != 1 {
-		t.Fatalf("tables = %d", len(doc.Tables))
+	if len(doc.Blocks) != 1 {
+		t.Fatalf("tables = %d", len(doc.Blocks))
 	}
-	table := &doc.Tables[0]
-	if table.Data.NumRows != 3 || table.Data.NumCols != 3 || len(table.Data.TableCells) != 9 {
-		t.Fatalf("table grid unstable: rows=%d cols=%d cells=%d", table.Data.NumRows, table.Data.NumCols, len(table.Data.TableCells))
-	}
-	if text, ok := findCellText(table, 1, 1); !ok || text != "第一行\n第二行" {
-		t.Fatalf("quoted newline cell = %q, ok=%v", text, ok)
-	}
-	if text, ok := findCellText(table, 2, 2); !ok || text != "" {
-		t.Fatalf("padded cell = %q, ok=%v", text, ok)
-	}
-	if text, _ := findCellText(table, 0, 0); text != "名称" {
-		t.Fatalf("BOM leaked into header: %q", text)
+	rows := doc.Blocks[0].Table.Rows
+	if len(rows) != 3 || len(rows[2]) != 3 || rows[1][1] != "第一行\n第二行" || rows[2][2] != "" || rows[0][0] != "名称" {
+		t.Fatalf("CSV rows=%q", rows)
 	}
 }
 
@@ -797,7 +752,7 @@ func TestParseCSVEmptyAndFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("empty csv: %v", err)
 	}
-	if len(doc.Tables) != 0 || len(doc.Texts) != 0 {
+	if len(doc.Blocks) != 0 {
 		t.Fatalf("empty csv should produce empty document: %+v", doc)
 	}
 
@@ -806,11 +761,11 @@ func TestParseCSVEmptyAndFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("single column csv: %v", err)
 	}
-	if len(doc.Tables) != 1 {
-		t.Fatalf("expected 1 table, got %d", len(doc.Tables))
+	if len(doc.Blocks) != 1 {
+		t.Fatalf("expected 1 table, got %d", len(doc.Blocks))
 	}
-	if tb := &doc.Tables[0]; tb.Data.NumRows != 2 || tb.Data.NumCols != 1 {
-		t.Fatalf("single column dims: %dx%d", tb.Data.NumRows, tb.Data.NumCols)
+	if tb := &doc.Blocks[0]; len(tb.Table.Rows) != 2 || len(tb.Table.Rows[0]) != 1 {
+		t.Fatalf("single column dims: %dx%d", len(tb.Table.Rows), len(tb.Table.Rows[0]))
 	}
 }
 
@@ -827,11 +782,11 @@ func TestParseCSVLargeRowsSingleTable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse csv: %v", err)
 	}
-	if len(doc.Tables) != 1 {
-		t.Fatalf("expected single table, got %d", len(doc.Tables))
+	if len(doc.Blocks) != 1 {
+		t.Fatalf("expected single table, got %d", len(doc.Blocks))
 	}
-	if tb := &doc.Tables[0]; tb.Data.NumRows != 251 || tb.Data.NumCols != 2 {
-		t.Fatalf("table dims: %dx%d", tb.Data.NumRows, tb.Data.NumCols)
+	if tb := &doc.Blocks[0]; len(tb.Table.Rows) != 251 || len(tb.Table.Rows[0]) != 2 {
+		t.Fatalf("table dims: %dx%d", len(tb.Table.Rows), len(tb.Table.Rows[0]))
 	}
 }
 

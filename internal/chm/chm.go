@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"strings"
 	"sync"
 )
 
 var (
+	ErrPartLimit = errors.New("CHM part size limit exceeded")
 	// ErrInvalid 表示 CHM 容器或内容流损坏。
 	ErrInvalid = errors.New("invalid CHM")
 	// ErrNotFound 表示归档中不存在指定条目。
@@ -21,7 +23,7 @@ var (
 	ErrUnsupported = errors.New("unsupported CHM")
 )
 
-// maxPartBytes 限制单个 CHM 条目解压后的最大字节数。
+// maxPartBytes 限制 CHM 内部控制表的大小。
 const maxPartBytes = 1 << 26
 
 const (
@@ -52,9 +54,10 @@ type chmEntry struct {
 
 // chmArchive reads the files an ITSF container holds.
 type chmArchive struct {
-	r    io.ReaderAt
-	data int64
-	ent  map[string]chmEntry
+	r       io.ReaderAt
+	data    int64
+	rawSize int64
+	ent     map[string]chmEntry
 
 	list []chmEntry
 
@@ -108,7 +111,7 @@ func readCHM(r io.ReaderAt, size int64) (*chmArchive, error) {
 		return nil, fmt.Errorf("%w: ITSP directory is malformed", ErrInvalid)
 	}
 
-	a := &chmArchive{r: r, data: dataOff, ent: make(map[string]chmEntry)}
+	a := &chmArchive{r: r, data: dataOff, rawSize: size - dataOff, ent: make(map[string]chmEntry)}
 	var order []chmEntry
 	for off := headLen; off+blockLen <= dirLen; off += blockLen {
 		chunk := dir[off : off+blockLen]
@@ -198,7 +201,7 @@ func (a *chmArchive) readSection(size int64) error {
 	if !ok {
 		return nil
 	}
-	control, err := a.raw(a.ent[chmKey(chmControl)])
+	control, err := a.raw(a.ent[chmKey(chmControl)], maxPartBytes)
 	if err != nil || len(control) < 0x18 {
 		return nil
 	}
@@ -221,7 +224,7 @@ func (a *chmArchive) readSection(size int64) error {
 		return fmt.Errorf("%w: LZX resets every %d bytes", ErrUnsupported, interval)
 	}
 
-	table, err := a.raw(a.ent[chmKey(chmResets)])
+	table, err := a.raw(a.ent[chmKey(chmResets)], maxPartBytes)
 	if err != nil || len(table) < 0x28 {
 		return fmt.Errorf("%w: no LZX reset table", ErrInvalid)
 	}
@@ -265,26 +268,26 @@ func log2(v uint32) int {
 	return n
 }
 
-// file returns the bytes of one path, whichever section holds it.
-func (a *chmArchive) file(p string) ([]byte, error) {
+// ReadFile returns the bytes of one path, whichever section holds it.
+func (a *chmArchive) ReadFile(p string, limit int64) ([]byte, error) {
 	e, ok := a.ent[chmKey(p)]
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, p)
 	}
-	if e.length > maxPartBytes {
-		return nil, fmt.Errorf("%w: %s is %d bytes", ErrUnsupported, p, e.length)
+	if e.length > limit || e.length > math.MaxInt {
+		return nil, fmt.Errorf("%w: %s is %d bytes", ErrPartLimit, p, e.length)
 	}
 	if e.section == 0 {
-		return a.raw(e)
+		return a.raw(e, limit)
 	}
 	return a.decompress(e)
 }
 
-func (a *chmArchive) raw(e chmEntry) ([]byte, error) {
+func (a *chmArchive) raw(e chmEntry, limit int64) ([]byte, error) {
 	if e.length == 0 {
 		return nil, nil
 	}
-	if e.length > maxPartBytes {
+	if e.length > limit || e.start > a.rawSize || e.length > a.rawSize-e.start {
 		return nil, fmt.Errorf("%w: %d bytes", ErrUnsupported, e.length)
 	}
 	b := make([]byte, e.length)
@@ -298,7 +301,7 @@ func (a *chmArchive) decompress(e chmEntry) ([]byte, error) {
 	if a.lzx == nil {
 		return nil, fmt.Errorf("%w: the archive has no LZX section", ErrUnsupported)
 	}
-	if e.start+e.length > a.total {
+	if e.start > a.total || e.length > a.total-e.start {
 		return nil, fmt.Errorf("%w: a file runs past the section", ErrInvalid)
 	}
 	a.mu.Lock()
@@ -397,6 +400,3 @@ func (a *chmArchive) Paths() []string {
 	}
 	return paths
 }
-
-// ReadFile 按 CHM 内部路径读取条目字节。
-func (a *chmArchive) ReadFile(p string) ([]byte, error) { return a.file(p) }
