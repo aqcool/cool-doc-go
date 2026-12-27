@@ -21,8 +21,9 @@ type BatchInput struct {
 	Data []byte
 }
 
+// BatchOptions 控制并行度、输出格式和归档展开限制。
 type BatchOptions struct {
-	// Workers 为零时使用至多四个工作协程。并行使用的解析钩子须支持并发调用。
+	// Workers 为零时使用至多四个工作协程。
 	Workers      int
 	ParseOptions ParseOptions
 	// Markdown 为 true 时只返回渲染结果，完成后即可释放 Document。
@@ -33,6 +34,7 @@ type BatchOptions struct {
 	MaxArchiveBytes int64 // 每个顶层归档及其嵌套归档共享的展开额度，默认 256 MiB
 }
 
+// BatchResult 是单个输入文件或归档成员的转换结果。
 type BatchResult struct {
 	Source   string
 	Document *Document
@@ -77,16 +79,7 @@ func ParseBatch(ctx context.Context, inputs []BatchInput, opts BatchOptions, yie
 				if ctx.Err() != nil {
 					return
 				}
-				e := job.entry
-				result := BatchResult{Source: e.Source, Err: e.Err}
-				if result.Err == nil {
-					result.Document, result.Err = ParseByExtWithOptions(e.Name, e.Data, opts.ParseOptions)
-					if result.Err == nil && opts.Markdown {
-						result.Markdown = result.Document.ToMarkdown()
-						result.Document = nil
-					}
-				}
-				job.result <- result
+				job.result <- opts.convert(job.entry)
 			}
 		})
 	}
@@ -138,6 +131,19 @@ func ParseBatch(ctx context.Context, inputs []BatchInput, opts BatchOptions, yie
 		return stopped
 	}
 	return ctx.Err()
+}
+
+func (opts BatchOptions) convert(entry archive.Entry) BatchResult {
+	result := BatchResult{Source: entry.Source, Err: entry.Err}
+	if result.Err != nil {
+		return result
+	}
+	result.Document, result.Err = ParseByExtWithOptions(entry.Name, entry.Data, opts.ParseOptions)
+	if result.Err == nil && opts.Markdown {
+		result.Markdown = result.Document.ToMarkdown()
+		result.Document = nil
+	}
+	return result
 }
 
 func (in BatchInput) read(limit int64) (string, []byte, error) {

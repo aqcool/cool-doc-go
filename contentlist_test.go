@@ -1,6 +1,7 @@
 package cooldoc
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -11,7 +12,7 @@ func buildSampleLayout() *layoutBuilder {
 	doc.AddPage(1, 100, 100)
 	doc.AddPage(2, 100, 100)
 	h1 := doc.AddHeading(1, "1 引言", nil, nil)
-	p1 := doc.AddText(LabelText, "引言正文", []sourcePosition{{
+	doc.AddText(LabelText, "引言正文", []sourcePosition{{
 		PageNo: 1, BBox: &SourceBox{L: 1, T: 2, R: 3, B: 4}, CharSpan: [2]int64{0, 4},
 	}}, &h1)
 	doc.AddFormula("E=mc^2", nil, &h1)
@@ -25,11 +26,9 @@ func buildSampleLayout() *layoutBuilder {
 		{StartRowOffsetIdx: 1, EndRowOffsetIdx: 2, StartColOffsetIdx: 1, EndColOffsetIdx: 2, Text: "b|c"},
 	}
 	doc.AddTable(cells, 2, 2, []sourcePosition{{PageNo: 2}}, &h2)
-	_ = p1
 	return doc
 }
 
-// 简化：先序扁平化 + 章节路径 + label 映射 + prov 基准转换。
 func TestToContentListBasics(t *testing.T) {
 	doc := buildSampleLayout()
 	items := ToContentList(doc.document(), SourceGolight)
@@ -43,7 +42,7 @@ func TestToContentListBasics(t *testing.T) {
 			t.Errorf("items[%d].Type = %s, 期望 %s", i, items[i].Type, et)
 		}
 	}
-	// 章节路径：标题自身含自己（对齐 go_light 旧行为），正文含祖先链
+	// 标题路径包含自身，正文沿用最近的标题路径。
 	if strings.Join(items[0].SectionPath, ">") != "1 引言" {
 		t.Errorf("一级标题 SectionPath 应含自身: %v", items[0].SectionPath)
 	}
@@ -87,8 +86,7 @@ func TestToContentListBasics(t *testing.T) {
 	}
 }
 
-// TestToContentListChartDataAdjacent 验证图表仍以 pictureNode 派生图片项，同时
-// 紧邻追加可检索的 chart-data 表格项；Document 本身不新增 tableNode。
+// 图表生成相邻的图片和表格条目，原文档仍保留一个图表块。
 func TestToContentListChartDataAdjacent(t *testing.T) {
 	doc := newLayout("chart-content-list")
 	ref := doc.AddPicture(nil, []sourcePosition{{PageNo: 2}}, nil)
@@ -138,5 +136,77 @@ func TestToContentListNormalizesBBoxOrigin(t *testing.T) {
 	if len(items) != 1 || items[0].BBox == nil ||
 		*items[0].BBox != (BBox{Left: .0625, Top: .375, Right: .5, Bottom: .75}) {
 		t.Fatalf("normalized bbox = %+v", items)
+	}
+}
+
+// 细分标签供检索过滤使用，普通正文的 JSON 省略空标签。
+func TestContentListLabelPassthrough(t *testing.T) {
+	doc := newLayout("test")
+	doc.AddText(LabelPageHeader, "h", nil, nil)
+	doc.AddText(LabelPageFooter, "f", nil, nil)
+	doc.AddText(LabelDocumentIndex, "idx", nil, nil)
+	list := doc.AddListGroup("list", nil)
+	doc.AddListItem(list, "item", false, "·", nil)
+	doc.AddCode("code", "go", nil, nil)
+	doc.AddCheckbox(true, "cb", nil, nil)
+	doc.AddText(LabelCaption, "cap", nil, nil)
+	doc.AddFormula("x=1", nil, nil)
+	doc.AddText(LabelParagraph, "para", nil, nil)
+	doc.AddText(LabelText, "plain", nil, nil)
+	got := map[string]Item{}
+	for _, it := range ToContentList(doc.document(), SourceGolight) {
+		got[it.Text] = it
+	}
+	checks := []struct {
+		text      string
+		wantLabel string
+		wantType  ItemType
+	}{
+		{"h", "page_header", ItemTypeText},
+		{"f", "page_footer", ItemTypeText},
+		{"idx", "document_index", ItemTypeText},
+		{"item", "list_item", ItemTypeText},
+		{"```go\ncode\n```", "code", ItemTypeText},
+		{"[x] cb", "list_item", ItemTypeText},
+		{"cap", "caption", ItemTypeText},
+		{"x=1", "", ItemTypeEquation},
+		{"para", "", ItemTypeText},
+		{"plain", "", ItemTypeText},
+	}
+	for _, c := range checks {
+		it, ok := got[c.text]
+		if !ok {
+			t.Fatalf("missing item %q in %+v", c.text, got)
+		}
+		if it.Label != c.wantLabel || it.Type != c.wantType {
+			t.Fatalf("item %q = {type:%s label:%q}, want type=%s label=%q", c.text, it.Type, it.Label, c.wantType, c.wantLabel)
+		}
+	}
+	// JSON 向后兼容：label 缺省不序列化
+	b, err := json.Marshal(Item{Type: ItemTypeText, Text: "x"})
+	if err != nil {
+		t.Fatalf("marshal item: %v", err)
+	}
+	if strings.Contains(string(b), "label") {
+		t.Fatalf("empty label should be omitted, got %s", b)
+	}
+}
+
+func TestNamedPageResetsHeadingsAndLists(t *testing.T) {
+	doc := &Document{
+		Pages: []Page{{Name: "一月"}, {Name: "二月"}},
+		Blocks: []Block{
+			{ID: "h", Type: BlockHeading, Text: "销量", Regions: []Region{{Page: 1}}},
+			{ID: "a", Type: BlockList, Text: "苹果", Regions: []Region{{Page: 1}}},
+			{ID: "b", Type: BlockList, Text: "橙子", Regions: []Region{{Page: 2}}},
+		},
+	}
+	items := ToContentList(doc, SourceGolight)
+	if len(items) != 3 || ItemHeadingPath(items[1]) != "一月 > 销量" || ItemHeadingPath(items[2]) != "二月" {
+		t.Fatalf("跨工作表的章节路径错误: %+v", items)
+	}
+	chunks := HierarchicalChunks(doc)
+	if len(chunks) != 2 || strings.Join(chunks[0].Meta.Headings, "/") != "销量" || len(chunks[1].Meta.Headings) != 0 {
+		t.Fatalf("跨工作表的列表或标题串联: %+v", chunks)
 	}
 }

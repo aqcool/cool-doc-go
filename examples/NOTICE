@@ -1,0 +1,7 @@
+eml/real-bounce.eml — CPython standard library test data (PSF License).
+txt/tom-sawyer.txt — The Adventures of Tom Sawyer, public domain, via pdfcpu testdata.
+csv/x86-instructions.csv — golang.org/x/arch.
+markdown/goldmark-readme.md — yuin/goldmark (MIT).
+adoc/lzip-changelog.adoc — sorairolake/lzip-go (CC BY 4.0).
+html/go-homepage.html — Go net/http package documentation snapshot.
+docx/real-charts.docx, pptx/real-3dpie.pptx, xlsx/real-ole.xlsx — Microsoft Open XML SDK test assets (MIT).

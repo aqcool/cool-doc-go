@@ -71,13 +71,12 @@ func TestExportMarkdownListMarkers(t *testing.T) {
 // TextLevel 缺失时按树深度兜底（body 子节点为 1 级）。
 func TestExportMarkdownLevelFallback(t *testing.T) {
 	doc := newLayout("d")
-	h := doc.AddText(LabelSectionHeader, "无级别标题", nil, nil) // TextLevel=0
-	doc.AddText(LabelText, "内容", nil, &h)
+	heading := doc.AddText(LabelSectionHeader, "无级别标题", nil, nil)
+	doc.AddText(LabelText, "内容", nil, &heading)
 	md := ExportMarkdown(doc.document())
 	if !strings.Contains(md, "# 无级别标题") { // body 子节点深度 1 → "#"
 		t.Errorf("树深度兜底错误:\n%s", md)
 	}
-	_ = h
 }
 
 // 空文档导出安全。

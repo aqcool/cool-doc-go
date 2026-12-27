@@ -48,3 +48,39 @@ func officeResolvedStatus(status string) *bool {
 		return nil
 	}
 }
+
+// commentRoots 只沿每条回复链走一次。缺少父批注或遇到环时，链上的批注各自成组。
+func commentRoots(parents map[string]string) map[string]string {
+	roots := make(map[string]string, len(parents))
+	var path []string
+	for start := range parents {
+		path = path[:0]
+		id := start
+		for {
+			if root, seen := roots[id]; seen {
+				id = root
+				break
+			}
+			parent, ok := parents[id]
+			if !ok {
+				id = ""
+				break
+			}
+			path = append(path, id)
+			roots[id] = "" // 遍历中再次遇到这个 ID 表示存在环。
+			if parent == "" {
+				break
+			}
+			id = parent
+		}
+		for _, child := range path {
+			roots[child] = id
+		}
+	}
+	for id, root := range roots {
+		if root == "" {
+			roots[id] = id
+		}
+	}
+	return roots
+}

@@ -14,13 +14,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"golang.org/x/image/font/opentype"
 )
 
 // readCADFixture 读取仓库 testdata 下的 CAD 样例；样例随仓库分发，
 // 缺失视为测试环境损坏（fatal 而非 skip）。
-func readCADFixture(t *testing.T, name string) []byte {
+func readCADFixture(t testing.TB, name string) []byte {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("testdata", name))
 	if err != nil {
@@ -78,7 +76,7 @@ func TestDetectCADFormat(t *testing.T) {
 }
 
 // TestParseCADRejectsGarbage 非法数据必须以明确错误拒绝（识别层拦截，
-// 不进入 go-cad 解析）。
+// 不进入图纸解析）。
 func TestParseCADRejectsGarbage(t *testing.T) {
 	if _, err := ParseCAD([]byte("not a cad file")); err == nil {
 		t.Fatal("非法数据应报错")
@@ -102,7 +100,7 @@ func TestParseCADWholeFallback(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.filename, func(t *testing.T) {
 			data := readCADFixture(t, tc.filename)
-			doc, err := buildCADWithOptions(data, PDFOptions{Filename: tc.filename})
+			doc, err := buildCADWithOptions(data, CADOptions{Filename: tc.filename})
 			if err != nil {
 				t.Fatalf("解析失败: %v", err)
 			}
@@ -111,7 +109,7 @@ func TestParseCADWholeFallback(t *testing.T) {
 			if doc.Name != wantName {
 				t.Fatalf("doc.Name = %q, 期望 %q", doc.Name, wantName)
 			}
-			// 无图框兜底：单页整图（go-cad 对三个样例均识别不出图框）
+			// 无图框兜底：单页整图（对三个样例均识别不出图框）
 			if len(doc.Pages) != 1 {
 				t.Fatalf("兜底页数 = %d, 期望 1", len(doc.Pages))
 			}
@@ -182,12 +180,44 @@ func TestParseCADWholeFallback(t *testing.T) {
 	}
 }
 
+func TestCADPageAndImageLimits(t *testing.T) {
+	const pixels = 4096 * 2896
+	data := readCADFixture(t, "frame_two.dxf")
+	for _, opt := range []CADOptions{{MaxCADPagePixels: -1}, {MaxImageBytes: -1}} {
+		if _, err := ParseCADWithOptions(data, opt); err == nil || !strings.Contains(err.Error(), "负数") {
+			t.Fatalf("negative CAD limit: %v", err)
+		}
+	}
+	if doc, err := ParseByExtWithOptions("frame.dxf", data, ParseOptions{MaxCADPagePixels: pixels - 1}); err == nil || doc != nil || !strings.Contains(err.Error(), "MaxCADPagePixels") {
+		t.Fatalf("expected canvas limit error, got %v", err)
+	}
+	doc, err := ParseCADWithOptions(data, CADOptions{MaxCADPagePixels: pixels, MaxImageBytes: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Pages) != 2 || !strings.Contains(doc.Text(), "SHEET-TWO DIAGRAM") {
+		t.Fatal("missing page or text")
+	}
+	images := 0
+	for _, b := range doc.Blocks {
+		if b.Type == BlockImage {
+			images++
+			if b.URI != "" {
+				t.Fatal("oversized PNG embedded")
+			}
+		}
+	}
+	if images != 2 {
+		t.Fatalf("got %d image blocks", images)
+	}
+}
+
 // TestParseCADMultiSheet 验证合成多图框 DXF（testdata/frame_two.dxf，
 // 两个 INSERT 图框各含一个框内 TEXT）的页组织：页数=图框数、页号与
 // 图框序号对齐、每页图名标题 + 渲染 PNG + 框内文本按图框归属。
 func TestParseCADMultiSheet(t *testing.T) {
 	data := readCADFixture(t, "frame_two.dxf")
-	doc, err := buildCADWithOptions(data, PDFOptions{Filename: "frame_two.dxf"})
+	doc, err := buildCADWithOptions(data, CADOptions{Filename: "frame_two.dxf"})
 	if err != nil {
 		t.Fatalf("解析失败: %v", err)
 	}
@@ -216,7 +246,7 @@ func TestParseCADMultiSheet(t *testing.T) {
 			t.Fatalf("图片 %d 尺寸应与页面一致", i)
 		}
 	}
-	// 框内文本按图框归属：页号与 go-cad SheetText.Sheet 严格对齐
+	// 框内文本按图框归属：页号与 图框 严格对齐
 	assertTextOnPage := func(needle string, wantPage int64) {
 		t.Helper()
 		for i := range doc.Texts {
@@ -304,18 +334,9 @@ func TestParseCADBinaryDXFRouting(t *testing.T) {
 }
 
 func TestCADFont(t *testing.T) {
-	path, cleanup := cadFontPath()
-	data, err := os.ReadFile(path)
-	cleanup()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatal("未清理临时字体")
-	}
-	font, err := opentype.Parse(data)
-	if err != nil {
-		t.Fatal(err)
+	font := loadCADFont()
+	if font == nil {
+		t.Fatal("无法解析内置字体")
 	}
 	for _, r := range "图纸建筑结构说明，。ABC123φΦΩ⌀±°℃" {
 		idx, err := font.GlyphIndex(nil, r)
@@ -348,7 +369,7 @@ func TestCADChineseLabels(t *testing.T) {
 	}
 }
 
-func TestCADFontFallback(t *testing.T) {
+func TestCADWithoutTempDir(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
 	for _, key := range []string{"TMPDIR", "TMP", "TEMP"} {
 		t.Setenv(key, missing)

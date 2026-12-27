@@ -1,7 +1,7 @@
-// markdown.go 实现 Markdown 到Document 的结构化转换。
 package cooldoc
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -13,19 +13,13 @@ import (
 	"github.com/yuin/goldmark/text"
 )
 
-// ParseMarkdown 用 goldmark（GFM 扩展）把 Markdown 解析为 Document，
-// 复刻 Docling md_backend 的 label 规则：一级标题→title、其余标题→section_header、
-// 围栏代码块→code（带语言）、列表→list_group+list_item（嵌套列表挂上一列表项，
-// 对齐 md_backend 嵌套组织）、GFM 表格→table（首行 column_header，行列为表内偏移）。
-// 标题按 Docling Markdown 后端平铺到 body：H1→title，H2-H6→level 1-5；
-// content_list 的章节路径由 ToContentList 根据平铺标题顺序推导。
-// 输入为空白或解析后无有效内容时返回元素为空的文档（不视为错误），由调用方回退。
+// ParseMarkdown 解析 GFM Markdown。一级标题作为文档标题，其他标题按层级生成章节。
 func ParseMarkdown(data []byte) (*Document, error) { return finishLayout(buildMarkdown(data)) }
 
-func buildMarkdown(data []byte) (*layoutBuilder, error) {
-	source := data
+func buildMarkdown(source []byte) (*layoutBuilder, error) {
 	doc := newLayout("markdown")
-	astDoc := newKnowledgeMarkdownParser().Parser().Parse(text.NewReader(source))
+	parser := goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser()
+	astDoc := parser.Parse(text.NewReader(source))
 
 	for node := astDoc.FirstChild(); node != nil; node = node.NextSibling() {
 		switch n := node.(type) {
@@ -63,44 +57,30 @@ func buildMarkdown(data []byte) (*layoutBuilder, error) {
 			group := doc.AddListGroup("", nil)
 			appendMarkdownList(doc, group, n, source)
 		case *ast.HTMLBlock:
-			htmlSource := strings.TrimSpace(renderMarkdownBlockText(n, source))
-			if htmlSource != "" {
-				if sub, err := buildHTML([]byte(htmlSource)); err == nil {
-					mergeOCRSubDocument(doc, sub, 0)
-				}
+			// 内嵌 HTML 只并入正文，忽略片段自身的页眉等内容。
+			furniture := doc.Furniture.Children
+			if err := appendHTML(doc, []byte(renderMarkdownBlockText(n, source))); err != nil {
+				return nil, err
 			}
+			doc.Furniture.Children = furniture
 		case *ast.ThematicBreak:
 			// 分隔线没有可检索语义。
 		default:
-			if images := markdownImages(n); len(images) > 0 {
-				plainText := strings.TrimSpace(extractInlinePlainText(n, source))
-				var imageText strings.Builder
-				for _, image := range images {
-					caption := strings.TrimSpace(string(image.Title))
-					if caption == "" {
-						caption = strings.TrimSpace(extractInlinePlainText(image, source))
-					}
-					imageText.WriteString(strings.TrimSpace(extractInlinePlainText(image, source)))
-					addPicturePlaceholder(doc, string(image.Destination), caption, nil)
-				}
-				// 图片与文字混排时保留段落文字；纯图片段落的 alt 已通过 caption
-				// 保存，不再重复生成文本项。
-				if plainText != "" && plainText != strings.TrimSpace(imageText.String()) {
-					ref := doc.AddText(LabelText, plainText, nil, nil)
-					formatting, hyperlink := markdownInlineMeta(n)
-					doc.Texts[ref.Idx].Formatting = formatting
-					doc.Texts[ref.Idx].Hyperlink = hyperlink
-				}
-				continue
+			var imageText strings.Builder
+			for _, image := range markdownImages(n) {
+				alt := strings.TrimSpace(extractInlinePlainText(image, source))
+				imageText.WriteString(alt)
+				caption := cmp.Or(strings.TrimSpace(string(image.Title)), alt)
+				addPicturePlaceholder(doc, string(image.Destination), caption, nil)
 			}
+			// 纯图片段落的替代文本已作为说明处理。
 			blockText := strings.TrimSpace(extractInlinePlainText(n, source))
-			if blockText == "" {
+			if blockText == "" || blockText == strings.TrimSpace(imageText.String()) {
 				continue
 			}
 			ref := doc.AddText(LabelText, blockText, nil, nil)
-			formatting, hyperlink := markdownInlineMeta(n)
-			doc.Texts[ref.Idx].Formatting = formatting
-			doc.Texts[ref.Idx].Hyperlink = hyperlink
+			paragraph := &doc.Texts[ref.Idx]
+			paragraph.Formatting, paragraph.Hyperlink = markdownInlineMeta(n)
 		}
 	}
 	return doc, nil
@@ -108,6 +88,34 @@ func buildMarkdown(data []byte) (*layoutBuilder, error) {
 
 func markFlatHeading(doc *layoutBuilder, ref nodeRef) {
 	doc.Texts[ref.Idx].FlatHeading = true
+}
+
+// extractInlinePlainText 提取行内节点树的纯文本：保留字面内容，
+// 去除加粗/斜体等 Markdown 修饰符号；软换行转空格，硬换行转换行符。
+func extractInlinePlainText(node ast.Node, source []byte) string {
+	var sb strings.Builder
+	var walk func(n ast.Node)
+	walk = func(n ast.Node) {
+		switch t := n.(type) {
+		case *ast.Text:
+			sb.Write(t.Segment.Value(source))
+			if t.HardLineBreak() {
+				sb.WriteString("\n")
+			} else if t.SoftLineBreak() {
+				sb.WriteString(" ")
+			}
+		case *ast.String:
+			sb.Write(t.Value)
+		default:
+			for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+				walk(c)
+			}
+		}
+	}
+	for c := node.FirstChild(); c != nil; c = c.NextSibling() {
+		walk(c)
+	}
+	return sb.String()
 }
 
 // markdownImages 收集块中的图片节点，保持源码出现顺序。
@@ -124,11 +132,9 @@ func markdownImages(node ast.Node) []*ast.Image {
 	return images
 }
 
-// markdownInlineMeta 提取块内统一样式和首个链接。Docling textNode 只允许
-// 一组格式与链接字段，因此混合行内内容按“出现过即标记”的稳定策略保存。
+// markdownInlineMeta 合并块内样式，保留第一个链接。
 func markdownInlineMeta(node ast.Node) (*Formatting, string) {
-	formatting := &Formatting{}
-	hasFormatting := false
+	var formatting Formatting
 	hyperlink := ""
 	_ = ast.Walk(node, func(current ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
@@ -136,14 +142,12 @@ func markdownInlineMeta(node ast.Node) (*Formatting, string) {
 		}
 		switch inline := current.(type) {
 		case *ast.Emphasis:
-			hasFormatting = true
 			if inline.Level >= 2 {
 				formatting.Bold = true
 			} else {
 				formatting.Italic = true
 			}
 		case *extast.Strikethrough:
-			hasFormatting = true
 			formatting.Strikethrough = true
 		case *ast.Link:
 			if hyperlink == "" {
@@ -152,17 +156,19 @@ func markdownInlineMeta(node ast.Node) (*Formatting, string) {
 		}
 		return ast.WalkContinue, nil
 	})
-	if !hasFormatting {
-		formatting = nil
+	if formatting == (Formatting{}) {
+		return nil, hyperlink
 	}
-	return formatting, hyperlink
+	return &formatting, hyperlink
 }
 
 // addPicturePlaceholder 追加无法直接读取像素数据的外部图片占位，并把标题
 // 说明保存为图片说明。
 func addPicturePlaceholder(doc *layoutBuilder, uri, caption string, parent *nodeRef) nodeRef {
 	uri = strings.TrimSpace(uri)
-	ext := strings.ToLower(filepath.Ext(strings.SplitN(strings.SplitN(uri, "?", 2)[0], "#", 2)[0]))
+	path, _, _ := strings.Cut(uri, "?")
+	path, _, _ = strings.Cut(path, "#")
+	ext := strings.ToLower(filepath.Ext(path))
 	mimeType := documentMIMEForExt(ext)
 	if strings.HasPrefix(uri, "data:") {
 		if end := strings.IndexAny(uri, ";,"); end > len("data:") {
@@ -170,21 +176,12 @@ func addPicturePlaceholder(doc *layoutBuilder, uri, caption string, parent *node
 		}
 	}
 	ref := doc.AddPicture(&ImageRef{Mimetype: mimeType, Dpi: defaultImageDPI, Size: &ImageSize{}, URI: uri}, nil, parent)
-	caption = strings.TrimSpace(caption)
-	if caption != "" {
-		captionRef := nodeRef{Kind: refTexts, Idx: int64(len(doc.Texts))}
-		doc.Texts = append(doc.Texts, textNode{
-			Parent: &ref, Children: []nodeRef{},
-			ContentLayer: LayerBody, Label: LabelCaption, Prov: []sourcePosition{},
-			Orig: caption, Text: caption,
-		})
-		doc.Pictures[ref.Idx].Captions = append(doc.Pictures[ref.Idx].Captions, captionRef)
-	}
+	doc.addCaption(ref, strings.TrimSpace(caption), nil)
 	return ref
 }
 
 // appendMarkdownList 把 goldmark 列表转为 list_group + 逐项 list_item；
-// 列表项内的嵌套列表建子分组挂到该列表项下（对齐 md_backend 嵌套组织）。
+// 嵌套列表作为子分组挂到所属列表项下。
 func appendMarkdownList(doc *layoutBuilder, group nodeRef, list *ast.List, source []byte) {
 	ordered := list.IsOrdered()
 	start := 1
@@ -250,12 +247,6 @@ func collectCodeBlockLines(node ast.Node, source []byte) string {
 		}
 	}
 	return strings.Join(lines, "\n")
-}
-
-// newKnowledgeMarkdownParser 创建启用 GFM 扩展（表格/删除线/任务列表/链接自动识别）的解析器。
-// goldmark 对任意输入都能解析，不会产生解析错误。
-func newKnowledgeMarkdownParser() goldmark.Markdown {
-	return goldmark.New(goldmark.WithExtensions(extension.GFM))
 }
 
 // renderMarkdownBlockText 把块级节点还原为保留原始 Markdown 语法的文本：

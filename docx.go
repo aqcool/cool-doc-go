@@ -1,46 +1,3 @@
-// docx.go 实现 docx（WordprocessingML）的纯规则解析后端，产出 Document。
-// 行为复刻 Docling 的 msword_backend.py（.reference/docling 源码核对），复刻要点：
-//   - body 逐元素遍历（_walk_linear）：w:p 段落、w:tbl 表格、w:sdt 递归；
-//     含图片（a:blip / v:imagedata）的段落产出 picture 元素（rId 经
-//     document.xml.rels 定位 word/media 部件内嵌 data URI，段落文本作
-//     caption；超出 Docling msword 后端"仅保留文本"行为的 P0 增强）；
-//     c:chart 关系委托共享 OOXML 图表解析器生成带 tabular_chart 的 picture；
-//     w:txbxContent 文本框按锚点顺序递归产出正文元素；
-//   - 页眉页脚关系部件输出 page_header/page_footer 并固定为 furniture 层；
-//     comments.xml 输出 notes 层 comment_section，并回填正文 Comments 引用；
-//     footnotes.xml 输出 footnote 元素，并与正文或表格单元格建立双向引用；
-//   - run 级粗体/斜体/下划线/删除线/上下标汇总到 formatting，关系超链接
-//     写入 hyperlink；表格单元格通过 ref 关联同等富文本元数据；
-//   - label 判定（_get_label_and_level）：样式 id/name/base_style 任一含
-//     "heading"（不区分大小写）→ section_header，层级优先取样式定义的
-//     w:outlineLvl+1（仅 1-9 有效），否则从 "Heading N" 形态解析；
-//     Title 样式 → title（挂 body 顶层，后续一级标题挂其下）；
-//   - Code 样式（id/name 精确匹配集合，沿 base_style 链回溯）→ code 元素，
-//     连续 Code 段落合并为同一元素（\n 连接，空段缓冲一个换行）；
-//   - w14:checkbox 段落 → checkbox_selected / checkbox_unselected（勾选状态
-//     由 w14:checked val 判定，前缀 ☐☑☒ 由 AddCheckbox 清除）；
-//   - m:oMath：独立公式段落 → formula，常见 OMML 结构纯 Go 转 LaTeX，
-//     行内公式按位置并入段落文本；未知节点递归保留可见内容；
-//   - 列表（_manage_list_structure 简化版）：w:numPr（numId+ilvl，ilvl 缺省 0，
-//     numId=0 视为无列表）→ list_group + list_item；numFmt 属于可见编号集合
-//     （decimal/lowerRoman/upperRoman/lowerLetter/upperLetter/decimalZero）时
-//     为有序（marker "1."/"2." 组内自增），否则无序（marker ""）；
-//     不同 numId 切换新建分组；ilvl 增加时子分组挂上一级列表项（嵌套）；
-//   - 标题层级树（_add_heading）：维护 parents 槽位数组（键 0 为 Title 槽），
-//     跳级时补隐式 section 分组（name="header-i"），标题挂 parents[level-1]；
-//   - 表格（_handle_tables）：1x1 表视为版式容器（单元格内容当正文递归处理，
-//     不产出 table）；gridSpan → ColSpan；vMerge continue 扩展锚单元格的
-//     EndRowOffsetIdx 与 RowSpan；gridBefore 处理行首列偏移；首行
-//     column_header=true；单元格多段落 "\n" 连接；
-//   - 不生成 prov（docx 无页面概念，对齐 Docling）。
-//
-// 无样式标题 fallback 为超出 Docling msword 后端的增强（对齐版面模型的识别
-// 效果，Docling 纯规则后端只认样式）：第一遍解析后全文档零 heading/title
-// 元素时，对收集的段落中间表示（run 加粗/字号）重跑标题判定，命中的手工
-// 加粗/大字号短段改标 section_header 并线性重挂层级；见 applyUnstyledHeadingFallback。
-//
-// 文本抽取保留流式状态机口径：w:t 文本、w:tab→\t、w:br→\n。
-// 内容为空时返回元素为空的文档（不视为错误）；畸形 zip/xml 返回 error。
 package cooldoc
 
 import (
@@ -52,7 +9,6 @@ import (
 	"io"
 	"path"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -71,13 +27,8 @@ const (
 	wordW14NS = "http://schemas.microsoft.com/office/word/2010/wordml"
 )
 
-// ParseDocx 解析 docx（zip 打包的 WordprocessingML）为 Document。
-// 参数 data 为 docx 文件字节流；返回文档树与错误。
-// word/document.xml 缺失、zip 损坏或 XML 畸形时返回 error；
-// 文档内容为空时返回元素为空的文档（不视为错误）。
-// word/styles.xml 与 word/numbering.xml 缺失或畸形时忽略（按无样式/无编号处理）。
-// 解析完成后若全文档零 heading/title 元素，触发无样式标题 fallback
-// （手工加粗/大字号短段重判为标题，超出 Docling msword 后端的增强）。
+// ParseDocx 解析 Word 文档，保留表格、图片、批注和脚注。
+// 缺少标题样式时，根据段落字号和粗体推断标题。
 func ParseDocx(data []byte) (*Document, error) { return finishLayout(buildDocx(data)) }
 
 func buildDocx(data []byte) (*layoutBuilder, error) {
@@ -125,6 +76,7 @@ func (options ParseOptions) buildDocx(data []byte) (*layoutBuilder, error) {
 		chartRels:       chartRels,
 		diagramRels:     diagramRels,
 		oleRels:         oleRels,
+		maxImageBytes:   options.MaxImageBytes,
 		mediaCache:      map[string]*ImageRef{},
 		commentTargets:  map[string][]nodeRef{},
 		footnoteTargets: map[string][]nodeRef{},
@@ -198,19 +150,19 @@ type docxWalker struct {
 	doc       *layoutBuilder
 	styles    map[string]wordStyleDef
 	numbering *wordNumbering
-	// parents 标题层级树槽位：键 0 为 Title 槽位，1.. 为各级标题/隐式分组，
-	// 与 msword_backend 的 self.parents 字典同构（缺失键等价 None）。
+	// parents 的第 0 层为文档标题，其余层为章节标题或隐式分组。
 	parents map[int64]nodeRef
 
-	// 图片提取状态（P0 增强）：zip 读取器（media 部件惰性读取）、
+	// 图片提取状态：zip 读取器（media 部件惰性读取）、
 	// rId → media 部件路径映射与已读取部件的 data URI 缓存。
-	reader      *zip.Reader
-	imageRels   map[string]string
-	mediaCache  map[string]*ImageRef
-	hyperlinks  map[string]string
-	chartRels   map[string]string
-	diagramRels map[string]string
-	oleRels     map[string]string
+	reader        *zip.Reader
+	imageRels     map[string]string
+	maxImageBytes int64
+	mediaCache    map[string]*ImageRef
+	hyperlinks    map[string]string
+	chartRels     map[string]string
+	diagramRels   map[string]string
+	oleRels       map[string]string
 
 	// commentTargets 记录正文段落命中的批注 id，待 body 解析完成后再建立
 	// notes 层 comment_section 并回填细粒度引用，确保正文阅读顺序不被打断。
@@ -218,7 +170,7 @@ type docxWalker struct {
 	// footnoteTargets 记录正文或表格单元格中的 w:footnoteReference，待正文
 	// 树稳定后从 footnotes.xml 建立官方 footnotes 引用。
 	footnoteTargets map[string][]nodeRef
-	// endnoteTargets 与 footnoteTargets 同构；Docling 统一使用 footnote 标签，
+	// endnoteTargets 与 footnoteTargets 同构；二者共用 footnote 标签，
 	// 但仍保留 Word 尾注正文与引用关系。
 	endnoteTargets map[string][]nodeRef
 
@@ -262,8 +214,7 @@ type wordCommentExtension struct {
 }
 
 // parseWordComments 按 XML 顺序读取批注标识、作者、时间和段落文本。
-func parseWordComments(xmlBytes, extensionsXML []byte) []wordComment {
-	extensions := parseWordCommentExtensions(extensionsXML)
+func parseWordComments(xmlBytes []byte, extensions map[string]wordCommentExtension) []wordComment {
 	dec := xml.NewDecoder(bytes.NewReader(xmlBytes))
 	var comments []wordComment
 	for {
@@ -431,7 +382,7 @@ func (w *docxWalker) addWordFootnotes(reader *zip.Reader) {
 	}
 }
 
-// addWordEndnotes 将 Word 尾注按 Docling 的 footnote 标签追加到引用目标。
+// addWordEndnotes 将 Word 尾注按脚注追加到引用目标。
 func (w *docxWalker) addWordEndnotes(reader *zip.Reader) {
 	endnotesXML, err := readZipFileBytes(reader, "word/endnotes.xml")
 	if err != nil || len(endnotesXML) == 0 {
@@ -471,40 +422,26 @@ func (w *docxWalker) addWordComments(reader *zip.Reader) {
 		return
 	}
 	extensionsXML, _ := readZipFileBytes(reader, "word/commentsExtended.xml")
-	comments := parseWordComments(commentsXML, extensionsXML)
 	extensions := parseWordCommentExtensions(extensionsXML)
+	comments := parseWordComments(commentsXML, extensions)
 	paraToID := make(map[string]string, len(comments))
 	for _, comment := range comments {
 		if comment.paraID != "" {
 			paraToID[comment.paraID] = comment.id
 		}
 	}
-	for i := range comments {
-		if extension := extensions[comments[i].paraID]; extension.parentParaID != "" {
-			comments[i].parentID = paraToID[extension.parentParaID]
-		}
-	}
 	commentByID := make(map[string]wordComment, len(comments))
-	for _, comment := range comments {
-		commentByID[comment.id] = comment
+	parents := make(map[string]string, len(comments))
+	for i := range comments {
+		comment := &comments[i]
+		comment.parentID = paraToID[extensions[comment.paraID].parentParaID]
+		commentByID[comment.id] = *comment
+		parents[comment.id] = comment.parentID
 	}
-	rootID := func(id string) string {
-		origin := id
-		seen := map[string]bool{}
-		for id != "" && !seen[id] {
-			seen[id] = true
-			parent := commentByID[id].parentID
-			if parent == "" {
-				return id
-			}
-			id = parent
-		}
-		// 畸形回复环仍各自落入稳定分组，不能产生空引用。
-		return origin
-	}
+	roots := commentRoots(parents)
 	groups := map[string]nodeRef{}
 	for _, comment := range comments {
-		root := rootID(comment.id)
+		root := roots[comment.id]
 		if _, exists := groups[root]; exists {
 			continue
 		}
@@ -513,17 +450,13 @@ func (w *docxWalker) addWordComments(reader *zip.Reader) {
 			ID: rootComment.id, Author: officeCommentAuthor{Name: rootComment.author, Initials: rootComment.initials},
 			Created: rootComment.created, Resolved: rootComment.resolved,
 		}
-		group := groupNode{
-			Parent: w.doc.parentOrBody(nil), Children: []nodeRef{}, ContentLayer: LayerNotes,
-			Label: GroupLabelCommentSection, Name: "comment-" + root, Comment: meta,
-		}
-		w.doc.Groups = append(w.doc.Groups, group)
-		groupRef := nodeRef{Kind: refGroups, Idx: int64(len(w.doc.Groups) - 1)}
-		w.doc.appendChild(nil, groupRef)
-		groups[root] = groupRef
+		groups[root] = w.doc.addGroup(groupNode{
+			Label: GroupLabelCommentSection, Name: "comment-" + root,
+			ContentLayer: LayerNotes, Comment: meta,
+		}, nil)
 	}
 	for _, comment := range comments {
-		groupRef := groups[rootID(comment.id)]
+		groupRef := groups[roots[comment.id]]
 		noteRef := w.doc.AddText(LabelText, comment.text, nil, &groupRef)
 		w.doc.Texts[noteRef.Idx].ContentLayer = LayerNotes
 		w.doc.Texts[noteRef.Idx].Comment = &officeCommentData{
@@ -685,7 +618,7 @@ func (w *docxWalker) addWordFurniturePart(
 	}
 }
 
-// currentLevel 返回第一个空槽位下标（对齐 _get_level：第一个 None 键）。
+// currentLevel 返回标题栈的第一个空位。
 func (w *docxWalker) currentLevel() int64 {
 	for k := int64(0); ; k++ {
 		if _, ok := w.parents[k]; !ok {
@@ -711,8 +644,7 @@ func (w *docxWalker) breakListAndCode() {
 	w.lastIsCode = false
 }
 
-// breakList 仅关闭列表序列（code 段落产出后调用：列表关闭但 code 合并链保留，
-// 对齐 msword_backend 中 code 分支不影响既有代码块的行为）。
+// breakList 关闭列表，保留相邻代码段之间的合并关系。
 func (w *docxWalker) breakList() {
 	w.listActive = false
 }
@@ -973,6 +905,7 @@ func parseWordParagraph(raw []byte) (wordParagraphInfo, error) {
 	)
 	formatting := Formatting{Script: ScriptBaseline}
 	hasFormatting := false
+	var hasObjects, hasRevisions bool
 	seenComments := map[string]bool{}
 	seenFootnotes := map[string]bool{}
 	seenEndnotes := map[string]bool{}
@@ -1004,7 +937,12 @@ func parseWordParagraph(raw []byte) (wordParagraphInfo, error) {
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
-			if t.Name.Local == "txbxContent" {
+			switch t.Name.Local {
+			case "relIds", "OLEObject", "oleObject", "textpath", "wsp":
+				hasObjects = true
+			case "ins", "del", "moveFrom", "moveTo":
+				hasRevisions = true
+			case "txbxContent":
 				textBoxDepth++
 				continue
 			}
@@ -1012,6 +950,8 @@ func parseWordParagraph(raw []byte) (wordParagraphInfo, error) {
 				continue
 			}
 			if t.Name.Local == "oMath" && t.Name.Space == wordMathNS {
+				// 公式子树单独读取，保留其中的修订和对象扫描。
+				hasObjects, hasRevisions = true, true
 				rawMath, collectErr := collectSubTree(dec, t)
 				if collectErr != nil {
 					return info, collectErr
@@ -1225,8 +1165,12 @@ func parseWordParagraph(raw []byte) (wordParagraphInfo, error) {
 	info.text = text.String()
 	info.normText = norm.String()
 	info.mathText = math.String()
-	info.officeObjects = extractWordOfficeObjects(raw)
-	info.revisions = parseWordRevisions(raw)
+	if hasObjects {
+		info.officeObjects = extractWordOfficeObjects(raw)
+	}
+	if hasRevisions {
+		info.revisions = parseWordRevisions(raw)
+	}
 	if hasFormatting {
 		info.formatting = &formatting
 	}
@@ -1310,10 +1254,7 @@ func wordOnOffEnabled(attrs []xml.Attr) bool {
 	}
 }
 
-// handleParagraph 处理 body/cell 内的一个段落，按复刻自 msword_backend
-// _handle_text_elements 的分派顺序产出元素：列表 → title → heading →
-// 独立公式 → code → checkbox/text；空段落不产出也不打断列表/代码链。
-// 参数 raw 为段落子树的 XML 字节；返回解析错误。
+// handleParagraph 先处理正文，再按出现顺序展开段落中的文本框。
 func (w *docxWalker) handleParagraph(raw []byte) error {
 	info, err := parseWordParagraph(raw)
 	if err != nil {
@@ -1330,7 +1271,7 @@ func (w *docxWalker) handleParagraph(raw []byte) error {
 	return nil
 }
 
-// handleParagraphInfo 把已解析段落分派为 Docling 元素。文本框内容已从 info
+// handleParagraphInfo 把已解析段落转换为布局节点。文本框内容已从 info
 // 排除，由 handleParagraph 在锚点段落之后按出现顺序递归处理。
 func (w *docxWalker) handleParagraphInfo(info wordParagraphInfo) error {
 	kind, level := w.classifyParagraphStyle(info.styleID)
@@ -1340,7 +1281,7 @@ func (w *docxWalker) handleParagraphInfo(info wordParagraphInfo) error {
 	mathText := strings.TrimSpace(sanitizeText(info.mathText))
 
 	// 图片段落：产出 picture 元素（URI 内嵌 data URI），段落文本作 caption
-	// （P0 增强，见文件头注释；图片段落不参与列表/code 等其余分派）
+	// 图片段落不参与列表和代码块合并。
 	if len(info.imageRIDs) > 0 || len(info.chartRIDs) > 0 || len(info.officeObjects) > 0 {
 		parent := w.parentAt(w.currentLevel() - 1)
 		imageRIDs := info.imageRIDs
@@ -1603,6 +1544,9 @@ func (w *docxWalker) addWordOfficeObjects(records []officeObjectRecord, parent *
 
 // extractWordTextBoxes 返回段落内所有 w:txbxContent 子树，保持锚点出现顺序。
 func extractWordTextBoxes(raw []byte) [][]byte {
+	if !bytes.Contains(raw, []byte("txbxContent")) {
+		return nil
+	}
 	dec := xml.NewDecoder(bytes.NewReader(raw))
 	var boxes [][]byte
 	for {
@@ -1656,7 +1600,7 @@ func (w *docxWalker) mediaImageTarget(target string) *ImageRef {
 	}
 	imageRef := &ImageRef{Mimetype: ooxmlMediaMime(filepath.Ext(target)), Dpi: 72, Size: &ImageSize{}}
 	if raw, err := readZipFileBytes(w.reader, target); err == nil {
-		imageRef.URI = mediaToDataURI(filepath.Ext(target), raw)
+		imageRef.URI = mediaDataURI(imageRef.Mimetype, raw, w.maxImageBytes)
 		if config, _, decodeErr := image.DecodeConfig(bytes.NewReader(raw)); decodeErr == nil {
 			imageRef.Size = &ImageSize{Width: float64(config.Width), Height: float64(config.Height)}
 		}
@@ -1707,7 +1651,7 @@ func (w *docxWalker) addWordTitle(text string) nodeRef {
 	return ref
 }
 
-// addWordHeading 处理标题段落（复刻 _add_heading）：
+// addWordHeading 处理标题段落：
 //   - 层级变深时逐级补隐式 section 分组（name="header-i"，挂 parents[i-1]）；
 //   - 层级变浅时截断尾部槽位；
 //   - 标题挂 parents[level-1]，并占住 parents[level] 槽位。
@@ -1838,23 +1782,22 @@ func docxModeValue(counts map[int64]int64) int64 {
 // reparentBodyChild 把 body 顶层元素改挂到新 parent：更新元素自身 Parent 并
 // 追加到新 parent 的 children（旧 parent 必为 body，其 children 由调用方重建）。
 func (d *layoutBuilder) reparentBodyChild(child nodeRef, newParent *nodeRef) {
+	newParent = d.parentOrBody(newParent)
 	switch child.Kind {
 	case refTexts:
-		d.Texts[child.Idx].Parent = d.parentOrBody(newParent)
+		d.Texts[child.Idx].Parent = newParent
 	case refGroups:
-		d.Groups[child.Idx].Parent = d.parentOrBody(newParent)
+		d.Groups[child.Idx].Parent = newParent
 	case refTables:
-		d.Tables[child.Idx].Parent = d.parentOrBody(newParent)
+		d.Tables[child.Idx].Parent = newParent
 	case refPictures:
-		d.Pictures[child.Idx].Parent = d.parentOrBody(newParent)
+		d.Pictures[child.Idx].Parent = newParent
 	}
 	d.appendChild(newParent, child)
 }
 
-// applyUnstyledHeadingFallback 无样式标题 fallback：第一遍解析后全文档零
-// heading/title 元素时才启用（有标准样式的文档行为完全不变）。判定规则为
-// 超出 Docling msword 后端的增强（Docling 纯规则后端只认样式，此处对齐版面
-// 模型对"手工加粗/大字号标题"的识别效果）——段落级全部满足才判标题：
+// applyUnstyledHeadingFallback 仅在文档没有显式标题时，根据段落样式推断标题。
+// 候选段落须同时满足以下条件。
 //  1. 段落主要 run 加粗（w:b 非 val="0"/"false"，w:bCs 不计），或字号显著
 //     大于正文字号众数（w:sz 半磅值差 ≥ docxFallbackHeadingFontStep 即 +1pt；
 //     众数排除标题候选自身，避免全大字文档互判；文档全等大时退化为仅加粗）；
@@ -1935,17 +1878,6 @@ type wordTableCell struct {
 	fields         []string       // 单元格内 Word 域指令
 }
 
-// wordTableCellMeta 保存与最终 table_cells 顺序一一对应的富文本元数据。
-type wordTableCellMeta struct {
-	formatting   *Formatting
-	hyperlinkIDs []string
-	commentIDs   []string
-	footnoteIDs  []string
-	endnoteIDs   []string
-	revisions    []wordRevision
-	fields       []string
-}
-
 // wordTableRow 表格行解析产物：行首列偏移与单元格序列。
 type wordTableRow struct {
 	gridBefore int64           // w:gridBefore 行首列偏移
@@ -1966,7 +1898,7 @@ func consumeRootElement(dec *xml.Decoder) error {
 	}
 }
 
-// handleTable 处理 w:tbl（复刻 _handle_tables）：
+// handleTable 处理 w:tbl：
 //  1. 统计 w:tblGrid 网格列数与各行（gridBefore + 单元格跨列/跨行属性）；
 //  2. 1x1 表视为版式容器：单元格内容当正文递归处理，不产出 table；
 //  3. 否则按网格列游标铺单元格：gridSpan → ColSpan，vMerge continue 扩展
@@ -1994,7 +1926,7 @@ func (w *docxWalker) handleTable(raw []byte) error {
 		}
 		switch start.Name.Local {
 		case "tblGrid":
-			// 统计网格列定义数（对齐 python-docx 的列数口径）
+			// 统计网格列定义数。
 			depth := 1
 			for depth > 0 {
 				t, err := dec.Token()
@@ -2055,93 +1987,72 @@ func (w *docxWalker) handleTable(raw []byte) error {
 		w.forceNewCode = true
 		return err
 	}
-	cells, richCells := buildWordTableCells(rows, numCols)
-	tableRef := w.doc.AddTable(cells, numRows, numCols, nil, w.parentAt(w.currentLevel()-1))
-	for index, rich := range richCells {
-		if index >= len(w.doc.Tables[tableRef.Idx].Data.TableCells) ||
-			(rich.formatting == nil && len(rich.hyperlinkIDs) == 0 && len(rich.commentIDs) == 0 && len(rich.footnoteIDs) == 0 && len(rich.endnoteIDs) == 0 && len(rich.revisions) == 0 && len(rich.fields) == 0) {
-			continue
-		}
-		cell := &w.doc.Tables[tableRef.Idx].Data.TableCells[index]
-		textRef := nodeRef{Kind: refTexts, Idx: int64(len(w.doc.Texts))}
-		item := textNode{
-			Parent: &tableRef, Children: []nodeRef{},
-			ContentLayer: LayerBody, Label: LabelText, Prov: []sourcePosition{},
-			Orig: cell.Text, Text: cell.Text,
-		}
-		if rich.formatting != nil {
-			formatting := *rich.formatting
-			item.Formatting = &formatting
-		}
-		item.word = &wordDetails{rich.revisions, rich.fields}
-		for _, id := range rich.hyperlinkIDs {
-			if target := w.hyperlinks[id]; target != "" {
-				item.Hyperlink = target
-				break
-			}
-		}
-		w.doc.Texts = append(w.doc.Texts, item)
-		cell.ref = &textRef
-		for _, id := range rich.commentIDs {
-			w.commentTargets[id] = append(w.commentTargets[id], textRef)
-		}
-		for _, id := range rich.footnoteIDs {
-			w.footnoteTargets[id] = append(w.footnoteTargets[id], textRef)
-		}
-		for _, id := range rich.endnoteIDs {
-			w.endnoteTargets[id] = append(w.endnoteTargets[id], textRef)
-		}
-	}
+	ref := w.doc.AddTable(nil, numRows, numCols, nil, w.parentAt(w.currentLevel()-1))
+	w.doc.Tables[ref.Idx].Data.TableCells = w.tableCells(ref, rows, numCols)
 	w.lastIsCode = false
 	return nil
 }
 
-// buildWordTableCells 按网格列游标把各行单元格铺为 TableCell：
-// gridBefore 决定行首列偏移；vMerge continue 扩展同列锚单元格的行跨度；
-// 首行单元格标记 column_header。参数 rows 为行序列、numCols 为网格列数。
-func buildWordTableCells(rows []wordTableRow, numCols int64) ([]TableCell, []wordTableCellMeta) {
-	cells := make([]TableCell, 0, len(rows)*int(numCols))
-	metas := make([]wordTableCellMeta, 0, len(rows)*int(numCols))
-	// openCells 记录各网格列上仍开放（可被 continue 扩展）的锚单元格
-	openCells := map[int64]*TableCell{}
+// tableCells 从每行的 gridBefore 开始排布。纵向续格只扩展上方锚点。
+func (w *docxWalker) tableCells(table nodeRef, rows []wordTableRow, numCols int64) []TableCell {
+	var cells []TableCell
+	anchors := make(map[int64]int)
 	for r, row := range rows {
-		gridCol := row.gridBefore
+		col := row.gridBefore
 		for _, tc := range row.cells {
-			if gridCol >= numCols {
+			if col >= numCols {
 				break
 			}
-			span := tc.gridSpan
-			if span < 1 {
-				span = 1
+			span := max(tc.gridSpan, 1)
+			if i, ok := anchors[col]; tc.vMergeContinue && ok {
+				anchor := &cells[i]
+				anchor.EndRowOffsetIdx = int64(r) + 1
+				anchor.RowSpan = anchor.EndRowOffsetIdx - anchor.StartRowOffsetIdx
+				col += span
+				continue
 			}
-			if tc.vMergeContinue {
-				if anchor := openCells[gridCol]; anchor != nil {
-					anchor.EndRowOffsetIdx = int64(r) + 1
-					anchor.RowSpan = anchor.EndRowOffsetIdx - anchor.StartRowOffsetIdx
-					gridCol += span
-					continue
-				}
-			}
+			anchors[col] = len(cells)
 			cells = append(cells, TableCell{
-				Text:              tc.text,
-				RowSpan:           1,
-				ColSpan:           span,
-				StartRowOffsetIdx: int64(r),
-				EndRowOffsetIdx:   int64(r) + 1,
-				StartColOffsetIdx: gridCol,
-				EndColOffsetIdx:   gridCol + span,
-				ColumnHeader:      r == 0,
+				Text: tc.text, RowSpan: 1, ColSpan: span,
+				StartRowOffsetIdx: int64(r), EndRowOffsetIdx: int64(r) + 1,
+				StartColOffsetIdx: col, EndColOffsetIdx: col + span,
+				ColumnHeader: r == 0, ref: w.cellText(table, &tc),
 			})
-			metas = append(metas, wordTableCellMeta{
-				formatting: tc.formatting, hyperlinkIDs: tc.hyperlinkIDs,
-				commentIDs: tc.commentIDs, footnoteIDs: tc.footnoteIDs, endnoteIDs: tc.endnoteIDs,
-				revisions: tc.revisions, fields: tc.fields,
-			})
-			openCells[gridCol] = &cells[len(cells)-1]
-			gridCol += span
+			col += span
 		}
 	}
-	return cells, metas
+	return cells
+}
+
+// 普通单元格只保存显示值，有样式或关联信息时才创建文字节点。
+func (w *docxWalker) cellText(table nodeRef, cell *wordTableCell) *nodeRef {
+	if cell.formatting == nil && len(cell.hyperlinkIDs) == 0 && len(cell.commentIDs) == 0 &&
+		len(cell.footnoteIDs) == 0 && len(cell.endnoteIDs) == 0 &&
+		len(cell.revisions) == 0 && len(cell.fields) == 0 {
+		return nil
+	}
+	item := textNode{
+		Parent: &table, ContentLayer: LayerBody, Label: LabelText,
+		Text: cell.text, Formatting: cell.formatting,
+		word: &wordDetails{cell.revisions, cell.fields},
+	}
+	for _, id := range cell.hyperlinkIDs {
+		if target := w.hyperlinks[id]; target != "" {
+			item.Hyperlink = target
+			break
+		}
+	}
+	ref := w.doc.storeText(item)
+	for _, id := range cell.commentIDs {
+		w.commentTargets[id] = append(w.commentTargets[id], ref)
+	}
+	for _, id := range cell.footnoteIDs {
+		w.footnoteTargets[id] = append(w.footnoteTargets[id], ref)
+	}
+	for _, id := range cell.endnoteIDs {
+		w.endnoteTargets[id] = append(w.endnoteTargets[id], ref)
+	}
+	return &ref
 }
 
 // parseWordTableRow 解析表格行子树：w:trPr 的 gridBefore 与直接子 w:tc 序列；
@@ -2296,316 +2207,4 @@ func parseWordTableCell(raw []byte) (wordTableCell, error) {
 		cell.formatting = &formatting
 	}
 	return cell, nil
-}
-
-// wordStyleDef 样式表中的段落样式定义。
-type wordStyleDef struct {
-	name       string // w:name 显示名
-	basedOn    string // w:basedOn 父样式 id（空表示无）
-	outlineLvl int64  // w:outlineLvl 大纲级别原始值（0 起算）
-	hasOutline bool   // 是否定义了 outlineLvl（区分"未定义"与"级别 0"）
-}
-
-// parseWordStyles 解析 styles.xml 为 styleId → 样式定义映射。
-// 只关心 name/basedOn/outlineLvl 三个判定字段；畸形 XML 返回已解析部分。
-func parseWordStyles(xmlBytes []byte) map[string]wordStyleDef {
-	styles := map[string]wordStyleDef{}
-	if len(xmlBytes) == 0 {
-		return styles
-	}
-	dec := xml.NewDecoder(bytes.NewReader(xmlBytes))
-	curID := ""
-	inStyle := false
-	for {
-		tok, err := dec.Token()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return styles
-		}
-		switch t := tok.(type) {
-		case xml.StartElement:
-			if t.Name.Local == "style" && !inStyle {
-				curID = xmlAttrVal(t.Attr, "styleId")
-				styles[curID] = wordStyleDef{}
-				inStyle = true
-				continue
-			}
-			if !inStyle {
-				continue
-			}
-			def := styles[curID]
-			switch t.Name.Local {
-			case "name":
-				def.name = xmlAttrVal(t.Attr, "val")
-			case "basedOn":
-				def.basedOn = xmlAttrVal(t.Attr, "val")
-			case "outlineLvl":
-				def.outlineLvl = xmlAttrInt(t.Attr, "val", 0)
-				def.hasOutline = true
-			}
-			styles[curID] = def
-		case xml.EndElement:
-			if t.Name.Local == "style" && inStyle {
-				inStyle = false
-				curID = ""
-			}
-		}
-	}
-	return styles
-}
-
-// wordNumbering numbering.xml 解析产物：numId → abstractNumId → ilvl → numFmt。
-type wordNumbering struct {
-	abstractNums map[string]map[int64]string // abstractNumId → ilvl → numFmt
-	nums         map[string]string           // numId → abstractNumId
-}
-
-// wordVisibleNumberingFormats 会产生可见编号标记的 numFmt 集合
-// （对齐 msword_backend._VISIBLE_NUMBERING_FORMATS）。
-var wordVisibleNumberingFormats = map[string]bool{
-	"decimal":     true,
-	"lowerRoman":  true,
-	"upperRoman":  true,
-	"lowerLetter": true,
-	"upperLetter": true,
-	"decimalZero": true,
-}
-
-// parseWordNumbering 解析 numbering.xml：w:abstractNum 的各级 numFmt 定义与
-// w:num 到 abstractNum 的映射；畸形 XML 返回已解析部分（缺失视为无编号）。
-func parseWordNumbering(xmlBytes []byte) *wordNumbering {
-	n := &wordNumbering{
-		abstractNums: map[string]map[int64]string{},
-		nums:         map[string]string{},
-	}
-	if len(xmlBytes) == 0 {
-		return n
-	}
-	dec := xml.NewDecoder(bytes.NewReader(xmlBytes))
-	var (
-		abstractID string
-		lvls       map[int64]string
-		curLvl     int64
-		curNumID   string // 当前 w:num 的 numId（abstractNumId 关联目标）
-	)
-	for {
-		tok, err := dec.Token()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return n
-		}
-		switch t := tok.(type) {
-		case xml.StartElement:
-			switch t.Name.Local {
-			case "abstractNum":
-				abstractID = xmlAttrVal(t.Attr, "abstractNumId")
-				lvls = map[int64]string{}
-			case "lvl":
-				if lvls != nil {
-					curLvl = xmlAttrInt(t.Attr, "ilvl", 0)
-				}
-			case "numFmt":
-				if lvls != nil {
-					lvls[curLvl] = xmlAttrVal(t.Attr, "val")
-				}
-			case "num":
-				curNumID = xmlAttrVal(t.Attr, "numId")
-			case "abstractNumId":
-				// w:num 直接子元素：把当前 num 关联到 abstractNum；
-				// abstractNum 内的同名子元素已在 case "abstractNum" 分支处理
-				if abstractID == "" && curNumID != "" && n.nums[curNumID] == "" {
-					n.nums[curNumID] = xmlAttrVal(t.Attr, "val")
-				}
-			}
-		case xml.EndElement:
-			switch t.Name.Local {
-			case "abstractNum":
-				if abstractID != "" {
-					n.abstractNums[abstractID] = lvls
-				}
-				abstractID = ""
-				lvls = nil
-			case "num":
-				curNumID = ""
-			}
-		}
-	}
-	return n
-}
-
-// hasVisibleNumberingFormat 判断 numId/ilvl 对应的编号定义是否产生可见
-// 编号标记（对齐 _has_visible_numbering_format）；无定义时返回 false。
-func (n *wordNumbering) hasVisibleNumberingFormat(numID int64, ilvl int64) bool {
-	abstractID, ok := n.nums[strconv.FormatInt(numID, 10)]
-	if !ok {
-		return false
-	}
-	lvls, ok := n.abstractNums[abstractID]
-	if !ok {
-		return false
-	}
-	return wordVisibleNumberingFormats[lvls[ilvl]]
-}
-
-// wordStyleKind 段落样式归类结果（对齐 _get_label_and_level 的归一产物）。
-type wordStyleKind int
-
-// 样式归类取值。
-const (
-	wordStyleText    wordStyleKind = iota // 正文
-	wordStyleTitle                        // Title 样式 → title
-	wordStyleHeading                      // heading 样式 → section_header
-	wordStyleCode                         // Code 样式 → code
-)
-
-// wordCodeStyleNames Code 样式显示名精确匹配集合（case-fold，对齐 _CODE_STYLE_NAMES）。
-var wordCodeStyleNames = map[string]bool{
-	"source code":       true,
-	"code":              true,
-	"code block":        true,
-	"code listing":      true,
-	"html preformatted": true,
-	"preformatted text": true,
-	"preformatted":      true,
-	"verbatim":          true,
-}
-
-// wordCodeStyleIDs Code 样式 id 精确匹配集合（case-fold，对齐 _CODE_STYLE_IDS）。
-var wordCodeStyleIDs = map[string]bool{
-	"sourcecode":       true,
-	"source_code":      true,
-	"code":             true,
-	"codeblock":        true,
-	"codelisting":      true,
-	"htmlpreformatted": true,
-	"preformattedtext": true,
-	"preformatted":     true,
-	"verbatim":         true,
-}
-
-// classifyParagraphStyle 归类段落样式（复刻 _get_label_and_level）：
-//   - 样式 id/name/base_style（一层）任一含 "heading"（不区分大小写）→
-//     heading：层级优先取样式定义 outlineLvl+1（仅 1-9 有效），否则依次从
-//     id/name/base id/base name 解析 "Heading N" 形态，失败按 1 级；
-//   - 样式链（含 base_style 回溯，深度上限 10）命中 Code 样式集合 → code；
-//   - outlineLvl 有效且样式名不含 "title" → heading（语言无关的大纲标记）；
-//   - 其余 → 正文。
-//
-// 参数 styleID 为段落样式 id；返回归类与标题层级（仅 heading 有效）。
-func (w *docxWalker) classifyParagraphStyle(styleID string) (wordStyleKind, int64) {
-	styleID = strings.TrimSpace(styleID)
-	if styleID == "" {
-		return wordStyleText, 0
-	}
-	def := w.styles[styleID]
-	var base wordStyleDef
-	if def.basedOn != "" {
-		base = w.styles[def.basedOn]
-	}
-	idLower := strings.ToLower(styleID)
-	nameLower := strings.ToLower(def.name)
-	baseIDLower := strings.ToLower(def.basedOn)
-	baseNameLower := strings.ToLower(base.name)
-	hasBase := def.basedOn != ""
-
-	// 样式自身定义的 outlineLvl（0 起算，+1 后仅 1-9 有效；未定义时忽略，
-	// 样式表中缺失的样式条目同样视为未定义）
-	outline := int64(0)
-	if def.hasOutline {
-		if lv := def.outlineLvl + 1; lv >= 1 && lv <= 9 {
-			outline = lv
-		}
-	}
-
-	isHeading := strings.Contains(idLower, "heading") ||
-		strings.Contains(nameLower, "heading") ||
-		(hasBase && (strings.Contains(baseIDLower, "heading") ||
-			strings.Contains(baseNameLower, "heading")))
-
-	if isHeading {
-		// outlineLvl 是语言无关的大纲标记，权威于样式名解析
-		if outline > 0 {
-			return wordStyleHeading, outline
-		}
-		// 依次回退：id → name → base id → base name 中的 "Heading N" 形态
-		for _, cand := range []struct {
-			usable bool
-			text   string
-		}{
-			{strings.Contains(idLower, "heading"), styleID},
-			{strings.Contains(nameLower, "heading"), def.name},
-			{hasBase && strings.Contains(baseIDLower, "heading"), def.basedOn},
-			{hasBase && strings.Contains(baseNameLower, "heading"), base.name},
-		} {
-			if cand.usable {
-				if lv := parseWordHeadingLevel(cand.text); lv > 0 {
-					return wordStyleHeading, lv
-				}
-			}
-		}
-		return wordStyleHeading, 1
-	}
-
-	if w.isWordCodeStyle(styleID) {
-		return wordStyleCode, 0
-	}
-	if outline > 0 && !isWordTitleStyle(styleID, def, base, def.basedOn) {
-		return wordStyleHeading, outline
-	}
-	if strings.EqualFold(styleID, "Title") || strings.EqualFold(def.name, "Title") {
-		return wordStyleTitle, 0
-	}
-	return wordStyleText, 0
-}
-
-// isWordTitleStyle 判断样式 id/name/base_style 任一含 "title"（不区分大小写），
-// 用于 outlineLvl-only 分支的守卫（Title 样式不当 heading 处理）。
-func isWordTitleStyle(styleID string, def, base wordStyleDef, baseID string) bool {
-	for _, label := range []string{styleID, def.name, baseID} {
-		if strings.Contains(strings.ToLower(label), "title") {
-			return true
-		}
-	}
-	return strings.Contains(strings.ToLower(base.name), "title")
-}
-
-// isWordCodeStyle 判断样式链（自身 + base_style 回溯，深度上限 10）是否命中
-// Code 样式 id/name 精确集合（对齐 _is_code_style，不做字体启发式判定）。
-func (w *docxWalker) isWordCodeStyle(styleID string) bool {
-	id := strings.TrimSpace(styleID)
-	for depth := 0; id != "" && depth < 10; depth++ {
-		def := w.styles[id]
-		if wordCodeStyleNames[strings.ToLower(strings.TrimSpace(def.name))] ||
-			wordCodeStyleIDs[strings.ToLower(id)] {
-			return true
-		}
-		if def.basedOn == "" || def.basedOn == id {
-			break
-		}
-		id = def.basedOn
-	}
-	return false
-}
-
-// wordHeadingLevelRe 匹配 Word 标题样式 id/name 的 "Heading N" 形态
-// （不区分大小写，允许空格分隔，不设层级上限，对齐 Docling 的宽松解析）。
-var wordHeadingLevelRe = regexp.MustCompile(`(?i)^heading\s*(\d+)$`)
-
-// parseWordHeadingLevel 解析样式名/id 中的标题层级；非 "Heading N" 形态返回 0，
-// 解析出小于 1 的层级时归一为 1（对齐 _get_heading_and_level 的兜底）。
-func parseWordHeadingLevel(style string) int64 {
-	style = strings.TrimSpace(style)
-	m := wordHeadingLevelRe.FindStringSubmatch(style)
-	if m == nil {
-		return 0
-	}
-	n, _ := strconv.ParseInt(m[1], 10, 64)
-	if n < 1 {
-		n = 1
-	}
-	return n
 }

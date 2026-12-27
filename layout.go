@@ -2,16 +2,16 @@ package cooldoc
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/xuri/excelize/v2"
 )
 
+// NewDocument 返回可直接写入布局块的空文档。
 func NewDocument() *Document { return &Document{Blocks: []Block{}} }
 
 func (d *Document) add(b Block) {
@@ -21,6 +21,7 @@ func (d *Document) add(b Block) {
 	d.Blocks = append(d.Blocks, b)
 }
 
+// Text 按阅读顺序拼接可检索的文字。
 func (d *Document) Text() string { return JoinItemTexts(ToContentList(d, "")) }
 
 // ParseDocument 只读统一布局，拒绝把其他 JSON 静默读成空文档。
@@ -32,6 +33,7 @@ func ParseDocument(data []byte) (*Document, error) {
 	return &doc, nil
 }
 
+// UnmarshalJSON 校验布局块和关联关系，失败时保留原文档。
 func (d *Document) UnmarshalJSON(data []byte) error {
 	type layout Document
 	var v layout
@@ -48,35 +50,10 @@ func (d *Document) UnmarshalJSON(data []byte) error {
 		if b.ID == "" || ids[b.ID] || b.Type == "" {
 			return fmt.Errorf("blocks[%d]: 缺少类型或 ID 无效", i)
 		}
-		switch b.Type {
-		case BlockTitle, BlockHeading, BlockText, BlockList, BlockTable, BlockImage, BlockChart, BlockCaption,
-			BlockFormula, BlockCode, BlockHeader, BlockFooter, BlockFootnote, BlockPageNumber, BlockNote, BlockSeal:
-		default:
-			return fmt.Errorf("block %s: 未知类型 %q", b.ID, b.Type)
+		if err := b.validate(len(v.Pages)); err != nil {
+			return err
 		}
 		ids[b.ID] = true
-		if b.Confidence != nil && (*b.Confidence < 0 || *b.Confidence > 1) {
-			return fmt.Errorf("block %s: confidence 越界", b.ID)
-		}
-		for _, r := range b.Regions {
-			if r.Page < 1 || len(v.Pages) > 0 && r.Page > len(v.Pages) {
-				return fmt.Errorf("block %s: 页码越界", b.ID)
-			}
-			if box := r.Box; box != nil && (box[0] < 0 || box[1] < 0 || box[0] > box[2] || box[1] > box[3] || box[2] > 1 || box[3] > 1) {
-				return fmt.Errorf("block %s: box 越界", b.ID)
-			}
-		}
-		if t := b.Table; t != nil {
-			if t.HeaderRows < 0 || t.HeaderRows > len(t.Rows) {
-				return fmt.Errorf("block %s: 表头行数无效", b.ID)
-			}
-			for _, m := range t.Merges {
-				r, c, h, w := m[0], m[1], m[2], m[3]
-				if r < 0 || c < 0 || h < 1 || w < 1 || r > len(t.Rows)-h || c > len(t.Rows[r])-w {
-					return fmt.Errorf("block %s: 合并范围越界", b.ID)
-				}
-			}
-		}
 	}
 	for _, b := range v.Blocks {
 		for _, id := range []string{b.TargetID, b.ContinuedFrom} {
@@ -86,6 +63,38 @@ func (d *Document) UnmarshalJSON(data []byte) error {
 		}
 	}
 	*d = Document(v)
+	return nil
+}
+
+func (b Block) validate(pageCount int) error {
+	switch b.Type {
+	case BlockTitle, BlockHeading, BlockText, BlockList, BlockTable, BlockImage, BlockChart, BlockCaption,
+		BlockFormula, BlockCode, BlockHeader, BlockFooter, BlockFootnote, BlockPageNumber, BlockNote, BlockSeal:
+	default:
+		return fmt.Errorf("block %s: 未知类型 %q", b.ID, b.Type)
+	}
+	if b.Confidence != nil && (*b.Confidence < 0 || *b.Confidence > 1) {
+		return fmt.Errorf("block %s: confidence 越界", b.ID)
+	}
+	for _, r := range b.Regions {
+		if r.Page < 1 || pageCount > 0 && r.Page > pageCount {
+			return fmt.Errorf("block %s: 页码越界", b.ID)
+		}
+		if box := r.Box; box != nil && (box[0] < 0 || box[1] < 0 || box[0] > box[2] || box[1] > box[3] || box[2] > 1 || box[3] > 1) {
+			return fmt.Errorf("block %s: box 越界", b.ID)
+		}
+	}
+	if t := b.Table; t != nil {
+		if t.HeaderRows < 0 || t.HeaderRows > len(t.Rows) {
+			return fmt.Errorf("block %s: 表头行数无效", b.ID)
+		}
+		for _, m := range t.Merges {
+			r, c, h, w := m[0], m[1], m[2], m[3]
+			if r < 0 || c < 0 || h < 1 || w < 1 || r > len(t.Rows)-h || c > len(t.Rows[r])-w {
+				return fmt.Errorf("block %s: 合并范围越界", b.ID)
+			}
+		}
+	}
 	return nil
 }
 
@@ -110,15 +119,6 @@ func finishLayout(src *layoutBuilder, err error) (*Document, error) {
 	return src.document(), nil
 }
 
-func (s *layoutBuilder) hasContent() bool {
-	for _, t := range s.Texts {
-		if strings.TrimSpace(sanitizeText(t.Text)) != "" {
-			return true
-		}
-	}
-	return len(s.Tables) > 0
-}
-
 func sheetRange(l, t, r, b int) string {
 	if l < 0 || t < 0 || r <= l || b <= t {
 		return ""
@@ -141,7 +141,7 @@ func normalizedBox(page Page, left, top, right, bottom float64) *[4]float32 {
 	if page.Width <= 0 || page.Height <= 0 {
 		return nil
 	}
-	unit := func(x float64) float32 { return float32(math.Max(0, math.Min(1, x))) }
+	unit := func(x float64) float32 { return float32(max(0, min(1, x))) }
 	box := [4]float32{unit(left / page.Width), unit(top / page.Height), unit(right / page.Width), unit(bottom / page.Height)}
 	if box[0] < box[2] && box[1] < box[3] {
 		return &box
@@ -162,7 +162,7 @@ func (s *layoutBuilder) regions(prov []sourcePosition) []Region {
 			top, bottom := min(box.T, box.B), max(box.T, box.B)
 			if s.Name == "xlsx" {
 				r.Range = sheetRange(int(l), int(top), int(right), int(bottom))
-			} else if page.Width > 0 && page.Height > 0 && right > l && bottom > top {
+			} else {
 				if box.CoordOrigin == CoordOriginBottomLeft {
 					top, bottom = page.Height-bottom, page.Height-top
 				}
@@ -200,17 +200,64 @@ func tableFromCells(data *TableData) *Table {
 	return t
 }
 
+// block 把文本节点映射为布局块，将仅供本地渲染的信息单独保存。
+func (t textNode) block(id string, depth int) (Block, blockStyle) {
+	b := Block{ID: id, Text: cmp.Or(t.Text, t.Orig)}
+	style := blockStyle{layer: t.ContentLayer, lang: t.CodeLanguage}
+	if depth > 0 && t.Label == LabelText {
+		t.Label = LabelListItem
+	}
+	switch t.Label {
+	case LabelTitle:
+		b.Type = BlockTitle
+	case LabelSectionHeader:
+		b.Type, b.Level = BlockHeading, max(1, int(t.TextLevel))
+		style.flat = t.FlatHeading
+	case LabelListItem, LabelCheckboxSelected, LabelCheckboxUnselected:
+		b.Type, b.Level = BlockList, max(1, depth)
+		if t.Parent != nil && t.Parent.Kind == refGroups {
+			style.listGroup = int(t.Parent.Idx) + 1
+		}
+		if t.Label == LabelCheckboxSelected {
+			b.Text = "[x] " + b.Text
+		} else if t.Label == LabelCheckboxUnselected {
+			b.Text = "[ ] " + b.Text
+		}
+	case LabelCode:
+		b.Type = BlockCode
+	case LabelFormula:
+		b.Type = BlockFormula
+	case LabelCaption:
+		b.Type = BlockCaption
+	case LabelFootnote:
+		b.Type = BlockFootnote
+	case LabelPageHeader:
+		b.Type = BlockHeader
+	case LabelPageFooter:
+		b.Type = BlockFooter
+	default:
+		b.Type = BlockText
+		if t.ContentLayer == LayerNotes {
+			b.Type = BlockNote
+		}
+		style.index = t.Label == LabelDocumentIndex
+	}
+	return b, style
+}
+
+// document 按阅读顺序展开分组。说明、脚注和批注可能被多处引用，只输出一次。
 func (s *layoutBuilder) document() *Document {
 	if s == nil {
 		return nil
 	}
-	d := NewDocument()
-	d.Pages = s.Pages
-	d.hints = &renderHints{title: s.Name, sheets: s.Name == "xlsx"}
+	d := &Document{
+		Pages:  s.Pages,
+		Blocks: make([]Block, 0, len(s.Texts)+len(s.Tables)+len(s.Pictures)),
+		hints:  &renderHints{title: s.Name, sheets: s.Name == "xlsx"},
+	}
 	if s.Meta != nil && s.Meta.Title != "" {
 		d.hints.title = s.Meta.Title
 	}
-	d.Blocks = make([]Block, 0, len(s.Texts)+len(s.Tables)+len(s.Pictures))
 	seen := map[nodeRef]bool{}
 	targets := map[nodeRef]string{}
 	captionPages := map[nodeRef]int{}
@@ -239,37 +286,18 @@ func (s *layoutBuilder) document() *Document {
 				if g.Label == GroupLabelList {
 					level++
 				}
-				if target := targets[ref]; target != "" {
-					walk(g.Children, level, target)
-				} else {
-					walk(g.Children, level, parent)
-				}
+				walk(g.Children, level, cmp.Or(targets[ref], parent))
 				continue
 			case refTexts:
 				if ref.Idx >= int64(len(s.Texts)) {
 					continue
 				}
 				t := s.Texts[ref.Idx]
-				children, prov, style.layer, style.lang = t.Children, t.Prov, t.ContentLayer, t.CodeLanguage
+				children, prov = t.Children, t.Prov
 				captions, notes, comments = t.Captions, t.Footnotes, t.Comments
-				b.Text = t.Text
-				if b.Text == "" {
-					b.Text = t.Orig
-				}
-				if depth > 0 && t.Label == LabelText {
-					t.Label = LabelListItem
-				}
-				switch t.Label {
-				case LabelTitle:
-					b.Type = BlockTitle
-				case LabelSectionHeader:
-					b.Type, b.Level = BlockHeading, max(1, int(t.TextLevel))
-					style.flat = t.FlatHeading
-				case LabelListItem, LabelCheckboxSelected, LabelCheckboxUnselected:
-					b.Type, b.Level = BlockList, max(1, depth)
-					if t.Parent != nil && t.Parent.Kind == refGroups {
-						style.listGroup = int(t.Parent.Idx) + 1
-					}
+				b, style = t.block(id, depth)
+				switch b.Type {
+				case BlockList:
 					if t.Enumerated != nil && *t.Enumerated {
 						number++
 						style.marker = t.Marker
@@ -277,38 +305,10 @@ func (s *layoutBuilder) document() *Document {
 							style.marker = strconv.Itoa(number) + "."
 						}
 					}
-					if t.Label == LabelCheckboxSelected {
-						b.Text = "[x] " + b.Text
-					}
-					if t.Label == LabelCheckboxUnselected {
-						b.Text = "[ ] " + b.Text
-					}
-				case LabelCode:
-					b.Type = BlockCode
-				case LabelFormula:
-					b.Type = BlockFormula
-				case LabelCaption:
-					b.Type = BlockCaption
-				case LabelFootnote:
-					b.Type = BlockFootnote
-				case LabelPageHeader:
-					b.Type = BlockHeader
-				case LabelPageFooter:
-					b.Type = BlockFooter
-				default:
-					b.Type = BlockText
-					if t.ContentLayer == LayerNotes {
-						b.Type = BlockNote
-					}
-					if t.Label == LabelDocumentIndex {
-						style.index = true
-					}
-				}
-				if b.Type == BlockCaption || b.Type == BlockFootnote || b.Type == BlockNote {
+				case BlockCaption:
 					b.TargetID = targets[ref]
-					if b.TargetID == "" && b.Type != BlockCaption {
-						b.TargetID = parent
-					}
+				case BlockFootnote, BlockNote:
+					b.TargetID = cmp.Or(targets[ref], parent)
 				}
 			case refTables:
 				if ref.Idx >= int64(len(s.Tables)) {

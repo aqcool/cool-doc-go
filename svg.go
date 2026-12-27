@@ -1,14 +1,7 @@
-// svg.go 实现 SVG 输入解析为 Document：SVG 本质是 XML 文本，
-// 解析时单遍完成三件事——安全消毒（剥离 script/foreignObject/事件属性/
-// 外链引用，产出物可安全进入前端预览）、文本提取（text/tspan/title/desc
-// 按文档顺序生成正文条目，供 LLM 与检索直接使用，无需多模态）、净化
-// 重写（输出剥离危险内容后的 SVG 作为 pictureNode data URI 保留预览）。
-// 纯图形 SVG 无可提取文本时，可回调 OCRHook 由调用方用文本模型描述。
 package cooldoc
 
 import (
 	"bytes"
-	"encoding/base64"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -23,17 +16,10 @@ const (
 	defaultSVGHeight = 150.0
 )
 
-// ParseSVG 解析 SVG 字节为 Document（无 OCR 钩子的便捷版）。
-func ParseSVG(data []byte) (*Document, error) { return ParseSVGWithOptions(data, PDFOptions{}) }
+// ParseSVG 保留净化后的 SVG 预览，按顺序提取标题、描述与文本节点。
+func ParseSVG(data []byte) (*Document, error) { return parseDefault("svg", data) }
 
-// ParseSVGWithOptions 解析 SVG 字节为单页 Document：根元素必须是
-// <svg>（允许 XML 声明与注释前导）；文本条目来自 text/tspan/title/desc，
-// 在资源大小限制内保留净化后的 SVG data URI。无可提取文本且配置
-// OCR 钩子时以 pageNo=1 回调，失败或无效不影响文档返回。
-func ParseSVGWithOptions(data []byte, opt PDFOptions) (*Document, error) {
-	if opt.MIMEType == "" {
-		opt.MIMEType = "image/svg+xml"
-	}
+func (options ParseOptions) parseSVG(data []byte) (*Document, error) {
 	var (
 		cleanBuf    bytes.Buffer
 		encoder     = xml.NewEncoder(&cleanBuf)
@@ -151,23 +137,13 @@ func ParseSVGWithOptions(data []byte, opt PDFOptions) (*Document, error) {
 	for _, text := range texts {
 		doc.add(Block{Type: BlockText, Text: text, Regions: []Region{{Page: 1}}})
 	}
-	if clean := cleanBuf.Bytes(); len(bytes.TrimSpace(clean)) > 0 && len(clean) <= maxMediaDataURIBytes {
-		doc.add(Block{ID: "svg", Type: BlockImage, URI: "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString(clean), Regions: []Region{{Page: 1, Box: &[4]float32{0, 0, 1, 1}}}})
+	if uri := mediaDataURI("image/svg+xml", cleanBuf.Bytes(), options.MaxImageBytes); uri != "" {
+		doc.add(Block{ID: "svg", Type: BlockImage, URI: uri, Regions: []Region{{Page: 1, Box: &[4]float32{0, 0, 1, 1}}}})
 		if desc != "" {
 			doc.Blocks[description].TargetID = "svg"
 		}
 	}
 
-	if len(texts) > 0 || title != "" || desc != "" || !hasOCRHook(opt) {
-		return doc, nil
-	}
-	// 纯图形 SVG：无可提取文本时交给调用方识别（SVG 源码是文本，调用方可
-	// 直接交给文本模型而非视觉模型），结果经 Markdown 结构化并入文档。
-	ocrText, ok := runOCR(opt, OCRRequest{PageNo: 1, Data: data})
-	if !ok {
-		return doc, nil
-	}
-	doc.appendImageOCR(ocrText)
 	return doc, nil
 }
 

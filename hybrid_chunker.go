@@ -1,16 +1,15 @@
-// hybrid_chunker.go 在层级语义分块之上实现 token 感知的二次切分与合并。
-// 调用方可注入与向量模型一致的纯 Go tokenizer 计数函数；未注入时使用
-// rune 数作为保守上限，不引入 Python、模型文件或外部服务依赖。
 package cooldoc
 
 import (
+	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
 	// DefaultHybridMaxTokens 是 HybridChunks 未显式配置时的 token 上限。
 	DefaultHybridMaxTokens = 512
-	// hybridChunkDelimiter 对齐 Docling 同标题 peer 合并时的段落分隔。
+	// 同一标题下的分块用空行分隔。
 	hybridChunkDelimiter = "\n\n"
 )
 
@@ -28,6 +27,7 @@ type HybridChunkOptions struct {
 
 // normalizedHybridChunkOptions 是已填充默认值的内部选项。
 type normalizedHybridChunkOptions struct {
+	runeCount         bool
 	maxTokens         int              // maxTokens 是上下文化后的硬上限。
 	countTokens       func(string) int // countTokens 是已具备异常值回退的计数函数。
 	mergePeers        bool             // mergePeers 表示是否合并同标题相邻块。
@@ -74,7 +74,7 @@ func normalizeHybridChunkOptions(options HybridChunkOptions) normalizedHybridChu
 	}
 	counter := options.CountTokens
 	if counter == nil {
-		counter = func(text string) int { return len([]rune(text)) }
+		counter = utf8.RuneCountInString
 	}
 	safeCounter := func(text string) int {
 		count := counter(text)
@@ -82,12 +82,12 @@ func normalizeHybridChunkOptions(options HybridChunkOptions) normalizedHybridChu
 			return 0
 		}
 		if count == 0 && text != "" {
-			return len([]rune(text))
+			return utf8.RuneCountInString(text)
 		}
 		return count
 	}
 	return normalizedHybridChunkOptions{
-		maxTokens: maxTokens, countTokens: safeCounter,
+		maxTokens: maxTokens, countTokens: safeCounter, runeCount: options.CountTokens == nil,
 		mergePeers: !options.DisablePeerMerge, repeatTableHeader: !options.DisableTableHeaderRepeat,
 	}
 }
@@ -98,9 +98,8 @@ func splitHybridChunk(chunk DocChunk, options normalizedHybridChunkOptions) []Do
 	if options.countTokens(ContextualizeDocChunk(chunk)) <= options.maxTokens {
 		return []DocChunk{chunk}
 	}
-	// 官方 HybridChunker 将标题也计入预算；若标题本身已占满预算，
-	// 则对该超长块去掉标题上下文，优先保证正文不丢且硬上限成立。
-	emptyBody := cloneHybridDocChunk(chunk)
+	// 标题占满预算时优先保留正文。
+	emptyBody := chunk
 	emptyBody.Text = ""
 	if options.countTokens(ContextualizeDocChunk(emptyBody)) >= options.maxTokens {
 		chunk.Meta.Headings = nil
@@ -110,7 +109,7 @@ func splitHybridChunk(chunk DocChunk, options normalizedHybridChunkOptions) []Do
 			return segments
 		}
 	}
-	texts := splitHybridText(chunk.Text, func(candidate string) bool {
+	texts := splitHybridText(chunk.Text, options.bodyRunes(chunk, ""), func(candidate string) bool {
 		probe := chunk
 		probe.Text = candidate
 		return options.countTokens(ContextualizeDocChunk(probe)) <= options.maxTokens
@@ -158,7 +157,7 @@ func splitHybridTableText(chunk DocChunk, options normalizedHybridChunkOptions) 
 	current := make([]string, 0)
 	first := true
 	for _, line := range bodyLines {
-		candidate := append(append([]string(nil), current...), line)
+		candidate := append(current, line)
 		if fits(makeText(first, candidate)) {
 			current = candidate
 			continue
@@ -173,7 +172,8 @@ func splitHybridTableText(chunk DocChunk, options normalizedHybridChunkOptions) 
 			continue
 		}
 		// 单行也超限时在行内做硬切；表头仍重复，文本不丢失。
-		lineParts := splitHybridText(line, func(part string) bool { return fits(makeText(first, []string{part})) })
+		prefix := makeText(first, nil) + "\n"
+		lineParts := splitHybridText(line, options.bodyRunes(chunk, prefix), func(part string) bool { return fits(prefix + part) })
 		for _, part := range lineParts {
 			texts = append(texts, makeText(first, []string{part}))
 			first = false
@@ -185,82 +185,88 @@ func splitHybridTableText(chunk DocChunk, options normalizedHybridChunkOptions) 
 	return hybridChunksWithTexts(chunk, texts)
 }
 
-// splitHybridText 先以段落、换行和句末为自然边界贪心切分，单元仍超限时按 rune 二分。
-func splitHybridText(text string, fits func(string) bool) []string {
+// 默认计数器可直接扣除标题、表头和换行。自定义计数器仍需按完整文本判断。
+func (o normalizedHybridChunkOptions) bodyRunes(chunk DocChunk, prefix string) int {
+	if !o.runeCount {
+		return 0
+	}
+	chunk.Text = ""
+	budget := o.maxTokens - utf8.RuneCountInString(prefix)
+	if headings := ContextualizeDocChunk(chunk); headings != "" {
+		budget -= utf8.RuneCountInString(headings) + 1
+	}
+	return max(1, budget)
+}
+
+// 优先在句末和换行处分段。超长句切分后的尾段可与下一句合并。
+func splitHybridText(text string, limit int, fits func(string) bool) []string {
 	if text == "" {
 		return nil
 	}
 	if fits(text) {
 		return []string{text}
 	}
-	units := hybridSemanticUnits(text)
-	parts := make([]string, 0, len(units))
-	current := ""
-	for _, unit := range units {
-		if fits(current + unit) {
-			current += unit
+	if !utf8.ValidString(text) {
+		text = string([]rune(text))
+	}
+	var parts []string
+	start, sentence := 0, 0
+	for i, r := range text {
+		end := i + utf8.RuneLen(r)
+		if end != len(text) && !strings.ContainsRune("\n。！？；.!?;", r) {
 			continue
 		}
-		if current != "" {
-			parts = append(parts, current)
-			current = ""
+		if fits(text[start:end]) {
+			sentence = end
+			continue
 		}
-		for unit != "" && !fits(unit) {
-			prefix, rest := largestHybridPrefix(unit, fits)
-			if prefix == "" {
-				runes := []rune(unit)
-				prefix, rest = string(runes[:1]), string(runes[1:])
-			}
-			parts = append(parts, prefix)
-			unit = rest
+		if start < sentence {
+			parts = append(parts, text[start:sentence])
 		}
-		current = unit
+		start = sentence
+		unit := text[start:end]
+		if !fits(unit) {
+			pieces := splitHybridUnit(unit, limit, fits)
+			parts = append(parts, pieces[:len(pieces)-1]...)
+			start = end - len(pieces[len(pieces)-1])
+		}
+		sentence = end
 	}
-	if current != "" {
-		parts = append(parts, current)
+	if start < len(text) {
+		parts = append(parts, text[start:])
 	}
 	return parts
 }
 
-// hybridSemanticUnits 保留原始字符地按句末和换行切出自然单元。
-func hybridSemanticUnits(text string) []string {
-	var units []string
-	start := 0
-	runes := []rune(text)
-	for index, value := range runes {
-		boundary := value == '\n' || strings.ContainsRune("。！？；.!?;", value)
-		if !boundary {
-			continue
-		}
-		end := index + 1
-		if end > start {
-			units = append(units, string(runes[start:end]))
-			start = end
-		}
+func splitHybridUnit(text string, limit int, fits func(string) bool) []string {
+	if limit > 0 {
+		return splitContentChunkText(text, limit)
 	}
-	if start < len(runes) {
-		units = append(units, string(runes[start:]))
+
+	// 自定义计数器只为超长句建一次索引，二分时直接取原字符串切片。
+	offsets := make([]int, 0, utf8.RuneCountInString(text)+1)
+	for i := range text {
+		offsets = append(offsets, i)
 	}
-	return units
+	offsets = append(offsets, len(text))
+	var parts []string
+	for len(offsets) > 1 && !fits(text[offsets[0]:]) {
+		lo, hi := 1, len(offsets)-1
+		for lo <= hi {
+			mid := (lo + hi) / 2
+			if fits(text[offsets[0]:offsets[mid]]) {
+				lo = mid + 1
+			} else {
+				hi = mid - 1
+			}
+		}
+		n := max(1, hi)
+		parts = append(parts, text[offsets[0]:offsets[n]])
+		offsets = offsets[n:]
+	}
+	return append(parts, text[offsets[0]:])
 }
 
-// largestHybridPrefix 二分查找满足 token 上限的最长 rune 前缀。
-func largestHybridPrefix(text string, fits func(string) bool) (prefix, rest string) {
-	runes := []rune(text)
-	low, high, best := 1, len(runes), 0
-	for low <= high {
-		middle := low + (high-low)/2
-		if fits(string(runes[:middle])) {
-			best = middle
-			low = middle + 1
-		} else {
-			high = middle - 1
-		}
-	}
-	return string(runes[:best]), string(runes[best:])
-}
-
-// hybridChunksWithTexts 为切分后文本深拷贝相同来源元数据。
 func hybridChunksWithTexts(base DocChunk, texts []string) []DocChunk {
 	chunks := make([]DocChunk, 0, len(texts))
 	for _, text := range texts {
@@ -282,7 +288,7 @@ func mergeHybridPeerChunks(chunks []DocChunk, options normalizedHybridChunkOptio
 	result := make([]DocChunk, 0, len(chunks))
 	current := cloneHybridDocChunk(chunks[0])
 	for _, next := range chunks[1:] {
-		if !equalHybridHeadings(current.Meta.Headings, next.Meta.Headings) {
+		if !slices.Equal(current.Meta.Headings, next.Meta.Headings) {
 			result = append(result, current)
 			current = cloneHybridDocChunk(next)
 			continue
@@ -305,19 +311,6 @@ func mergeHybridChunks(left, right DocChunk) DocChunk {
 	merged.Meta.BlockIDs = append(merged.Meta.BlockIDs, right.Meta.BlockIDs...)
 	merged.Meta.Regions = append(merged.Meta.Regions, cloneRegions(right.Meta.Regions)...)
 	return merged
-}
-
-// equalHybridHeadings 按顺序比较标题上下文。
-func equalHybridHeadings(left, right []string) bool {
-	if len(left) != len(right) {
-		return false
-	}
-	for index := range left {
-		if left[index] != right[index] {
-			return false
-		}
-	}
-	return true
 }
 
 func hybridChunkContainsTable(chunk DocChunk) bool {

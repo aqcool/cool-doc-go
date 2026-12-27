@@ -413,3 +413,19 @@ func TestParseHTML_EmptyInput(t *testing.T) {
 		}
 	}
 }
+
+func TestHTMLInlineBufferReset(t *testing.T) {
+	src := `<body><a href="/a"><b>链接</b></a>` + strings.Repeat("<span>甲</span>", 1000) + `<br>尾行<p>中间</p>后文</body>`
+	doc, err := buildHTML([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "链接" + strings.Repeat(" 甲", 1000) + "\n尾行"
+	if len(doc.Texts) != 3 || doc.Texts[0].Text != want || doc.Texts[1].Text != "中间" || doc.Texts[2].Text != "后文" {
+		t.Fatal("行内片段空格、换行或分段错误")
+	}
+	first, last := doc.Texts[0], doc.Texts[2]
+	if first.Hyperlink != "/a" || first.Formatting == nil || !first.Formatting.Bold || last.Hyperlink != "" || last.Formatting != nil {
+		t.Fatal("行内格式或链接未正确分段")
+	}
+}

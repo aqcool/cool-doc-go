@@ -4,6 +4,7 @@ package cooldoc
 
 import (
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -210,5 +211,50 @@ func testChunkProv(page int64, l, t, r, b float64) sourcePosition {
 	return sourcePosition{
 		PageNo: page,
 		BBox:   &SourceBox{L: l, T: t, R: r, B: b, CoordOrigin: CoordOriginTopLeft},
+	}
+}
+
+func TestHybridLongUnicode(t *testing.T) {
+	text := "开头。" + strings.Repeat("中🙂e", 3000) + "结尾！\n短句"
+	doc := &Document{Blocks: []Block{{ID: "h", Type: BlockHeading, Text: "标题"}, {ID: "p", Type: BlockText, Text: text}}}
+	opts := HybridChunkOptions{MaxTokens: 127, DisablePeerMerge: true}
+	got := HybridChunks(doc, opts)
+	opts.CountTokens = func(s string) int { return len([]rune(s)) }
+	if !reflect.DeepEqual(got, HybridChunks(doc, opts)) {
+		t.Fatal("默认字符计数与自定义计数器切分边界不一致")
+	}
+	var joined strings.Builder
+	for _, part := range got {
+		if opts.CountTokens(ContextualizeDocChunk(part)) > opts.MaxTokens {
+			t.Fatal("分块超过预算")
+		}
+		joined.WriteString(part.Text)
+	}
+	if joined.String() != text {
+		t.Fatal("分块改变原文")
+	}
+}
+
+func TestHierarchicalChunksSeparateLists(t *testing.T) {
+	doc := &Document{}
+	for i := range 1000 {
+		doc.Blocks = append(doc.Blocks, Block{ID: strconv.Itoa(i), Type: BlockList, Text: "甲"})
+	}
+	doc.Blocks = append(doc.Blocks,
+		Block{Type: BlockHeading, Level: 1, Text: "下一节"},
+		Block{ID: "a", Type: BlockList, Text: "乙"},
+		Block{ID: "b", Type: BlockList, Text: "丙"},
+		Block{Type: BlockText, Text: "正文"},
+		Block{ID: "c", Type: BlockList, Text: "丁"},
+	)
+	got := HierarchicalChunks(doc)
+	if len(got) != 4 || got[0].Text != strings.Repeat("- 甲\n", 999)+"- 甲" ||
+		got[1].Text != "- 乙\n- 丙" || got[2].Text != "正文" || got[3].Text != "- 丁" {
+		t.Fatal("列表文本或分组错误")
+	}
+	if len(got[0].Meta.BlockIDs) != 1000 || got[0].Meta.BlockIDs[999] != "999" ||
+		!reflect.DeepEqual(got[1].Meta.BlockIDs, []string{"a", "b"}) ||
+		!reflect.DeepEqual(got[1].Meta.Headings, []string{"下一节"}) {
+		t.Fatal("列表来源或标题错误")
 	}
 }

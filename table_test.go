@@ -119,3 +119,14 @@ func TestRenderMarkdownTable_EscapesPipe(t *testing.T) {
 		t.Fatalf("cell line break not flattened: %q", lines[1])
 	}
 }
+
+func TestTableMarkdownRaggedRows(t *testing.T) {
+	table := &Table{
+		Rows:   [][]string{{"名称", "", "数量"}, {"甲", "", "12"}, {"乙"}, {"丙", "", "12"}},
+		Merges: [][4]int{{1, 2, 2, 1}},
+	}
+	want := "| 名称 | 数量 |\n| --- | --- |\n| 甲 | 12 |\n| 乙 |  |\n| 丙 | 12 |"
+	if got := tableMarkdown(table); got != want {
+		t.Fatalf("空列或缺失尾列处理错误:\n%s", got)
+	}
+}

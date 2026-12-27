@@ -29,6 +29,12 @@ func parseFormat(t *testing.T, name string, data []byte, want ...string) *Docume
 
 func TestFormatRegistry(t *testing.T) {
 	formats := SupportedFormats()
+	if slices.Contains(formats, "pdf") {
+		t.Fatal("PDF should not be advertised")
+	}
+	if doc, err := ParseByExt("file.PDF", []byte("%PDF-1.7")); doc != nil || err == nil || !strings.Contains(err.Error(), "不支持的文件类型") {
+		t.Fatalf("expected unsupported format, got %v, %v", doc, err)
+	}
 	if !slices.IsSorted(formats) {
 		t.Fatal(formats)
 	}

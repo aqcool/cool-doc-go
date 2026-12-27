@@ -7,99 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ledongthuc/pdf"
 	"github.com/xuri/excelize/v2"
 )
 
-// ──────────────────────────────────────────────────────────────────────────────
-// PDF 行聚合与标题分层（纯函数测试，无需真实 PDF 文件）
-// ──────────────────────────────────────────────────────────────────────────────
-
-// TestAssemblePDFLinesByY 验证字符按 Y 坐标聚合成行（页面上方在前）、
-// 行内按 X 坐标排序拼接。
-func TestAssemblePDFLinesByY(t *testing.T) {
-	chars := []pdf.Text{
-		{S: "第二行B", Y: 100, X: 50, FontSize: 10.5},
-		{S: "标题一", Y: 200, X: 30, FontSize: 16},
-		{S: "第二行A", Y: 100, X: 10, FontSize: 10.5},
-		{S: "标题二", Y: 180, X: 30, FontSize: 14},
-	}
-	lines := assemblePDFLines(chars, 1)
-	if len(lines) != 3 {
-		t.Fatalf("expected 3 lines, got %d: %+v", len(lines), lines)
-	}
-	// 页面上方（Y 大）在前
-	if lines[0].Text != "标题一" || lines[0].MaxFontSize != 16 {
-		t.Fatalf("line[0] = %+v, want 标题一/16", lines[0])
-	}
-	if lines[1].Text != "标题二" || lines[1].MaxFontSize != 14 {
-		t.Fatalf("line[1] = %+v, want 标题二/14", lines[1])
-	}
-	// 同行内按 X 升序拼接
-	if lines[2].Text != "第二行A第二行B" {
-		t.Fatalf("line[2] = %q, want 拼接后的第二行", lines[2].Text)
-	}
-	if lines[2].PageIdx != 1 {
-		t.Fatalf("line page idx = %d, want 1", lines[2].PageIdx)
-	}
-}
-
-// TestClassifyPDFHeadingLevels 验证字号启发式：
-// 1. 正文字号取行字号中位数；2. 超过正文 1.5pt 且长度受限的行为标题；
-// 3. 标题字号降序映射层级（最大=1 级，次之=2 级）；4. 长行不误判。
-func TestClassifyPDFHeadingLevels(t *testing.T) {
-	lines := []pdfLine{
-		{Text: "项目技术方案", MaxFontSize: 16, PageIdx: 1},
-		{Text: "系统架构说明：本节描述系统的整体架构设计与模块划分，包含部署拓扑。", MaxFontSize: 14, PageIdx: 1},
-		{Text: "本文档介绍系统架构，包括前端、后端与存储层的职责与交互方式，用于指导后续的开发与运维工作。", MaxFontSize: 10.5, PageIdx: 1},
-		{Text: "前端采用 Vue3 单页应用，通过网关访问后端服务，支持按租户隔离的路由配置与权限控制。", MaxFontSize: 10.5, PageIdx: 1},
-		{Text: "后端基于 go-zero 微服务框架，按域拆分服务边界，核心链路同步调用，旁路逻辑异步解耦。", MaxFontSize: 10.5, PageIdx: 1},
-		{Text: "存储层使用 PostgreSQL 承载业务数据，Redis 承载缓存与会话，对象存储承载文件与媒体资源。", MaxFontSize: 10.5, PageIdx: 1},
-		{Text: "运维侧通过 Prometheus 采集指标，Grafana 展示大盘，告警规则按分级策略推送值班群。", MaxFontSize: 10.5, PageIdx: 1},
-		{Text: strings.Repeat("超", 90), MaxFontSize: 20, PageIdx: 1}, // 超长行即使字号大也不是标题
-	}
-	headings, bodyLines := classifyPDFLines(lines)
-	if len(headings) != 2 {
-		t.Fatalf("expected 2 headings, got %d: %+v", len(headings), headings)
-	}
-	// 字号 16 → 1 级，14 → 2 级
-	if headings[0].Level != 1 || headings[0].Line.Text != "项目技术方案" {
-		t.Fatalf("heading[0] = %+v, want level 1 项目技术方案", headings[0])
-	}
-	if headings[1].Level != 2 || headings[1].Line.Text != "系统架构说明：本节描述系统的整体架构设计与模块划分，包含部署拓扑。" {
-		t.Fatalf("heading[1] = %+v, want level 2 架构标题", headings[1])
-	}
-	if len(bodyLines) != 6 {
-		t.Fatalf("expected 6 body lines (5 body + 1 overlong), got %d", len(bodyLines))
-	}
-}
-
-// TestBuildPDFContentItemsSectionPath 验证 PDF 元素携带章节路径栈：
-// 标题更新路径，正文归入所在章节，正文按页分段保留 PageIdx。
-func TestBuildPDFContentItemsSectionPath(t *testing.T) {
-	elements := []pdfElement{
-		{headingLevel: 1, line: pdfLine{Text: "部署指南", PageIdx: 1}},
-		{headingLevel: 2, line: pdfLine{Text: "环境要求", PageIdx: 1}},
-		{line: pdfLine{Text: "需要 Docker 环境。", PageIdx: 1}},
-		{line: pdfLine{Text: "跨页的补充说明。", PageIdx: 2}},
-	}
-	items := buildPDFContentItems(elements)
-	if len(items) != 4 {
-		t.Fatalf("expected 4 items (2 headings + 2 body pages), got %d: %+v", len(items), items)
-	}
-	if items[0].Text != "部署指南" || items[0].TextLevel != 1 {
-		t.Fatalf("item[0] = %+v", items[0])
-	}
-	if strings.Join(items[2].SectionPath, ">") != "部署指南>环境要求" || items[2].PageIdx != 1 {
-		t.Fatalf("item[2] = %+v", items[2])
-	}
-	// 跨页正文同章节，PageIdx 保留
-	if strings.Join(items[3].SectionPath, ">") != "部署指南>环境要求" || items[3].PageIdx != 2 {
-		t.Fatalf("item[3] = %+v", items[3])
-	}
-}
-
-// ──────────────────────────────────────────────────────────────────────────────
 // xlsx 多 sheet 与大表拆分
 // ──────────────────────────────────────────────────────────────────────────────
 
@@ -165,7 +75,7 @@ func TestParseXLSXUncachedFormula(t *testing.T) {
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
-// xlsx/csv Docling 化解析（BFS 连通区域、合并单元格、标题拆分、分隔符嗅探）
+// XLSX 和 CSV 的表格边界、合并区域与分隔符。
 // ──────────────────────────────────────────────────────────────────────────────
 
 // mustBuildMergedXLSX 构造带值 cell 与合并区域的单 sheet xlsx 字节流：
@@ -194,11 +104,7 @@ func mustBuildMergedXLSX(t *testing.T, sheet string, values map[string]string, m
 	return buf.Bytes()
 }
 
-// TestParseXLSXMultiSheetOneTablePerRegion 验证 xlsx 每个 sheet 产出独立
-// sheet 分组，sheet 内连续区域各产出一个 table 元素，表格渲染为 GFM
-// （含表头与分隔行）。旧断言"SectionPath 携带 sheet 名"已随 Docling 化调整：
-// 分组节点在 ToContentList 中只透传子树、不产章节路径，sheet 归属改由
-// layoutBuilder 分组树（AddSectionGroup，name=sheet 名）表达。
+// TestParseXLSXMultiSheetOneTablePerRegion 验证各表格归属工作表及 Markdown 表头。
 func TestParseXLSXMultiSheetOneTablePerRegion(t *testing.T) {
 	data := mustBuildTestXLSX(t, map[string][][]string{
 		"参数说明": {{"参数", "说明"}, {"timeout", "超时时间"}},
@@ -243,10 +149,7 @@ func TestParseXLSXMultiSheetOneTablePerRegion(t *testing.T) {
 	}
 }
 
-// TestParseXLSXLargeSheetSingleTable 验证大 sheet 不再按行数拆分：复刻
-// Docling 连通区域语义后整个连续区域产出单个 table（251 行网格，prov 为
-// 单元格索引坐标包络）。旧"按 100 行拆段并重复表头"的断言已随复刻规则移除，
-// 分段语义下沉至知识库切片层。
+// TestParseXLSXLargeSheetSingleTable 验证连续区域保留为一张表，行数切分留给分块阶段。
 func TestParseXLSXLargeSheetSingleTable(t *testing.T) {
 	rows := [][]string{{"参数", "说明"}}
 	for i := 0; i < 250; i++ {
@@ -274,10 +177,7 @@ func TestParseXLSXLargeSheetSingleTable(t *testing.T) {
 	}
 }
 
-// TestParseXLSXDisconnectedRegionsTwoTables 验证 BFS flood fill 连通区域检测
-// （msexcel_backend._find_data_tables 核心规则）：同一 sheet 内相距空行/空列的
-// 两个表块被切分为两个 table（而非整 sheet 一个表），各自包围盒、prov 单元格
-// 索引坐标与表内偏移正确。
+// TestParseXLSXDisconnectedRegionsTwoTables 验证由空行或空列隔开的表格分别保留坐标。
 func TestParseXLSXDisconnectedRegionsTwoTables(t *testing.T) {
 	// 块 1 占 A1:B2；空行 3 与空列 C 隔断；块 2 占 D4:E5
 	data := mustBuildMergedXLSX(t, "分块", map[string]string{
@@ -487,6 +387,7 @@ func TestParseXLSXPicturesCommentsAndCoordinateOrder(t *testing.T) {
 		t.Fatalf("write xlsx: %v", err)
 	}
 
+	checkImageLimit(t, "image.xlsx", buf.Bytes())
 	doc, err := buildXLSX(buf.Bytes())
 	if err != nil {
 		t.Fatalf("parse xlsx: %v", err)
@@ -684,9 +585,7 @@ func TestParseXLSXPreservesPivotTableSemantics(t *testing.T) {
 	checkLayoutRoundTrip(t, "xlsx-pivot-table", doc)
 }
 
-// TestParseCSVDelimiterSniffing 验证分隔符嗅探（csv_backend 核心规则）：
-// 逗号/分号/制表符三种方言都能按"各行字段数一致且列数最多"的候选正确识别，
-// span 恒 1、首行 column_header、不生成 prov。
+// TestParseCSVDelimiterSniffing 验证优先选择字段数稳定且列数最多的分隔符。
 func TestParseCSVDelimiterSniffing(t *testing.T) {
 	cases := []struct {
 		name string
@@ -745,8 +644,7 @@ func TestParseCSVQuotedNewlineAndStableWidth(t *testing.T) {
 	}
 }
 
-// TestParseCSVEmptyAndFallback 验证空文件返回空文档不报错（csv_backend 空文件
-// 警告语义）；无法判别分隔符时（单列）回退逗号正常产表。
+// TestParseCSVEmptyAndFallback 验证空输入和单列数据。
 func TestParseCSVEmptyAndFallback(t *testing.T) {
 	doc, err := ParseCSV(nil)
 	if err != nil {
@@ -793,4 +691,129 @@ func TestParseCSVLargeRowsSingleTable(t *testing.T) {
 // itoa 轻量 int 转字符串。
 func itoa(i int) string {
 	return strconv.Itoa(i)
+}
+
+func TestXLSXSharedAndCachedFormula(t *testing.T) {
+	data := mustBuildTestXLSX(t, map[string][][]string{"Sheet1": {{"x"}}})
+	data = appendZipEntries(t, data, map[string]string{"xl/worksheets/sheet1.xml": `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+ <sheetData>
+  <row r="1"><c r="A1"><v>7</v></c><c r="B1"><f t="shared" ref="B1:B2" si="0">A1*2</f><v>14</v></c><c r="C1"><f>IF(A1&gt;1,3,0)</f></c></row>
+  <row r="2"><c r="A2"><v>7</v></c><c r="B2"><f t="shared" si="0"/></c><c r="C2"><f>1+1</f><v>2</v></c></row>
+ </sheetData></worksheet>`})
+	doc, err := ParseXLSX(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := [][]string{{"7", "14", "=IF(A1>1,3,0)"}, {"7", "=A2*2", "2"}}
+	if len(doc.Blocks) != 1 || !reflect.DeepEqual(doc.Blocks[0].Table.Rows, want) {
+		t.Fatalf("公式或缓存值错误: %+v", doc.Blocks[0].Table)
+	}
+}
+
+func TestXLSXCellBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		data  []byte
+		cells int64
+	}{
+		{"sparse", mustBuildMergedXLSX(t, "L", map[string]string{"A1": "1", "B1": "1", "C1": "1", "A2": "2", "A3": "3"}, nil), 9},
+		{"separate", mustBuildMergedXLSX(t, "间隔", map[string]string{"A1": "1", "Z20": "2"}, nil), 2},
+		{"merge", mustBuildMergedXLSX(t, "合并", map[string]string{"A1": "1"}, [][2]string{{"A1", "C3"}}), 9},
+		{"workbook", mustBuildTestXLSX(t, map[string][][]string{"甲": {{"1", "1"}}, "乙": {{"2", "2"}}}), 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parse := func(limit int64) (*Document, error) {
+				return ParseByExtWithOptions("data.xlsx", tc.data, ParseOptions{MaxXLSXCells: limit})
+			}
+			if doc, err := parse(tc.cells - 1); err == nil || doc != nil || !strings.Contains(err.Error(), "MaxXLSXCells") {
+				t.Fatalf("上限未生效: %v", err)
+			}
+			got, err := parse(tc.cells)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := ParseXLSX(tc.data)
+			if err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("按边界解析结果不一致: %v", err)
+			}
+		})
+	}
+}
+
+func TestXLSXRejectsHugeMergeBeforeExpansion(t *testing.T) {
+	base := mustBuildTestXLSX(t, map[string][][]string{"Sheet1": {{"x"}}})
+	data := appendZipEntries(t, base, map[string]string{"xl/worksheets/sheet1.xml": `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/><mergeCells count="1"><mergeCell ref="A1:ZZ10000"/></mergeCells></worksheet>`})
+	if _, err := ParseXLSX(data); err == nil || !strings.Contains(err.Error(), "MaxXLSXCells") {
+		t.Fatalf("期待合并范围超限，得到 %v", err)
+	}
+}
+
+func TestXLSXFarColumns(t *testing.T) {
+	f := excelize.NewFile()
+	defer f.Close()
+	format := "00000"
+	style, err := f.NewStyle(&excelize.Style{CustomNumFmt: &format})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for axis, v := range map[string]any{"AMJ1": "重复", "AMK1": "重复", "AMJ2": 7, "AMK2": true, "AMK4": "尾行"} {
+		if err := f.SetCellValue("Sheet1", axis, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.SetCellStyle("Sheet1", "AMJ2", "AMJ2", style); err != nil {
+		t.Fatal(err)
+	}
+	buf, err := f.WriteToBuffer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := buf.Bytes()
+	doc, err := ParseByExtWithOptions("sheet.xlsx", data, ParseOptions{MaxXLSXCells: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := [][]string{{"重复", "重复"}, {"00007", "TRUE"}}
+	if len(doc.Blocks) != 2 || !reflect.DeepEqual(doc.Blocks[0].Table.Rows, want) ||
+		!reflect.DeepEqual(doc.Blocks[1].Table.Rows, [][]string{{"尾行"}}) {
+		t.Fatalf("远列格式或空行位置错误: %s", doc.ToMarkdown())
+	}
+	if _, err := ParseByExtWithOptions("sheet.xlsx", data, ParseOptions{MaxXLSXCells: 4}); err == nil || !strings.Contains(err.Error(), "MaxXLSXCells") {
+		t.Fatalf("期待远列超限，得到 %v", err)
+	}
+}
+
+func TestXLSXFarFormulas(t *testing.T) {
+	base := mustBuildTestXLSX(t, map[string][][]string{"Sheet1": {{"x"}}})
+	for _, r := range []int{1, 100} {
+		start := strconv.Itoa(r)
+		next := strconv.Itoa(r + 1)
+		xml := strings.NewReplacer("{a}", start, "{b}", next).Replace(`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+		<row r="{a}"><c r="AMJ{a}"><v>7</v></c><c r="AMK{a}"><f t="shared" ref="AMK{a}:AMK{b}" si="0">AMJ{a}*2</f><v>15</v></c></row>
+		<row r="{b}"><c r="AMJ{b}"><v>7</v></c><c r="AMK{b}"><f t="shared" si="0"/></c></row>
+		</sheetData></worksheet>`)
+		doc, err := ParseXLSX(appendZipEntries(t, base, map[string]string{"xl/worksheets/sheet1.xml": xml}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := [][]string{{"7", "15"}, {"7", "=AMJ" + next + "*2"}}
+		if len(doc.Blocks) != 1 || !reflect.DeepEqual(doc.Blocks[0].Table.Rows, want) {
+			t.Fatalf("远列共享公式或缓存丢失: %s", doc.ToMarkdown())
+		}
+	}
+}
+
+func TestXLSXOverlappingMerges(t *testing.T) {
+	base := mustBuildTestXLSX(t, map[string][][]string{"Sheet1": {{"x"}}})
+	xml := `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+	<row r="1"><c r="A1"><v>7</v></c><c r="B1"><v>7</v></c><c r="C1"><v>9</v></c></row>
+	</sheetData><mergeCells count="2"><mergeCell ref="A1:B1"/><mergeCell ref="B1:C1"/></mergeCells></worksheet>`
+	doc, err := ParseXLSX(appendZipEntries(t, base, map[string]string{"xl/worksheets/sheet1.xml": xml}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Blocks) != 1 || !reflect.DeepEqual(doc.Blocks[0].Table.Merges, [][4]int{{0, 0, 1, 3}}) ||
+		!reflect.DeepEqual(doc.Blocks[0].Table.Rows, [][]string{{"7", "", ""}}) {
+		t.Fatalf("重叠合并区域错误: %s", doc.ToMarkdown())
+	}
 }

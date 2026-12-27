@@ -8,4 +8,4 @@
 | `../legacy/formats.xls` | `formats.ods` | 前导零、重复表头和数据、日期、百分比、合并与工作表 |
 | `../legacy/table.ppt` | `table.odp` | 页码、表格、备注 |
 
-可在仓库根目录运行 `python3 testdata/legacy/compare_libreoffice.py` 重新生成临时样本并执行交叉验证。
+重新生成临时样本和交叉验证的方法见[与 LibreOffice 对照](../../internal/msbin/README.md#与-libreoffice-对照)。

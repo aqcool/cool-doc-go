@@ -34,7 +34,7 @@ func TestFormatsCommand(t *testing.T) {
 	if !slices.Equal(strings.Fields(out.String()), cooldoc.SupportedFormats()) {
 		t.Fatal(out.String())
 	}
-	for _, ext := range []string{"pdf", "xlsx", "json", "svg", "doc", "dot", "xls", "xlt", "xla", "ppt", "pps", "pot"} {
+	for _, ext := range []string{"docx", "xlsx", "json", "svg", "doc", "dot", "xls", "xlt", "xla", "ppt", "pps", "pot"} {
 		if !strings.Contains("\n"+out.String(), "\n"+ext+"\n") {
 			t.Errorf("missing format %q", ext)
 		}
@@ -267,9 +267,22 @@ func TestBatchCommandLimits(t *testing.T) {
 }
 
 func TestDocumentSizeFlags(t *testing.T) {
-	const name = "../../testdata/office/detail.odt"
+	nb := filepath.Join(t.TempDir(), "image.ipynb")
+	if err := os.WriteFile(nb, []byte(`{"nbformat":4,"cells":[{"cell_type":"code","outputs":[{"data":{"image/png":"YWI="}}]}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+
 	for _, command := range []string{"parse", "batch"} {
-		for _, flag := range []string{"--max-file-bytes", "--max-decoded-bytes", "--max-part-bytes"} {
+		for _, flag := range []string{"--max-file-bytes", "--max-decoded-bytes", "--max-part-bytes", "--max-xlsx-cells", "--max-cad-page-pixels", "--max-image-bytes"} {
+			name := "../../testdata/office/detail.odt"
+			switch flag {
+			case "--max-cad-page-pixels":
+				name = "../../testdata/frame_two.dxf"
+			case "--max-image-bytes":
+				name = nb
+			case "--max-xlsx-cells":
+				name = "../../examples/xlsx/sample.xlsx"
+			}
 			for value, want := range map[string]int{"-1": 2, "1": 1, "0": 0} {
 				var out, stderr bytes.Buffer
 				code := run([]string{command, name, flag, value}, &out, &stderr)

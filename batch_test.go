@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/aqcool/cool-doc-go/internal/xps/xpstest"
 )
@@ -160,7 +159,7 @@ func TestBatchFailures(t *testing.T) {
 	broken := batchGzip(t, []byte("wrong checksum"))
 	broken[len(broken)-5] ^= 1
 	inputs := []BatchInput{
-		{Name: "a.zip", Data: batchZip(t, "../evil.txt", "no", "/tmp/no.txt", "no", "bad.xps", "bad", "ok.txt", "ok", "ok.txt", "no", "unknown.xxx", "no")},
+		{Name: "a.zip", Data: batchZip(t, "../evil.txt", "no", "/tmp/no.txt", "no", "bad.xps", "bad", "scan.pdf", "%PDF-1.7", "ok.txt", "ok", "ok.txt", "no", "unknown.xxx", "no")},
 		{Name: "bad.zip", Data: nested}, {Name: "bad.txt.gz", Data: broken}, {Name: "empty.tar", Data: make([]byte, 1024)}, {Path: "testdata/office/missing.rtf"}, {Name: "after.txt", Data: []byte("last")}}
 	var good []string
 	count := 0
@@ -172,29 +171,16 @@ func TestBatchFailures(t *testing.T) {
 		}
 		return nil
 	})
-	if err != nil || count != 9 || !slices.Equal(good, []string{"ok", "last"}) {
+	if err != nil || count != 10 || !slices.Equal(good, []string{"ok", "last"}) {
 		t.Fatalf("%v %d %v", err, count, good)
 	}
 }
 
 func TestBatchParallelOrder(t *testing.T) {
-	second := make(chan struct{})
-	hook := func(req OCRRequest) (string, error) {
-		if req.Filename == "first.png" {
-			select {
-			case <-second:
-			case <-time.After(3 * time.Second):
-				t.Error("no parallelism")
-			}
-		} else {
-			close(second)
-		}
-		return req.Filename, nil
-	}
-	opts := BatchOptions{Workers: 2, ParseOptions: ParseOptions{OCRHook: hook}}
+	opts := BatchOptions{Workers: 2}
 	var names []string
-	err := ParseBatch(t.Context(), []BatchInput{{Name: "first.png", Data: minimalPNG}, {Name: "second.png", Data: minimalPNG}}, opts, func(r BatchResult) error { names = append(names, r.Source); return r.Err })
-	if err != nil || !slices.Equal(names, []string{"first.png", "second.png"}) {
+	err := ParseBatch(t.Context(), []BatchInput{{Name: "first.xlsx", Data: buildExampleXLSX(t)}, {Name: "second.png", Data: minimalPNG}}, opts, func(r BatchResult) error { names = append(names, r.Source); return r.Err })
+	if err != nil || !slices.Equal(names, []string{"first.xlsx", "second.png"}) {
 		t.Fatal(err, names)
 	}
 }

@@ -48,7 +48,6 @@ var inputFormats = map[string]struct{ kind, mime string }{
 	".ots":      {"ods", "application/vnd.oasis.opendocument.spreadsheet-template"},
 	".ott":      {"odt", "application/vnd.oasis.opendocument.text-template"},
 	".oxps":     {"xps", "application/oxps"},
-	".pdf":      {"pdf", "application/pdf"},
 	".png":      {"png", "image/png"},
 	".pot":      {"ppt", "application/vnd.ms-powerpoint"},
 	".potm":     {"pptx", "application/vnd.ms-powerpoint.template.macroEnabled.12"},

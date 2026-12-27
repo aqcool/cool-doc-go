@@ -29,7 +29,7 @@ func glbTestData(metadata string) []byte {
 // TestParseGLBStructured 验证真实字段组织、重复名称索引、整数精度和输出回读。
 func TestParseGLBStructured(t *testing.T) {
 	data := glbTestData(`{
-		"asset":{"version":"2.0","generator":"联犀测试","extras":{"作者":"测试"}},
+		"asset":{"version":"2.0","generator":"模型测试","extras":{"作者":"测试"}},
 		"extras":{"用途":"合成水泵模型"},
 		"scene":0,"scenes":[{"name":"泵站","nodes":[0]}],
 		"nodes":[

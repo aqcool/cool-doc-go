@@ -1,16 +1,9 @@
-// media.go 实现 OOXML 容器（docx/pptx/xlsx）共用的媒体资产与文档元数据提取：
-//   - mediaToDataURI 把 zip 内图片字节封装为 data URI（内嵌 ImageRef.URI），
-//     单图超过 maxMediaDataURIBytes 时返回空串（URI 留空，避免内存放大）；
-//   - parseOOXMLRelationships 由 pptx.go 提供的通用关系解析，本文件的
-//     ooxmlCorePropsMeta 借助它定位图片目标部件；
-//   - parseOOXMLCoreProps 解析 docProps/core.xml 为文档级元数据 sourceMeta。
-//
-// 三个 OOXML 后端（docx/pptx/xlsx）共用，避免各后端重复实现。
 package cooldoc
 
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"encoding/base64"
 	"encoding/xml"
 	"strings"
@@ -19,19 +12,15 @@ import (
 // officeRelNS OOXML relationships 属性命名空间（r:embed/r:id 等引用属性）。
 const officeRelNS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 
-// maxMediaDataURIBytes 单图内嵌 data URI 的原始字节上限：超过则跳过 URI 填充
-// （URI 留空），避免 base64 膨胀（约 1.33 倍）导致产物体积与内存放大。
-const maxMediaDataURIBytes = 8 << 20 // 8MB
+const defaultMaxImageBytes = 8 << 20
 
-// mediaToDataURI 把媒体文件字节封装为 data URI；ext 为媒体文件扩展名
-// （含点，如 ".png"），决定 MIME 类型。超过 maxMediaDataURIBytes 或空字节
-// 返回空串（调用方保持 URI 为空），未知扩展名按 application/octet-stream。
-func mediaToDataURI(ext string, data []byte) string {
-	return mediaDataURI(ooxmlMediaMime(ext), data)
+func imageByteLimit(limit int64) int64 {
+	return cmp.Or(limit, defaultMaxImageBytes)
 }
 
-func mediaDataURI(mimeType string, data []byte) string {
-	if len(data) == 0 || len(data) > maxMediaDataURIBytes {
+// 按 Base64 编码前的字节数判断是否内嵌。
+func mediaDataURI(mimeType string, data []byte, limit int64) string {
+	if len(data) == 0 || int64(len(data)) > imageByteLimit(limit) {
 		return ""
 	}
 	var b strings.Builder

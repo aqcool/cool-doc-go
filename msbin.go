@@ -36,6 +36,7 @@ func (options ParseOptions) parseMSBin(data []byte, format string) (*Document, e
 	}
 	// 同一图片只在首次出现时携带字节，后续各页按 ID 复用 URI。
 	images := make(map[string]string)
+	maxImageBytes := imageByteLimit(options.MaxImageBytes)
 	remainingURIBytes := 256 << 20
 	err := msbin.Read(data, format, options.OfficePassword, options.MaxDecodedBytes, options.MaxPartBytes, func(part *core.Part) error {
 		var page Page
@@ -60,11 +61,11 @@ func (options ParseOptions) parseMSBin(data []byte, format string) (*Document, e
 				b.Regions = []Region{{Page: part.Number, Range: src.Loc.Range}}
 			}
 			if img := src.Image; img != nil {
-				if len(img.Data) > maxMediaDataURIBytes {
-					return fmt.Errorf("图片 %s 超过 %d 字节限制", img.ID, maxMediaDataURIBytes)
+				if int64(len(img.Data)) > maxImageBytes {
+					return fmt.Errorf("图片 %s 超过 %d 字节限制", img.ID, maxImageBytes)
 				}
 				if len(img.Data) > 0 {
-					b.URI = mediaDataURI(img.MIME, img.Data)
+					b.URI = mediaDataURI(img.MIME, img.Data, maxImageBytes)
 					if img.ID != "" {
 						images[img.ID] = b.URI
 					}

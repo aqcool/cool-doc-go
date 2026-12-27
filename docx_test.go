@@ -9,13 +9,13 @@ import (
 )
 
 // newZipWriterForTest 创建测试用 zip 写入器。
-func newZipWriterForTest(t *testing.T, buf *bytes.Buffer) *zip.Writer {
+func newZipWriterForTest(t testing.TB, buf *bytes.Buffer) *zip.Writer {
 	t.Helper()
 	return zip.NewWriter(buf)
 }
 
 // writeZipEntryForTest 向 zip 写入单个文件条目。
-func writeZipEntryForTest(t *testing.T, zw *zip.Writer, name, content string) {
+func writeZipEntryForTest(t testing.TB, zw *zip.Writer, name, content string) {
 	t.Helper()
 	f, err := zw.Create(name)
 	if err != nil {
@@ -27,7 +27,7 @@ func writeZipEntryForTest(t *testing.T, zw *zip.Writer, name, content string) {
 }
 
 // closeZipWriterForTest 关闭 zip 写入器。
-func closeZipWriterForTest(t *testing.T, zw *zip.Writer) {
+func closeZipWriterForTest(t testing.TB, zw *zip.Writer) {
 	t.Helper()
 	if err := zw.Close(); err != nil {
 		t.Fatalf("close zip: %v", err)
@@ -282,7 +282,7 @@ func TestParseKnowledgeFileDocxTextAggregationIsJSONSafe(t *testing.T) {
 
 // TestParseDocxHeadingOutlineLvlPreferred 验证标题层级判定：
 // outlineLvl 优先于样式名中的 "Heading N"；非 heading 命名样式仅凭
-// outlineLvl 也按标题处理（对齐 _get_label_and_level）。
+// outlineLvl 也按标题处理。
 func TestParseDocxHeadingOutlineLvlPreferred(t *testing.T) {
 	body := `<w:p><w:pPr><w:pStyle w:val="CustomHead"/></w:pPr><w:r><w:t>第一部分</w:t></w:r></w:p>` +
 		`<w:p><w:pPr><w:pStyle w:val="ChapterLook"/></w:pPr><w:r><w:t>背景说明</w:t></w:r></w:p>`
@@ -310,8 +310,7 @@ func TestParseDocxHeadingOutlineLvlPreferred(t *testing.T) {
 	}
 }
 
-// TestParseDocxTitleStyleLabel 验证 Title 样式产出 label=title 且挂 body 顶层
-// （对齐 msword_backend 的 Title 分支）。
+// TestParseDocxTitleStyleLabel 验证 Title 样式的标题位于正文顶层。
 func TestParseDocxTitleStyleLabel(t *testing.T) {
 	body := `<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t>平台手册</w:t></w:r></w:p>`
 	data := mustZipDocx(t, buildStructuredDocxXML(body))
@@ -334,7 +333,7 @@ func TestParseDocxTitleStyleLabel(t *testing.T) {
 
 // TestParseDocxListNestingAndNumIdSwitch 验证列表结构：同 numId 的 ilvl 嵌套
 // 子分组挂上一级列表项；numId 切换新建分组挂 body；有序 marker 组内自增、
-// 无序（bullet）marker 为空（对齐 _manage_list_structure 简化语义）。
+// 无序（bullet）marker 为空。
 func TestParseDocxListNestingAndNumIdSwitch(t *testing.T) {
 	body := `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>第一项</w:t></w:r></w:p>` +
 		`<w:p><w:pPr><w:numPr><w:ilvl w:val="1"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>子项</w:t></w:r></w:p>` +
@@ -409,7 +408,7 @@ func TestParseDocxListNestingAndNumIdSwitch(t *testing.T) {
 
 // TestParseDocxTableSpansAndMerge 验证表格合并单元格：gridSpan 映射 ColSpan；
 // vMerge restart 开启合并、无 val 的 vMerge（continue）扩展锚单元格的
-// EndRowOffsetIdx 与 RowSpan（对齐 _handle_tables）。
+// EndRowOffsetIdx 与 RowSpan。
 func TestParseDocxTableSpansAndMerge(t *testing.T) {
 	body := `<w:tbl>` +
 		`<w:tblGrid><w:gridCol/><w:gridCol/><w:gridCol/></w:tblGrid>` +
@@ -474,7 +473,7 @@ func TestParseDocxTableSpansAndMerge(t *testing.T) {
 }
 
 // TestParseDocxTableGridBefore 验证 w:gridBefore 行首列偏移：单元格从偏移列
-// 开始铺设（对齐 _handle_tables 的 grid_cols_before 处理）。
+// 开始铺设。
 func TestParseDocxTableGridBefore(t *testing.T) {
 	body := `<w:tbl>` +
 		`<w:tblGrid><w:gridCol/><w:gridCol/></w:tblGrid>` +
@@ -657,7 +656,7 @@ func TestConvertOMMLMatrixDelimiterAndUnknownFallback(t *testing.T) {
 }
 
 // TestParseDocxSdtContentWalked 验证 w:sdt 内容控件递归：sdtContent 内段落
-// 照常解析（对齐 _walk_linear 的 sdt 分支）。
+// 照常解析。
 func TestParseDocxSdtContentWalked(t *testing.T) {
 	body := `<w:sdt><w:sdtPr><w:id w:val="1"/></w:sdtPr>` +
 		`<w:sdtContent><w:p><w:r><w:t>目录条目一</w:t></w:r></w:p></w:sdtContent></w:sdt>` +
@@ -693,10 +692,7 @@ func TestParseDocxEmptyBodyReturnsEmptyDoc(t *testing.T) {
 	}
 }
 
-// TestParseDocxUnstyledHeadingFallback 验证无样式标题 fallback（超出 Docling
-// msword 后端的增强）：全文档无 heading/title 样式时，手工加粗短段改标
-// section_header（TextLevel=1）并线性挂接（后续标题挂前一标题下）；冒号结尾
-// 加粗段、加粗列表项、显式 w:b val="0" 段与仅 w:bCs 段不误判；正文文本不变。
+// TestParseDocxUnstyledHeadingFallback 验证无标题样式时，只将符合条件的加粗短段落识别为标题。
 func TestParseDocxUnstyledHeadingFallback(t *testing.T) {
 	body := `<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>第一章 总则</w:t></w:r></w:p>` +
 		`<w:p><w:r><w:t>本规范适用于平台全部产品线的研发与运维团队，请各团队仔细阅读并严格遵照执行，如有疑问请联系平台组。</w:t></w:r></w:p>` +
@@ -998,7 +994,7 @@ func TestParseDocxInlineFormattingAndHyperlink(t *testing.T) {
 }
 
 // TestParseDocxPictureAnchorOrderAndMetadata 验证图片按文档锚点顺序进入 body，
-// 并补齐 Docling ImageRef 要求的 MIME、DPI 与像素尺寸。
+// 并保留图片的 MIME、DPI 和像素尺寸。
 func TestParseDocxPictureAnchorOrderAndMetadata(t *testing.T) {
 	body := `<w:p><w:r><w:t>图前</w:t></w:r></w:p>` +
 		`<w:p><w:drawing><a:blip r:embed="rId1"/></w:drawing></w:p>` +
@@ -1118,4 +1114,50 @@ func TestParseDocxChartReference(t *testing.T) {
 		{"类别", "销量"}, {"1月", "12"}, {"2月", "18"},
 	})
 	checkLayoutRoundTrip(t, "docx-chart-formula", doc)
+}
+
+func TestWordParagraphStylePriority(t *testing.T) {
+	w := docxWalker{styles: map[string]wordStyleDef{
+		"Heading2":      {name: "Heading 3", hasOutline: true, outlineLvl: 0},
+		"CustomHeading": {basedOn: "Base"},
+		"Base":          {name: "Heading 4"},
+		"Title":         {hasOutline: true, outlineLvl: 1},
+		"Snippet":       {basedOn: "Code", hasOutline: true, outlineLvl: 2},
+		"Loop":          {basedOn: "Loop"},
+	}}
+	for _, tc := range []struct {
+		id    string
+		kind  wordStyleKind
+		level int64
+	}{
+		{"Heading2", wordStyleHeading, 1},
+		{"CustomHeading", wordStyleHeading, 4},
+		{"Heading", wordStyleHeading, 1},
+		{"Title", wordStyleTitle, 0},
+		{"Snippet", wordStyleCode, 0},
+		{"Loop", wordStyleText, 0},
+	} {
+		kind, level := w.classifyParagraphStyle(tc.id)
+		if kind != tc.kind || level != tc.level {
+			t.Errorf("%s: got (%d, %d), want (%d, %d)", tc.id, kind, level, tc.kind, tc.level)
+		}
+	}
+}
+
+func TestWordParagraphNestedObjectsAndMoves(t *testing.T) {
+	raw := []byte(`<p><r><t>正文</t></r><txbxContent><p>
+		<moveFrom><r><delText>旧</delText></r></moveFrom>
+		<moveTo><r><t>新</t></r></moveTo>
+		<textpath string="艺术字"/>
+	</p></txbxContent></p>`)
+	info, err := parseWordParagraph(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.text != "正文" || len(extractWordTextBoxes(raw)) != 1 || len(info.officeObjects) != 1 || info.officeObjects[0].text != "艺术字" {
+		t.Fatalf("文本框内容或对象错误: %+v", info)
+	}
+	if len(info.revisions) != 2 || info.revisions[0].Text != "旧" || info.revisions[1].Text != "新" {
+		t.Fatalf("文本框内的移动修订错误: %+v", info.revisions)
+	}
 }

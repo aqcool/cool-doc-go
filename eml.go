@@ -1,4 +1,3 @@
-// EML 的邮件头和 MIME 正文按原文顺序写入布局。
 package cooldoc
 
 import (

@@ -2,7 +2,6 @@ package cooldoc
 
 import (
 	"bytes"
-	"errors"
 	"math"
 	"os"
 	"strings"
@@ -12,10 +11,7 @@ import (
 )
 
 func TestDocumentFileLimits(t *testing.T) {
-	for ext, f := range inputFormats {
-		if f.kind == "pdf" {
-			continue
-		}
+	for ext := range inputFormats {
 		if _, err := ParseByExtWithOptions("sample"+ext, []byte("ab"), ParseOptions{MaxFileBytes: 1}); err == nil || !strings.Contains(err.Error(), "超过 1 字节") {
 			t.Errorf("%s did not reject oversized input before parsing: %v", ext, err)
 		}
@@ -23,21 +19,12 @@ func TestDocumentFileLimits(t *testing.T) {
 	if _, err := ParseByExtWithOptions("winmail.dat", []byte("ab"), ParseOptions{MaxFileBytes: 1}); err == nil || !strings.Contains(err.Error(), "TNEF") {
 		t.Fatal(err)
 	}
-	for _, opts := range []ParseOptions{{MaxFileBytes: -1}, {MaxDecodedBytes: -1}, {MaxPartBytes: -1}} {
+	for _, opts := range []ParseOptions{{MaxFileBytes: -1}, {MaxDecodedBytes: -1}, {MaxPartBytes: -1}, {MaxXLSXCells: -1}, {MaxCADPagePixels: -1}, {MaxImageBytes: -1}} {
 		if _, err := ParseByExtWithOptions("x.txt", []byte("a"), opts); err == nil {
 			t.Fatal("negative limit accepted")
 		}
 		if err := ParseBatch(t.Context(), nil, BatchOptions{ParseOptions: opts}, func(BatchResult) error { return nil }); err == nil {
 			t.Fatal("negative batch limit accepted")
-		}
-	}
-	for _, opts := range []ParseOptions{
-		{MaxFileBytes: 1},
-		{MaxFileBytes: 2, PDFLimits: PDFLimits{MaxFileBytes: 1}},
-		{MaxFileBytes: 1, PDFLimits: PDFLimits{MaxFileBytes: 2}},
-	} {
-		if _, err := ParseByExtWithOptions("a.pdf", []byte("ab"), opts); !errors.Is(err, ErrPDFResourceLimit) {
-			t.Errorf("expected PDF resource error, got %v", err)
 		}
 	}
 }
@@ -104,5 +91,40 @@ func TestBatchDocumentLimits(t *testing.T) {
 	err := ParseBatch(t.Context(), []BatchInput{in}, opts, func(r BatchResult) error { results = append(results, r); return nil })
 	if err != nil || len(results) != 2 || results[0].Err == nil || results[1].Err != nil || results[1].Document.Text() != "ok" {
 		t.Fatal(err, results)
+	}
+}
+
+func TestEmbeddedImageLimits(t *testing.T) {
+	const body = `<o:document xmlns:o="` + odOffice + `"><o:body><o:text><frame><image href="a.png"/></frame></o:text></o:body></o:document>`
+	for name, data := range map[string][]byte{
+		"a.odt":   mustZipEntriesForTest(t, map[string]string{"content.xml": body, "a.png": "ab"}),
+		"a.fodt":  []byte(strings.Replace(body, `<image href="a.png"/>`, `<image><binary-data>YWI=</binary-data></image>`, 1)),
+		"a.ipynb": []byte(`{"nbformat":4,"cells":[{"cell_type":"code","outputs":[{"data":{"image/png":"YWI="}}]}]}`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := ParseByExtWithOptions(name, data, ParseOptions{MaxImageBytes: 1}); err == nil {
+				t.Fatal("oversized image accepted")
+			}
+			doc, err := ParseByExtWithOptions(name, data, ParseOptions{MaxImageBytes: 2})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(doc.Blocks) != 1 || !strings.HasSuffix(doc.Blocks[0].URI, ",YWI=") {
+				t.Fatalf("image missing at exact limit: %+v", doc.Blocks)
+			}
+		})
+	}
+}
+
+func TestBatchSVGImageLimit(t *testing.T) {
+	in := BatchInput{Name: "images.zip", Data: batchZip(t, "a.svg", `<svg><text>plan</text></svg>`)}
+	opts := BatchOptions{ParseOptions: ParseOptions{MaxImageBytes: 1}}
+	var result BatchResult
+	err := ParseBatch(t.Context(), []BatchInput{in}, opts, func(r BatchResult) error { result = r; return nil })
+	if err != nil || result.Err != nil || result.Document == nil {
+		t.Fatal(err, result.Err)
+	}
+	if blocks := result.Document.Blocks; len(blocks) != 1 || blocks[0].Text != "plan" {
+		t.Fatalf("expected text only, got %+v", blocks)
 	}
 }

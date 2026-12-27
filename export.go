@@ -2,9 +2,11 @@ package cooldoc
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
+// ExportOptions 指定导出的内容层。Layers 为空时只导出正文。
 type ExportOptions struct{ Layers []ContentLayer }
 
 type renderHints struct {
@@ -12,6 +14,7 @@ type renderHints struct {
 	sheets bool
 	styles map[string]blockStyle
 }
+
 type blockStyle struct {
 	listGroup    int
 	layer        ContentLayer
@@ -34,6 +37,7 @@ func (d *Document) setStyle(id string, s blockStyle) {
 	}
 	d.hints.styles[id] = s
 }
+
 func (d *Document) style(b Block) blockStyle {
 	var s blockStyle
 	if d.hints != nil {
@@ -51,17 +55,14 @@ func (d *Document) style(b Block) blockStyle {
 	}
 	return s
 }
+
 func (o ExportOptions) allows(layer ContentLayer) bool {
 	if len(o.Layers) == 0 {
 		return layer == LayerBody
 	}
-	for _, l := range o.Layers {
-		if layer == l {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(o.Layers, layer)
 }
+
 func (d *Document) isWorkbook() bool {
 	if d.hints != nil && d.hints.sheets {
 		return true
@@ -76,15 +77,21 @@ func (d *Document) isWorkbook() bool {
 	return false
 }
 
+// 有目标的说明随目标块一起输出，避免重复。
+func (b Block) isLinkedCaption() bool {
+	return b.Type == BlockCaption && b.TargetID != ""
+}
+
 func (d *Document) captions() map[string][]Block {
 	out := map[string][]Block{}
 	for _, b := range d.Blocks {
-		if b.Type == BlockCaption && b.TargetID != "" {
+		if b.isLinkedCaption() {
 			out[b.TargetID] = append(out[b.TargetID], b)
 		}
 	}
 	return out
 }
+
 func captionText(captions []Block) string {
 	var parts []string
 	for _, c := range captions {
@@ -93,10 +100,15 @@ func captionText(captions []Block) string {
 	return strings.Join(parts, "\n")
 }
 
+// ToMarkdown 将正文导出为 Markdown。
 func (d *Document) ToMarkdown() string { return ExportMarkdown(d) }
+
+// ToMarkdownWithOptions 将指定内容层导出为 Markdown。
 func (d *Document) ToMarkdownWithOptions(o ExportOptions) string {
 	return ExportMarkdownWithOptions(d, o)
 }
+
+// ExportMarkdown 将正文导出为 Markdown。
 func ExportMarkdown(doc *Document) string { return ExportMarkdownWithOptions(doc, ExportOptions{}) }
 
 func codeFence(text, lang string) string {
@@ -106,14 +118,16 @@ func codeFence(text, lang string) string {
 	}
 	return fence + lang + "\n" + text + "\n" + fence
 }
+
 func listLine(b Block, s blockStyle) string {
 	marker := s.marker
 	if marker == "" {
 		marker = "-"
 	}
-	return strings.Repeat("  ", max(0, min(max(1, b.Level)-1, 64))) + marker + " " + b.Text
+	return strings.Repeat("  ", min(max(1, b.Level)-1, 64)) + marker + " " + b.Text
 }
 
+// ExportMarkdownWithOptions 将指定内容层导出为 Markdown。
 func ExportMarkdownWithOptions(doc *Document, o ExportOptions) string {
 	if doc == nil {
 		return ""
@@ -136,7 +150,7 @@ func ExportMarkdownWithOptions(doc *Document, o ExportOptions) string {
 	lastList, lastGroup := 0, 0
 	for _, b := range doc.Blocks {
 		s := doc.style(b)
-		if !o.allows(s.layer) || (b.Type == BlockCaption && b.TargetID != "") {
+		if !o.allows(s.layer) || b.isLinkedCaption() {
 			continue
 		}
 		writeSheets(b.page())
@@ -195,11 +209,16 @@ func ExportMarkdownWithOptions(doc *Document, o ExportOptions) string {
 
 // tableMarkdown 不修改源表。合并区域即使没有独立文字也保留其占用的行列。
 func tableMarkdown(t *Table) string {
+	return tableMarkdownParts(t, 0)[0]
+}
+
+// maxRows 为 0 时导出完整表格。分块时按可见数据行计数，每段复用表头。
+func tableMarkdownParts(t *Table, maxRows int) []string {
 	if t == nil {
-		return ""
+		return []string{""}
 	}
 	if len(t.Rows) == 0 {
-		return t.HTML
+		return []string{t.HTML}
 	}
 	width := 0
 	for _, row := range t.Rows {
@@ -214,39 +233,68 @@ func tableMarkdown(t *Table) string {
 		}
 	}
 	for _, m := range t.Merges {
-		for i := m[0]; i >= 0 && i < len(keepRow) && i-m[0] < m[2]; i++ {
-			keepRow[i] = true
-		}
-		for j := m[1]; j >= 0 && j < width && j-m[1] < m[3]; j++ {
-			keepCol[j] = true
-		}
+		markSpan(keepRow, m[0], m[2])
+		markSpan(keepCol, m[1], m[3])
 	}
-	rows := make([][]string, 0, len(t.Rows))
-	cols := 0
-	for _, keep := range keepCol {
+	visible := 0
+	for _, keep := range keepRow {
 		if keep {
-			cols++
+			visible++
 		}
 	}
+	split := maxRows > 0 && visible-1 > maxRows
+	var columns []int
+	for col, keep := range keepCol {
+		if keep {
+			columns = append(columns, col)
+		}
+	}
+	// 复用一行缓冲，避免为删除空列后的表格再建一份二维数组。
+	var out strings.Builder
+	var parts []string
+	var header string
+	count := 0
+	cells := make([]string, len(columns))
 	for i, row := range t.Rows {
 		if !keepRow[i] {
 			continue
 		}
-		if cols == width && len(row) == width {
-			rows = append(rows, row)
-			continue
-		}
-		filtered := make([]string, 0, cols)
-		for j, keep := range keepCol {
-			if keep {
-				val := ""
-				if j < len(row) {
-					val = row[j]
-				}
-				filtered = append(filtered, val)
+		for j, col := range columns {
+			cells[j] = ""
+			if col < len(row) {
+				cells[j] = row[col]
 			}
 		}
-		rows = append(rows, filtered)
+		if count == 0 {
+			writeMarkdownRow(&out, cells)
+			if split {
+				header = out.String()
+			} else {
+				for j := range cells {
+					cells[j] = "---"
+				}
+				writeMarkdownRow(&out, cells)
+			}
+		} else {
+			if split && count > maxRows {
+				parts = append(parts, out.String())
+				out.Reset()
+				out.WriteString(header)
+				count = 1
+			}
+			writeMarkdownRow(&out, cells)
+		}
+		count++
 	}
-	return RenderMarkdownTable(normalizeTableSeparator(rows))
+	return append(parts, out.String())
+}
+
+// 按剩余长度裁剪，避免外部传入的跨度与起点相加溢出。
+func markSpan(keep []bool, start, count int) {
+	if start < 0 || start >= len(keep) {
+		return
+	}
+	for i := range min(count, len(keep)-start) {
+		keep[start+i] = true
+	}
 }

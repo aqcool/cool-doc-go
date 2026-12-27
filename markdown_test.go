@@ -181,14 +181,15 @@ func TestParseMarkdownContentItems_ListAndQuoteInSection(t *testing.T) {
 // TestParseMarkdownContentItems_HtmlBlockDelegated 验证原始 HTML 块委托给
 // HTML 后端解析，保留其文本、链接和格式语义。
 func TestParseMarkdownContentItems_HtmlBlockDelegated(t *testing.T) {
-	md := "# 标题\n\n<div class=\"x\">raw html content</div>\n\n正文段落。"
+	md := "# 标题\n\n<div class=\"x\">raw html content<table><tr><td>cell</td></tr></table></div>\n\n正文段落。"
 	doc, err := ParseMarkdown([]byte(md))
 	if err != nil {
 		t.Fatalf("parse markdown: %v", err)
 	}
 	items := ToContentList(doc, SourceGolight)
 	text := strings.TrimSpace(doc.Text())
-	if !strings.Contains(text, "raw html content") {
+	if len(doc.Blocks) != 4 || doc.Blocks[2].Type != BlockTable || doc.Blocks[2].Table.Rows[0][0] != "cell" ||
+		!strings.Contains(text, "raw html content") || doc.Blocks[3].Text != "正文段落。" {
 		t.Fatalf("delegated html block missing: %q items=%+v", text, items)
 	}
 }
@@ -307,5 +308,19 @@ func TestParseMarkdownContentItems_EscapedPipeInTable(t *testing.T) {
 	// 数据行必须仍为 2 列：| a\|b | 逻辑或 |
 	if !strings.Contains(tableItem.TableBody, "| a\\|b | 逻辑或 |") {
 		t.Fatalf("table column layout broken: %q", tableItem.TableBody)
+	}
+}
+
+func TestMarkdownMixedImageParagraph(t *testing.T) {
+	doc, err := buildMarkdown([]byte("**说明** ![图示](demo.png) [详情](guide.md)"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Pictures) != 1 || len(doc.Texts) != 2 {
+		t.Fatalf("pictures=%d texts=%d", len(doc.Pictures), len(doc.Texts))
+	}
+	paragraph := doc.Texts[1]
+	if paragraph.Text != "说明 图示 详情" || paragraph.Hyperlink != "guide.md" || paragraph.Formatting == nil || !paragraph.Formatting.Bold {
+		t.Fatalf("图文段落丢失正文或格式: %+v", paragraph)
 	}
 }

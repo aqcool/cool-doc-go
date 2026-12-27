@@ -11,8 +11,8 @@ import (
 	"github.com/aqcool/cool-doc-go/internal/email/vobj"
 )
 
-var mboxFrom = regexp.MustCompile("(?m)^From \\S+[ \\t]+(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[ \\t]+[A-Za-z]{3}[ \\t]+[0-9]{1,2}[ \\t]+[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?[^\\r\\n]*\\r?\\n")
-var mboxQuoted = regexp.MustCompile("(?m)^>(>*From )")
+var mboxFrom = regexp.MustCompile(`(?m)^From \S+[ \t]+(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[ \t]+[A-Za-z]{3}[ \t]+[0-9]{1,2}[ \t]+[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?[^\r\n]*\r?\n`)
+var mboxQuoted = regexp.MustCompile(`(?m)^>(>*From )`)
 
 // ParseMBOX 按信封行切分 mboxrd 邮箱，复用 EML 的正文选择和附件处理。
 func ParseMBOX(data []byte) (*Document, error) { return parseDefault("mbox", data) }

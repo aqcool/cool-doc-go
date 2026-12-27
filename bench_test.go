@@ -1,6 +1,6 @@
 // bench_test.go 多格式真实样本批量评测（TASK-112 评测基准）：
-// 对 eval-samples 样本库（pdf/md/docx/xlsx）批量执行 cooldoc 解析，
-// 产出逐文档与汇总指标（解析成功率/乱码率分布/label 分布/表格产出/耗时），
+// 对 eval-samples 样本库（md/docx/xlsx）批量执行 cooldoc 解析，
+// 产出逐文档与汇总指标（解析成功率/label 分布/表格产出/耗时），
 // 用于质量优化前后对比解析效果的量化验证。
 //
 // 运行方式（样本库不进 git，位于 .temp/eval-samples/）：
@@ -41,7 +41,6 @@ type benchDocStats struct {
 	FormulaCells       int            `json:"formula_cells,omitempty"`        // FormulaCells 是保留原始公式的表格单元格数。
 	Pages              int            `json:"pages"`                          // Pages 是页面数。
 	Labels             map[string]int `json:"labels,omitempty"`               // Labels 是文本标签计数。
-	Garbage            float64        `json:"garbage,omitempty"`              // Garbage 是全文乱码率。
 	TableRows          int64          `json:"table_rows,omitempty"`           // TableRows 是最大表格行数。
 	TableCols          int64          `json:"table_cols,omitempty"`           // TableCols 是最大表格列数。
 	TableCells         int            `json:"table_cells,omitempty"`          // TableCells 是全部显式表格单元格数。
@@ -112,7 +111,7 @@ func TestBenchmarkSamples(t *testing.T) {
 	if root == "" {
 		t.Skip("DOCPARSE_EVAL_SAMPLE_DIR 未设置，跳过批量评测（默认不依赖本地样本库）")
 	}
-	formats := []string{"pdf", "md", "docx", "xlsx"}
+	formats := []string{"md", "docx", "xlsx"}
 	var all []benchDocStats
 	for _, format := range formats {
 		dir := filepath.Join(root, format)
@@ -141,9 +140,6 @@ func TestBenchmarkSamples(t *testing.T) {
 				continue
 			}
 			collectBenchDocumentStats(&stats, doc)
-			if format == "pdf" {
-				stats.Garbage = textGarbageRatio(doc.Text())
-			}
 			all = append(all, stats)
 		}
 	}

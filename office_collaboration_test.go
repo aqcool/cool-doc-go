@@ -174,7 +174,7 @@ func TestParseXLSXThreadedComments(t *testing.T) {
 }
 
 // TestParsePPTXModernCommentReplies 验证 PowerPoint 现代批注的 author part、
-// replyLst、状态和坐标关联，无需 LibreOffice 或 Python。
+// replyLst、状态和坐标关联，使用内存中的测试数据。
 func TestParsePPTXModernCommentReplies(t *testing.T) {
 	data := mustZipEntriesForTest(t, map[string]string{
 		"ppt/presentation.xml": `<p:presentation ` + pptxTestXMLNS + `><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst><p:sldSz cx="1000" cy="800"/></p:presentation>`,
@@ -241,4 +241,21 @@ func TestParsePPTXModernCommentReplies(t *testing.T) {
 		t.Fatalf("pptx body thread reference = %+v", body.Comments)
 	}
 	validateOfficeCollaborationDocumentForTest(t, "collaboration.pptx", doc)
+}
+
+func TestCommentRoots(t *testing.T) {
+	parents := map[string]string{
+		"a": "", "b": "a", "c": "b", "d": "b",
+		"x": "y", "y": "x", "z": "x",
+		"orphan": "missing", "reply": "orphan",
+	}
+	roots := commentRoots(parents)
+	for id, want := range map[string]string{
+		"a": "a", "b": "a", "c": "a", "d": "a",
+		"x": "x", "y": "y", "z": "z", "orphan": "orphan", "reply": "reply",
+	} {
+		if got := roots[id]; got != want {
+			t.Errorf("root of %s = %q, want %q", id, got, want)
+		}
+	}
 }

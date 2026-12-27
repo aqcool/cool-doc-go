@@ -54,8 +54,7 @@ func TestParseAsciiDoc_HeadingTreeAndSectionPath(t *testing.T) {
 			t.Fatalf("item %q text level = %d, want %d", want.text, items[i].TextLevel, want.lv)
 		}
 	}
-	// 详细树：= → title；== → section_header level 1 且父为 title（对齐 Docling
-	// 的 parents[level-1] 挂接）；=== → level 2 且父为 == 标题
+	// 每级标题挂在上一级标题下。
 	if doc.Texts[0].Label != LabelTitle {
 		t.Fatalf("= label = %s, want title", doc.Texts[0].Label)
 	}
@@ -71,7 +70,7 @@ func TestParseAsciiDoc_HeadingTreeAndSectionPath(t *testing.T) {
 }
 
 // TestParseAsciiDoc_ListNesting 验证缩进驱动的列表嵌套与编号 marker：
-// 嵌套子分组挂在上一层列表分组下（对齐 Docling asciidoc 后端的分组链），
+// 嵌套列表挂在外层列表下，
 // 编号型 marker 保留、符号 marker 不保留。
 func TestParseAsciiDoc_ListNesting(t *testing.T) {
 	src := `== 操作步骤
@@ -120,8 +119,7 @@ func TestParseAsciiDoc_ListNesting(t *testing.T) {
 			listGroups = append(listGroups, i)
 		}
 	}
-	// Docling 行为：列表类型切换（* → 1.）且缩进不变时不新开分组，
-	// 编号项直接并入回退后的外层分组，共 2 个分组
+	// 仅切换列表符号而缩进不变时，仍然属于原分组。
 	if len(listGroups) != 2 {
 		t.Fatalf("list groups = %d, want 2 (外层*组、嵌套*组)", len(listGroups))
 	}
@@ -305,8 +303,7 @@ func TestParseAsciiDoc_EmptyInput(t *testing.T) {
 	}
 }
 
-// TestParseAsciiDoc_BomStripped 验证 UTF-8 BOM 被剥离：BOM 保留时
-// "= 标题" 不再被识别为文档标题（对齐 Docling 的 utf-8-sig 解码行为）。
+// TestParseAsciiDoc_BomStripped 验证 UTF-8 BOM 不影响首行标题识别。
 func TestParseAsciiDoc_BomStripped(t *testing.T) {
 	doc, err := ParseAsciiDoc([]byte("\uFEFF= 标题\n\n正文。\n"))
 	if err != nil {

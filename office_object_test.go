@@ -122,7 +122,8 @@ func TestParseXLSXDrawingAndOLEObjects(t *testing.T) {
 	if objects[1].record.relationship != "rIdDm" || officeObjectClassName(objects[1].record.kind) != "smartart" {
 		t.Fatalf("smartart wrong: %+v", objects[1])
 	}
-	ole := parseXLSXOLEObjects([]byte(`<worksheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><oleObjects><oleObject r:id="rIdOle" progId="AcroExch.Document" shapeId="1025"/></oleObjects></worksheet>`))
+	info := (&xlsxSheet{}).scanSheet(strings.NewReader(`<worksheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><oleObjects><oleObject r:id="rIdOle" progId="AcroExch.Document" shapeId="1025"/></oleObjects></worksheet>`))
+	ole := info.objects
 	if len(ole) != 1 || ole[0].program != "AcroExch.Document" || ole[0].relationship != "rIdOle" {
 		t.Fatalf("ole objects wrong: %+v", ole)
 	}

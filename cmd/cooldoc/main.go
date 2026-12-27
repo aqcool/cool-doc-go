@@ -1,12 +1,11 @@
 // cooldoc CLI：把文档解析为 outline / markdown / content-list / Document JSON
-// 四种形态。设计为通用原语——只做"转换"，查询交给 jq 等通用工具；配合
-// --ocr 可选启用大模型 OCR（OpenAI 兼容协议，凭据从环境变量读取）。
+// 四种形态。
 //
 // 用法：
 //
 //	cooldoc parse <file|-> [--format outline|md|content-list|json]
 //	                   [--section 前缀] [--sheet 名] [--layers body,furniture]
-//	                   [--out 文件] [--ocr] [--name stdin文件名]
+//	                   [--out 文件] [--name stdin文件名]
 //	cooldoc batch <files...> [-j N] [--format json|md] [--out new.jsonl]
 //	cooldoc formats
 package main
@@ -22,7 +21,6 @@ import (
 
 	"github.com/aqcool/cool-doc-go"
 	"github.com/aqcool/cool-doc-go/cli"
-	"github.com/aqcool/cool-doc-go/llmocr"
 )
 
 func main() {
@@ -57,27 +55,26 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 // parseFlags 收集 parse 子命令的参数。
 type parseFlags struct {
-	options    cooldoc.ParseOptions
-	format     string
-	section    string
-	sheet      string
-	layers     string
-	out        string
-	name       string
-	ocr        bool
-	ocrModel   string
-	ocrBaseURL string
-	maxPages   int
+	options cooldoc.ParseOptions
+	format  string
+	section string
+	sheet   string
+	layers  string
+	out     string
+	name    string
 }
 
 func documentSizeFlags(fs *flag.FlagSet, opts *cooldoc.ParseOptions) {
 	fs.Int64Var(&opts.MaxFileBytes, "max-file-bytes", 0, "单个文档的原始字节上限，0 使用格式默认值")
 	fs.Int64Var(&opts.MaxDecodedBytes, "max-decoded-bytes", 0, "文档内部累计解码字节上限，0 使用格式默认值")
+	fs.Int64Var(&opts.MaxCADPagePixels, "max-cad-page-pixels", 0, "CAD 单页画布像素上限，0 为 4 亿")
+	fs.Int64Var(&opts.MaxImageBytes, "max-image-bytes", 0, "单张内嵌图片原始字节上限，0 为 8 MiB")
+	fs.Int64Var(&opts.MaxXLSXCells, "max-xlsx-cells", 0, "XLSX 工作簿展开单元格总数上限，0 为 400 万")
 	fs.Int64Var(&opts.MaxPartBytes, "max-part-bytes", 0, "文档内部单个部件字节上限，0 使用格式默认值")
 }
 
 func invalidSizes(opts cooldoc.ParseOptions) bool {
-	return opts.MaxFileBytes < 0 || opts.MaxDecodedBytes < 0 || opts.MaxPartBytes < 0
+	return min(opts.MaxFileBytes, opts.MaxDecodedBytes, opts.MaxPartBytes, opts.MaxXLSXCells, opts.MaxImageBytes, opts.MaxCADPagePixels) < 0
 }
 
 // runParse 执行解析与格式化输出。
@@ -92,11 +89,7 @@ func runParse(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&opts.layers, "layers", "body", "markdown 内容层,逗号分隔: body,furniture,notes,invisible,background")
 	fs.StringVar(&opts.out, "out", "", "输出到文件(默认 stdout)")
 	fs.StringVar(&opts.name, "name", "", "从 stdin 读取时的文件名(决定解析器)")
-	fs.BoolVar(&opts.ocr, "ocr", false, "启用大模型 OCR/结构化视觉(OpenAI 兼容 env)")
-	fs.StringVar(&opts.ocrModel, "ocr-model", "", "OCR 模型名(默认 gpt-4o,env COOLDOC_OCR_MODEL)")
-	fs.StringVar(&opts.ocrBaseURL, "ocr-base-url", "", "OCR API 地址(默认 env OPENAI_BASE_URL)")
-	fs.IntVar(&opts.maxPages, "ocr-max-pages", 0, "OCR/视觉最大页数预算(0=不限)")
-	flagArgs, positional := splitArgs(args, map[string]bool{"--ocr": true})
+	flagArgs, positional := splitArgs(args)
 	if err := fs.Parse(flagArgs); err != nil {
 		return 2
 	}
@@ -122,18 +115,7 @@ func parseAndWrite(source string, opts *parseFlags, stdout, stderr io.Writer) er
 	if err != nil {
 		return err
 	}
-	parseOpts := opts.options
-	if opts.ocr {
-		cfg := llmocr.OpenAIConfig{Model: opts.ocrModel, BaseURL: opts.ocrBaseURL}
-		client, err := llmocr.NewOpenAIClient(cfg)
-		if err != nil {
-			return err
-		}
-		budget := llmocr.Options{MaxPages: opts.maxPages}
-		parseOpts.OCRHook = llmocr.NewOCRHook(client, budget)
-		parseOpts.PDFVisualHook = llmocr.NewPDFVisualHook(client, budget)
-	}
-	doc, err := cooldoc.ParseByExtWithOptions(name, data, parseOpts)
+	doc, err := cooldoc.ParseByExtWithOptions(name, data, opts.options)
 	if err != nil {
 		return err
 	}
@@ -238,25 +220,26 @@ func printUsage(w io.Writer) {
       --layers body,furniture                 markdown 内容层
       --out 文件                              写文件(默认 stdout)
       --name 文件名                           stdin 模式的文件名
-      --ocr                                   启用大模型 OCR(OPENAI_API_KEY 等 env)
-      --ocr-model 名 / --ocr-base-url / --ocr-max-pages N
   cooldoc batch <文件...> [-j 并行数] [--format json|md] [--out 新文件]
       支持 ZIP、TAR、GZIP、TGZ 和 TAR.GZ，按输入顺序输出 JSONL
       --max-input-bytes N   --max-member-bytes N   --max-archive-bytes N
       分别限制顶层输入、单个成员和累计展开字节数，0 使用默认值
   parse 和 batch 均支持以下单文档限制，0 沿用格式默认值
       --max-file-bytes N   --max-decoded-bytes N   --max-part-bytes N
+      --max-cad-page-pixels N  CAD 单页画布像素数，默认 4 亿
+      --max-image-bytes N      单张内嵌图片原始字节数，默认 8 MiB
+      --max-xlsx-cells N       XLSX 工作簿展开单元格总数，默认 400 万
   cooldoc formats                             列出支持的单文档格式
 
 示例:
-  cooldoc parse report.pdf --format outline
+  cooldoc parse report.docx --format outline
   cooldoc parse report.xlsx --format json --out doc.json && jq '.blocks' doc.json
-  cooldoc parse book.pdf --format md --section 第四章
+  cooldoc parse book.epub --format md --section 第四章
 `)
 }
 
 // flag 包遇到首个位置参数即停止,先重排:flag 在前、位置参数在后。
-func splitArgs(args []string, boolFlags map[string]bool) (flagArgs, positional []string) {
+func splitArgs(args []string) (flagArgs, positional []string) {
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
@@ -265,8 +248,7 @@ func splitArgs(args []string, boolFlags map[string]bool) (flagArgs, positional [
 		}
 		if strings.HasPrefix(arg, "-") && arg != "-" {
 			flagArgs = append(flagArgs, arg)
-			name := strings.SplitN(strings.TrimLeft(arg, "-"), "=", 2)[0]
-			if !boolFlags["--"+name] && !strings.Contains(arg, "=") && i+1 < len(args) {
+			if !strings.Contains(arg, "=") && i+1 < len(args) {
 				i++
 				flagArgs = append(flagArgs, args[i])
 			}

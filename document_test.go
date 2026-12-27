@@ -67,7 +67,7 @@ func TestDocumentReadBack(t *testing.T) {
 
 func TestDocumentRejectsInvalidLayouts(t *testing.T) {
 	for _, input := range []string{
-		`{}`, `{"blocks":null}`, `{"schema_name":"DoclingDocument","blocks":[]}`,
+		`{}`, `{"blocks":null}`, `{"schema_name":"OtherDocument","blocks":[]}`,
 		`{"blocks":[{"id":"a","type":"text","$ref":"#/texts/0"}]}`,
 		`{"blocks":[{"id":"a","type":"text"},{"id":"a","type":"text"}]}`,
 		`{"blocks":[{"id":"a","type":"unknown"}]}`,
@@ -109,7 +109,7 @@ func TestDocumentHTMLSectionReferences(t *testing.T) {
 }
 
 func TestDocumentCoordinatesAndCaptionPage(t *testing.T) {
-	s := newLayout("pdf")
+	s := newLayout("coords")
 	s.AddPage(2, 200, 100)
 	r := s.AddPicture(&ImageRef{URI: "asset.png"}, []sourcePosition{{PageNo: 2, BBox: &SourceBox{L: 20, T: 80, R: 180, B: 10, CoordOrigin: CoordOriginBottomLeft}}}, nil)
 	c := s.AddText(LabelCaption, "示意图", nil, &r)

@@ -1,13 +1,3 @@
-// asciidoc.go 用逐行状态机把 AsciiDoc 文本解析为 Document，
-// 是 cooldoc 通用组件的 AsciiDoc 后端。
-// 标题/列表/表格/字面块/图片/注释/段落语义复刻 Docling 的 asciidoc_backend.py
-// （Docling 同样不依赖第三方 asciidoc 解析库，为纯逐行状态机）；
-// 按任务约定补充/偏离的点（均已在对应位置注释说明）：
-//   - `[source,lang]` + `----` 围栏块产出 code 元素（Docling 未处理，任务要求补齐）；
-//   - 表格 cell 装饰中的 `h` 标记映射 column_header=true，且装饰剥离扩展到
-//     每个 "|" 之前（Docling 仅剥行首/空白后装饰、剥后即弃，任务要求保留表头语义）；
-//   - 标题作为后续内容的父节点（层级父栈模式），使 content_list 携带章节路径；
-//     prov 全空不生成。
 package cooldoc
 
 import (
@@ -15,7 +5,7 @@ import (
 	"strings"
 )
 
-// asciidoc 正则集合（逐条对齐 asciidoc_backend.py 的行级判定模式）。
+// AsciiDoc 行首标记。
 var (
 	// asciidocTitleRe 文档标题行：单个 "=" 后接空格。
 	asciidocTitleRe = regexp.MustCompile(`^= `)
@@ -36,8 +26,7 @@ var (
 )
 
 // asciidocParser AsciiDoc 逐行解析状态。
-// parents/indents 为层级父栈（0 层为 title，1 起 section 标题与列表分组交错共用，
-// 对齐 Docling parents 字典语义）；hasParent/hasIndent 表达对应槽位是否有效。
+// parents 和 indents 共用层级索引，标题和列表可交替嵌套。
 type asciidocParser struct {
 	doc              *layoutBuilder
 	parents          [10]nodeRef // 层级父栈
@@ -67,8 +56,7 @@ type asciiDocBlock struct {
 	codeLang string
 }
 
-// ParseAsciiDoc 解析 AsciiDoc 为 Document（复刻 Docling asciidoc_backend）。
-// 逐行状态机天然容错，畸形输入不报错；空输入返回元素为空的文档。
+// ParseAsciiDoc 按行解析章节、列表、表格、代码块和图片引用。
 func ParseAsciiDoc(data []byte) (*Document, error) { return finishLayout(buildAsciiDoc(data)) }
 
 func buildAsciiDoc(data []byte) (*layoutBuilder, error) {
@@ -80,9 +68,7 @@ func buildAsciiDoc(data []byte) (*layoutBuilder, error) {
 	return doc, nil
 }
 
-// iterAsciiDocBlocks 把行序列切分为解析块：`....` 界定的字面块、
-// [source,lang] + ---- 界定的源码块、其余逐行透传（字面块切分对齐 Docling
-// _iter_blocks，源码块为按任务约定补充）。
+// iterAsciiDocBlocks 先收集字面块和带语言标记的源码块，其余按行解析。
 func iterAsciiDocBlocks(lines []string) []asciiDocBlock {
 	blocks := make([]asciiDocBlock, 0, len(lines))
 	inLiteral := false
@@ -123,17 +109,14 @@ func iterAsciiDocBlocks(lines []string) []asciiDocBlock {
 		}
 		blocks = append(blocks, asciiDocBlock{line: line})
 	}
-	// 未闭合的字面块按 Docling 行为整块产出
+	// 未闭合的字面块保留到文件末尾。
 	if inLiteral {
 		blocks = append(blocks, asciiDocBlock{literal: strings.Join(literal, "\n")})
 	}
 	return blocks
 }
 
-// parse 主状态机：按块顺序分派标题/列表/表格/图片/注释/段落处理，
-// 收尾冲刷残留段落与未闭合表格（对齐 Docling _parse）。
-// 注意：标题分支不冲刷段落累积（对齐 Docling 行为，标题前段落与标题后
-// 段落在下一个空行处合并产出）。
+// parse 按原文顺序处理块，标题前后未用空行隔开的文本合并为一段。
 func (p *asciidocParser) parse(blocks []asciiDocBlock) {
 	for _, block := range blocks {
 		if block.literal != "" || block.code != "" {
@@ -143,7 +126,7 @@ func (p *asciidocParser) parse(blocks []asciiDocBlock) {
 			p.flushCaption()
 			parent := p.currentParent()
 			if p.inList && p.lastListItem != nil {
-				// "+" 续行后的块挂上一列表项（对齐 Docling 列表续挂语义）
+				// “+” 续行后的块挂到上一列表项。
 				parent = p.lastListItem
 			}
 			if block.literal != "" {
@@ -221,7 +204,7 @@ func (p *asciidocParser) parse(blocks []asciiDocBlock) {
 			p.captionData = append(p.captionData, line[1:])
 
 		case stripped != "" && len(p.captionData) > 0:
-			// 块标题续行（多行 caption，对齐 Docling 的累积语义）
+			// 多行块标题合并为一条说明。
 			p.captionData = append(p.captionData, stripped)
 
 		case stripped == "" && len(p.textData) > 0:
@@ -238,9 +221,7 @@ func (p *asciidocParser) parse(blocks []asciiDocBlock) {
 	}
 }
 
-// handleListItem 处理列表项：缩进驱动列表分组进入/嵌套/回退，产出 list_item；
-// 编号型 marker（如 "1."）保留为列表项标记，符号/字母 marker 不保留
-// （对齐 Docling 的 isdigit 判定）。
+// handleListItem 根据缩进调整列表层级，只保留数字编号。
 func (p *asciidocParser) handleListItem(line string) {
 	m := asciidocListItemRe.FindStringSubmatch(line)
 	marker := m[2]
@@ -260,7 +241,7 @@ func (p *asciidocParser) handleListItem(line string) {
 		p.flushCaptionAt(p.parentAt(level))
 		p.openListGroup(level, indent)
 	case p.hasIndent[level] && indent > p.indents[level]:
-		// 缩进加深：建嵌套分组挂上一层（对齐 Docling 缩进驱动嵌套）
+		// 缩进增加时在上一层下创建子列表。
 		p.openListGroup(level, indent)
 	case p.hasIndent[level] && indent < p.indents[level]:
 		// 缩进回落：逐层弹出更深分组直到缩进不小于该层基准
@@ -284,8 +265,7 @@ func (p *asciidocParser) handleListItem(line string) {
 	p.listContinuation = false
 }
 
-// openListGroup 在 level+1 层新建列表分组挂 parents[level]，并记录该层缩进基准
-// （对齐 Docling 列表分组的层级挂接与 indents 记录）。
+// openListGroup 在下一层创建分组并记录缩进。
 func (p *asciidocParser) openListGroup(level, indent int) {
 	if level+1 >= len(p.parents) {
 		return
@@ -297,9 +277,7 @@ func (p *asciidocParser) openListGroup(level, indent int) {
 	p.hasIndent[level+1] = true
 }
 
-// closeListIfNeeded 在处理新块前决定列表去留：列表项、空行、续行标记、
-// 或带续行标记的字面块/图片保持列表打开，其余内容关闭列表
-// （对齐 Docling _close_list_if_needed）。
+// closeListIfNeeded 在新块不属于当前列表时结束列表。
 func (p *asciidocParser) closeListIfNeeded(line string, isContinuationBlock bool) {
 	stripped := strings.TrimSpace(line)
 	if !p.inList || asciidocListItemRe.MatchString(line) ||
@@ -313,7 +291,7 @@ func (p *asciidocParser) closeListIfNeeded(line string, isContinuationBlock bool
 	p.listContinuation = false
 }
 
-// currentLevel 返回父栈第一个空位的层数-1（对齐 Docling _get_current_level）。
+// currentLevel 返回最深的连续父节点层级。
 func (p *asciidocParser) currentLevel() int {
 	for k := 1; k < len(p.parents); k++ {
 		if !p.hasParent[k] {
@@ -323,8 +301,7 @@ func (p *asciidocParser) currentLevel() int {
 	return 0
 }
 
-// currentParent 返回父栈第一个空位前一层的元素引用（无则挂 body），
-// 对齐 Docling _get_current_parent。
+// currentParent 返回当前父节点，nil 表示文档正文。
 func (p *asciidocParser) currentParent() *nodeRef {
 	for k := 1; k < len(p.parents); k++ {
 		if !p.hasParent[k] {
@@ -343,8 +320,7 @@ func (p *asciidocParser) parentAt(level int) *nodeRef {
 	return nil
 }
 
-// flushText 把累积的正文行合并为 paragraph 元素（空行触发或收尾时冲刷，
-// 对齐 Docling 的 " ".join(text_data) 合并语义）。
+// flushText 用空格连接当前段落的正文行。
 func (p *asciidocParser) flushText() {
 	if len(p.textData) == 0 {
 		return
@@ -408,7 +384,7 @@ func (p *asciidocParser) flushTable(withCaption bool) {
 // parseAsciiDocTableRow 解析 `|===` 表格数据行：装饰段（如 "^.^h"）紧贴的
 // "|" 与装饰共同构成带装饰的 cell 开始符（同时兼容 "^.^h|名称" 行首装饰与
 // "|^.^h|名称" 分隔后装饰两种写法），裸 "|" 开启无装饰 cell；首个分隔符之前
-// 的内容不属于任何 cell（对齐 split("|")[1:]），行尾多余的 "|" 产生空 cell。
+// 的内容不属于任何 cell，行尾多余的 "|" 产生空 cell。
 // 装饰中的 h 标记记录为表头标记。
 func parseAsciiDocTableRow(line string) asciidocTableRow {
 	var row asciidocTableRow
@@ -460,8 +436,8 @@ func parseAsciiDocTableRow(line string) asciidocTableRow {
 
 // matchAsciiDocCellSpec 匹配 s 开头的 cell 装饰段并要求其后紧跟 "|"，
 // 返回装饰段长度与是否含 h 标记；无匹配返回 0。
-// 装饰语法对齐 _CELL_SPEC：重复的宽度段（数字[.数字][*+]）+ 可选对齐段
-// （[<>^] 与 .[<>^]）+ 可选样式字符（[adehlms]，h 表表头）。
+// 装饰段由重复的宽度段（数字[.数字][*+]）+ 可选对齐段
+// （[<>^] 与 .[<>^]）+ 可选样式字符（[adehlms]，h 表表头）组成。
 // Go regexp 不支持前瞻断言，改为枚举可选段组合后校验后随字符。
 func matchAsciiDocCellSpec(s string) (int, bool) {
 	pos := 0
@@ -537,7 +513,7 @@ func isAsciiDocStyleByte(b byte) bool {
 	return false
 }
 
-// isASCIIDigits 是否为非空且全为 ASCII 数字（对齐 marker 编号判定的 isdigit）。
+// isASCIIDigits 是否为非空且全为 ASCII 数字。
 func isASCIIDigits(s string) bool {
 	if s == "" {
 		return false
@@ -551,7 +527,7 @@ func isASCIIDigits(s string) bool {
 }
 
 // parseAsciiDocImageAlt 解析 image:: 宏的 alt 属性：首个属性为 alt 文本，
-// 其后不含 "=" 的属性并入 alt（对齐 Docling _parse_picture）。
+// 其后不含等号的属性并入替代文本。
 func parseAsciiDocImageAlt(line string) string {
 	m := asciidocPictureRe.FindStringSubmatch(line)
 	if m == nil {

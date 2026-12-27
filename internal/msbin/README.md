@@ -21,7 +21,7 @@
 
 ## 与 LibreOffice 对照
 
-从仓库根目录运行 `python3 testdata/legacy/compare_libreoffice.py`。需要 Python 3.8 或更新版本、Go 和 PATH 中的 `soffice`。脚本使用独立的临时用户配置，所有转换结果写到临时目录。普通 Go 测试和解析不调用 LibreOffice。
+[对照脚本](../../testdata/legacy/) 调用 PATH 中的 `soffice`，在临时目录中使用独立的用户配置并保存转换结果。常规 Go 测试和解析无需 LibreOffice。
 
 脚本比较 10 个固定二进制文件，另将仓库里的 `real-charts.docx`、`real-ole.xlsx`、`real-3dpie.pptx` 转存为旧格式。对每个二进制文件，LibreOffice 导出平面 ODF，Go CLI 导出 Document JSON。对照项目包括以下内容。
 

@@ -1,5 +1,3 @@
-// xlsx_collaboration.go 解析 Excel 365 threaded comments 与 persons 部件，
-// 将回复链转换为 notes 层 comment_section，并保留单元格锚点和协作元数据。
 package cooldoc
 
 import (
@@ -133,97 +131,81 @@ func parseXLSXThreadedCommentBody(raw []byte) (string, []officeCommentMention) {
 	}
 }
 
-// appendXLSXThreadedComments 把现代批注按根批注分组，并把表格关联到整个回复链。
-func appendXLSXThreadedComments(doc *layoutBuilder, reader *zip.Reader, part xlsxSheetPart, pageNo int64, parent nodeRef, layer ContentLayer, width, height float64) (float64, float64, map[string]bool) {
-	comments := parseXLSXThreadedComments(reader, part.path)
-	commentedCells := map[string]bool{}
-	if len(comments) == 0 {
-		return width, height, commentedCells
+func (s *xlsxSheet) noteLayer() ContentLayer {
+	if s.layer == LayerInvisible {
+		return LayerInvisible
 	}
-	authors := parseXLSXCommentAuthors(reader)
+	return LayerNotes
+}
+
+func (s *xlsxSheet) linkComment(row, col int, comment nodeRef) bool {
+	ref, ok := s.tableAt(row, col)
+	if ok {
+		table := &s.doc.Tables[ref.Idx]
+		table.Comments = append(table.Comments, commentRef{nodeRef: comment})
+	}
+	return ok
+}
+
+// 返回已有回复链的单元格，跳过 Excel 为旧客户端保存的占位批注。
+func (s *xlsxSheet) addThreadedComments() map[string]bool {
+	comments := parseXLSXThreadedComments(s.reader, s.part.path)
+	if len(comments) == 0 {
+		return nil
+	}
+	authors := parseXLSXCommentAuthors(s.reader)
+	commentedCells := map[string]bool{}
 	byID := make(map[string]xlsxThreadedComment, len(comments))
+	parents := make(map[string]string, len(comments))
 	for _, comment := range comments {
 		byID[comment.ID] = comment
+		parents[comment.ID] = comment.ParentID
 		if comment.Cell != "" {
 			commentedCells[comment.Cell] = true
 		}
 	}
-	rootID := func(id string) string {
-		origin := id
-		seen := map[string]bool{}
-		for id != "" && !seen[id] {
-			comment, exists := byID[id]
-			if !exists {
-				return origin
-			}
-			seen[id] = true
-			if comment.ParentID == "" {
-				return id
-			}
-			id = comment.ParentID
-		}
-		return origin
-	}
+	roots := commentRoots(parents)
 	groups := map[string]nodeRef{}
 	for _, comment := range comments {
-		root := rootID(comment.ID)
+		root := roots[comment.ID]
 		if _, exists := groups[root]; exists {
 			continue
 		}
 		rootComment := byID[root]
-		group := groupNode{
-			Parent: &parent, Children: []nodeRef{}, ContentLayer: LayerNotes,
-			Label: GroupLabelCommentSection, Name: "comment-" + root,
+		groups[root] = s.doc.addGroup(groupNode{
+			ContentLayer: s.noteLayer(),
+			Label:        GroupLabelCommentSection, Name: "comment-" + root,
 			Comment: &officeCommentData{
 				ID: rootComment.ID, Author: authors[rootComment.PersonID], Created: rootComment.Created,
 				Resolved: rootComment.Resolved, Cell: rootComment.Cell,
 			},
-		}
-		if layer == LayerInvisible {
-			group.ContentLayer = LayerInvisible
-		}
-		doc.Groups = append(doc.Groups, group)
-		groupRef := nodeRef{Kind: refGroups, Idx: int64(len(doc.Groups) - 1)}
-		doc.appendChild(&parent, groupRef)
-		groups[root] = groupRef
+		}, &s.group)
 	}
 	linkedRoots := map[string]bool{}
 	for _, comment := range comments {
-		groupRef := groups[rootID(comment.ID)]
+		root := roots[comment.ID]
+		groupRef := groups[root]
 		cell := comment.Cell
 		if cell == "" && comment.ParentID != "" {
-			cell = byID[rootID(comment.ID)].Cell
+			cell = byID[root].Cell
 		}
 		col, row, err := excelCellCoordinates(cell)
 		var prov []sourcePosition
 		if err == nil {
-			prov = []sourcePosition{xlsxCellProvenance(pageNo, row, col, row+1, col+1)}
-			if float64(col+1) > width {
-				width = float64(col + 1)
-			}
-			if float64(row+1) > height {
-				height = float64(row + 1)
+			prov = s.position(row, col, row+1, col+1)
+			s.include(row+1, col+1)
+			if !linkedRoots[root] {
+				linkedRoots[root] = s.linkComment(row, col, groupRef)
 			}
 		}
-		noteRef := doc.AddText(LabelText, strings.TrimSpace(comment.Text), prov, &groupRef)
-		doc.Texts[noteRef.Idx].ContentLayer = doc.Groups[groupRef.Idx].ContentLayer
-		doc.Texts[noteRef.Idx].Comment = &officeCommentData{
+		noteRef := s.doc.AddText(LabelText, strings.TrimSpace(comment.Text), prov, &groupRef)
+		s.doc.Texts[noteRef.Idx].ContentLayer = s.noteLayer()
+		s.doc.Texts[noteRef.Idx].Comment = &officeCommentData{
 			ID: comment.ID, ParentID: comment.ParentID, Author: authors[comment.PersonID],
 			Created: comment.Created, Resolved: comment.Resolved, Cell: cell, Mentions: comment.Mentions,
 		}
-		root := rootID(comment.ID)
-		if linkedRoots[root] || err != nil {
-			continue
-		}
-		for tableIndex := range doc.Tables {
-			if xlsxTableContainsCell(&doc.Tables[tableIndex], pageNo, row, col) {
-				doc.Tables[tableIndex].Comments = append(doc.Tables[tableIndex].Comments, commentRef{nodeRef: groupRef})
-				linkedRoots[root] = true
-				break
-			}
-		}
 	}
-	return width, height, commentedCells
+	return commentedCells
 }
 
 // excelCellCoordinates 把 A1 坐标转换为 0 起行列，非法坐标返回错误。

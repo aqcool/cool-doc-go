@@ -40,7 +40,7 @@ func (options ParseOptions) parseXPS(data []byte) (*Document, error) {
 		}
 		page := Page{Width: info.Width, Height: info.Height}
 		doc.Pages = append(doc.Pages, page)
-		if err := appendXPSPage(doc, src, page, &out, info.Marks); err != nil {
+		if err := appendXPSPage(doc, src, page, &out, info.Marks, imageByteLimit(options.MaxImageBytes)); err != nil {
 			return nil, fmt.Errorf("XPS 第 %d 页: %w", i+1, err)
 		}
 		left = out.Left
@@ -48,7 +48,7 @@ func (options ParseOptions) parseXPS(data []byte) (*Document, error) {
 	return doc, nil
 }
 
-func appendXPSPage(doc *Document, src *xps.Document, page Page, out *xps.Output, marks *xps.Marks) error {
+func appendXPSPage(doc *Document, src *xps.Document, page Page, out *xps.Output, marks *xps.Marks, maxImageBytes int64) error {
 	mark := func(p xps.Piece) xps.Mark {
 		if marks != nil && p.Mark >= 0 {
 			return marks.Marks[p.Mark]
@@ -81,14 +81,14 @@ func appendXPSPage(doc *Document, src *xps.Document, page Page, out *xps.Output,
 		m := mark(p)
 		if p.Image != "" {
 			flush()
-			data, n, err := src.ImageData(p.Image, int64(min(out.Left, maxMediaDataURIBytes)))
+			data, n, err := src.ImageData(p.Image, min(int64(out.Left), maxImageBytes))
 			if err != nil {
 				return err
 			}
 			if len(data) == 0 || n > int64(out.Left) {
 				return fmt.Errorf("XPS 图片为空或超限")
 			}
-			uri := mediaDataURI(src.Image(p.Image).MIME, data)
+			uri := mediaDataURI(src.Image(p.Image).MIME, data, maxImageBytes)
 			out.Left -= len(uri)
 			if uri == "" || out.Left < 0 {
 				return fmt.Errorf("XPS 图片超限")

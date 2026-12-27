@@ -1,0 +1,7 @@
+Parts of the DWG/DXF reader and renderer are adapted from go-cad
+https://github.com/unitedrhino/go-cad, revision ddd91eea9618
+Apache License 2.0 (see LICENSE).
+
+Modified by aqcool and contributors. The local version includes the reader
+and drawing code needed for document extraction, shares geometry across
+sheet detection, text placement and rendering, and uses lossless PNG output.

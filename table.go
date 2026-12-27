@@ -4,112 +4,51 @@ import (
 	"strings"
 
 	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	extast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
 )
 
-// 表格与 Markdown 结构化解析：
-// 1. GFM 表格的严格解析（基于 goldmark，正确处理 \| 转义与单元格边界）
-//    与宽松按行切分兜底（缺失分隔行等非规范格式）；
-// 2. 规范表头分隔行；
-// 3. 表格渲染（单元格管道符转义、换行压平）。
-
-// newTableMarkdownParser 创建仅启用 GFM 表格扩展的解析器。
-func newTableMarkdownParser() goldmark.Markdown {
-	return goldmark.New(goldmark.WithExtensions(extension.Table))
-}
-
-// ParseMarkdownTable 把 Markdown 表格文本解析成二维字符串数组。
-// 优先使用 goldmark 的 GFM 严格解析，正确处理 \| 转义与单元格边界；
-// 输入不含合法 GFM 表格（如缺失分隔行的宽松格式）时回退按行切分的宽松解析，
-// 保证行为不劣化。分隔行不进入数据数组。
+// ParseMarkdownTable 读取 GFM 表格，缺少表头分隔行时按管道符拆列。
 func ParseMarkdownTable(md string) [][]string {
-	if rows := parseMarkdownTableStrict(md); len(rows) > 0 {
-		return rows
-	}
-	return parseMarkdownTableLoose(md)
-}
-
-// parseMarkdownTableStrict 用 goldmark 解析输入中的 GFM 表格并提取二维单元格数组。
-// 输入不含可识别表格时返回 nil。
-func parseMarkdownTableStrict(md string) [][]string {
 	source := []byte(md)
-	doc := newTableMarkdownParser().Parser().Parse(text.NewReader(source))
+	parser := goldmark.New(goldmark.WithExtensions(extension.Table)).Parser()
+	doc := parser.Parse(text.NewReader(source))
 	var rows [][]string
 	for node := doc.FirstChild(); node != nil; node = node.NextSibling() {
 		if table, ok := node.(*extast.Table); ok {
 			rows = append(rows, extractMarkdownTableRows(table, source)...)
 		}
 	}
-	return rows
-}
-
-// parseMarkdownTableLoose 旧版按行切分的宽松解析：只要行内含 | 即按 | 拆分。
-// 不处理转义管道符，仅作为 goldmark 无法识别格式时的兜底。
-func parseMarkdownTableLoose(md string) [][]string {
-	lines := strings.Split(md, "\n")
-	var rows [][]string
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" || !strings.Contains(line, "|") {
-			continue
-		}
-		// 分隔行不解析为数据，render 时会重新生成。
-		if isTableSeparatorLine(line) {
-			continue
-		}
-		cols := splitTableRow(line)
-		if len(cols) == 0 {
-			continue
-		}
-		rows = append(rows, cols)
-	}
-	return rows
-}
-
-// splitTableRow 按 | 拆分一行，去除每列首尾空白。
-func splitTableRow(line string) []string {
-	parts := strings.Split(line, "|")
-	var cols []string
-	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		if p == "" && len(parts) > 1 {
-			// Markdown 表格行通常以 | 开头和结尾，首尾会有空字符串，跳过。
-			continue
-		}
-		cols = append(cols, p)
-	}
-	return cols
-}
-
-// isTableSeparatorLine 判断一行是否只有 - 和 |。
-func isTableSeparatorLine(line string) bool {
-	for _, r := range line {
-		if r != '|' && r != '-' && r != ':' && r != ' ' && r != '\t' {
-			return false
-		}
-	}
-	return true
-}
-
-// normalizeTableSeparator 确保 Markdown 表格在第一行表头后存在标准分隔行。
-func normalizeTableSeparator(rows [][]string) [][]string {
 	if len(rows) == 0 {
-		return rows
+		return parseMarkdownTableLoose(md)
 	}
-	maxCol := 0
-	for _, row := range rows {
-		if len(row) > maxCol {
-			maxCol = len(row)
+	return rows
+}
+
+// 非标准表格只收集非空字段，不处理转义。
+func parseMarkdownTableLoose(md string) [][]string {
+	var rows [][]string
+	for line := range strings.SplitSeq(md, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.Contains(line, "|") || isTableSeparatorLine(line) {
+			continue
+		}
+		var cells []string
+		for part := range strings.SplitSeq(line, "|") {
+			if value := strings.TrimSpace(part); value != "" {
+				cells = append(cells, value)
+			}
+		}
+		if len(cells) > 0 {
+			rows = append(rows, cells)
 		}
 	}
-	sep := make([]string, maxCol)
-	for i := range sep {
-		sep[i] = "---"
-	}
-	return append([][]string{rows[0], sep}, rows[1:]...)
+	return rows
+}
+
+func isTableSeparatorLine(line string) bool {
+	return strings.Trim(line, "|-: \t") == ""
 }
 
 // escapeMarkdownTableCell 转义单元格内的管道符并压平换行，
@@ -121,85 +60,60 @@ func escapeMarkdownTableCell(text string) string {
 	return text
 }
 
-// RenderMarkdownTable 把二维数组渲染为 Markdown 表格字符串。
+// RenderMarkdownTable 只渲染传入的行，不额外添加表头或分隔行。
 func RenderMarkdownTable(rows [][]string) string {
-	if len(rows) == 0 {
-		return ""
-	}
-	lines := make([]string, 0, len(rows))
+	var out strings.Builder
 	for _, row := range rows {
-		cols := make([]string, len(row))
-		for i, c := range row {
-			cols[i] = " " + escapeMarkdownTableCell(strings.TrimSpace(c)) + " "
-		}
-		lines = append(lines, "|"+strings.Join(cols, "|")+"|")
+		writeMarkdownRow(&out, row)
 	}
-	return strings.Join(lines, "\n")
+	return out.String()
 }
 
-// extractMarkdownTableRows 从 GFM 表格 AST 提取二维单元格文本。
-// goldmark 的表格结构为 Table 下平级挂 TableHeader 与 TableRow（每行的
-// 子节点即 TableCell 序列）。单元格取行内纯文本；切列阶段已按转义管道
-// 处理边界，但文本值保留 \| 原样，这里统一还原为 |。
+func writeMarkdownRow(out *strings.Builder, row []string) {
+	if out.Len() > 0 {
+		out.WriteByte('\n')
+	}
+	out.WriteByte('|')
+	for i, cell := range row {
+		if i > 0 {
+			out.WriteByte('|')
+		}
+		out.WriteByte(' ')
+		out.WriteString(escapeMarkdownTableCell(strings.TrimSpace(cell)))
+		out.WriteByte(' ')
+	}
+	out.WriteByte('|')
+}
+
+// goldmark 已按转义后的管道符划分单元格，取文本时再还原字面量。
 func extractMarkdownTableRows(table *extast.Table, source []byte) [][]string {
 	var rows [][]string
-	for node := table.FirstChild(); node != nil; node = node.NextSibling() {
-		switch node.(type) {
+	for row := table.FirstChild(); row != nil; row = row.NextSibling() {
+		switch row.(type) {
 		case *extast.TableHeader, *extast.TableRow:
-			cells := make([]string, 0, 4)
-			for cell := node.FirstChild(); cell != nil; cell = cell.NextSibling() {
-				cellText := strings.TrimSpace(extractInlinePlainText(cell, source))
-				cellText = strings.ReplaceAll(cellText, `\|`, "|")
-				cells = append(cells, cellText)
-			}
-			if len(cells) == 0 {
-				continue
-			}
-			// 跳过 GFM 分隔行（如 --- | :---:）：渲染时统一生成规范分隔行，
-			// 避免分隔行作为数据行混入导致重复
-			isSeparator := true
-			for _, c := range cells {
-				trimmed := strings.Trim(strings.TrimSpace(c), ":")
-				if trimmed == "" || strings.Trim(trimmed, "-") != "" {
-					isSeparator = false
-					break
-				}
-			}
-			if isSeparator {
-				continue
-			}
+		default:
+			continue
+		}
+		cells := make([]string, 0, row.ChildCount())
+		for cell := row.FirstChild(); cell != nil; cell = cell.NextSibling() {
+			value := strings.TrimSpace(extractInlinePlainText(cell, source))
+			cells = append(cells, strings.ReplaceAll(value, `\|`, "|"))
+		}
+		if !isTableSeparatorRow(cells) {
 			rows = append(rows, cells)
 		}
 	}
 	return rows
 }
 
-// extractInlinePlainText 提取行内节点树的纯文本：保留字面内容，
-// 去除加粗/斜体等 Markdown 修饰符号；软换行转空格，硬换行转换行符。
-func extractInlinePlainText(node ast.Node, source []byte) string {
-	var sb strings.Builder
-	var walk func(n ast.Node)
-	walk = func(n ast.Node) {
-		switch t := n.(type) {
-		case *ast.Text:
-			sb.Write(t.Segment.Value(source))
-			if t.HardLineBreak() {
-				sb.WriteString("\n")
-			} else if t.SoftLineBreak() {
-				sb.WriteString(" ")
-			}
-		case *ast.String:
-			sb.Write(t.Value)
-		default:
-			for c := n.FirstChild(); c != nil; c = c.NextSibling() {
-				walk(c)
-			}
+func isTableSeparatorRow(cells []string) bool {
+	for _, cell := range cells {
+		marks := strings.Trim(strings.TrimSpace(cell), ":")
+		if marks == "" || strings.Trim(marks, "-") != "" {
+			return false
 		}
 	}
-	for c := node.FirstChild(); c != nil; c = c.NextSibling() {
-		walk(c)
-	}
-	return sb.String()
+	return true
 }
 
 // addMerge 只清空真实合并区域的非锚点值。无效范围不修改原表。

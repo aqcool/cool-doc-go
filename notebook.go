@@ -29,7 +29,7 @@ func (s *notebookText) UnmarshalJSON(b []byte) error {
 // ParseNotebook 读取 nbformat 4 的单元格和已保存的输出，不执行代码。
 func ParseNotebook(data []byte) (*Document, error) { return parseDefault("ipynb", data) }
 
-func parseNotebook(data []byte) (*Document, error) {
+func (options ParseOptions) parseNotebook(data []byte) (*Document, error) {
 	var nb struct {
 		Version  int `json:"nbformat"`
 		Metadata struct {
@@ -94,7 +94,7 @@ func parseNotebook(data []byte) (*Document, error) {
 						if err != nil {
 							return nil, err
 						}
-						uri := mediaDataURI(mime, b)
+						uri := mediaDataURI(mime, b, options.MaxImageBytes)
 						if uri == "" {
 							return nil, fmt.Errorf("cooldoc: Notebook 图片为空或超限")
 						}

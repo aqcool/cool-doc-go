@@ -1,10 +1,10 @@
 # examples — 样例与转换输出对照集
 
-每个子目录对应一种受支持格式，包含两个文件：
+每个子目录按格式存放源文件和对应的 Markdown 预期输出。
 
 | 文件 | 说明 |
 |------|------|
-| `sample.<ext>` | 最小典型样例源文件（可下载后直接投喂解析器） |
+| `sample.<ext>` | 样例源文件 |
 | `sample.expected.md` | `ParseByExtToMarkdown` 对该样例的完整期望输出 |
 
 并排对照两个文件，即可直观了解该格式的转换效果。
@@ -19,11 +19,9 @@
 - 真实世界样本（源文件不参与 `-update` 重建，仅刷新期望输出）：
   - `xls/merged.xls` 和 `ppt/sample.ppt` 是本地合成样本，由 LibreOffice 一次性转存。前者覆盖横纵合并、重复值、前导零、公式缓存和空表，后者覆盖空白页、备注和跨页复用图片。运行测试无需 LibreOffice。
   - `doc/sample.doc`、`doc/simple-table.doc`、`xls/sample.xls`、`xls/DateFormats.xls`、`epub/sample.epub`、`chm/sample.chm`：在线取得的旧版 Office、EPUB 与 CHM 文件；覆盖常见段落、DOC 表格结构、XLS 百分比和日期格式，以及章节和主题页。
-  - `pdf/design-patterns-thesis.pdf`（196 页硕士论文）、`pdf/gohotdraw-paper.pdf`
-    （10 页双栏会议论文）——真实学术 PDF，覆盖长文档、双栏阅读顺序与真实字体编码；
   - `docx/real-charts.docx`、`pptx/real-3dpie.pptx`、`xlsx/real-ole.xlsx`——微软
     Open XML SDK 官方测试资产（MIT），真实 Office 生成的原生图表与 OLE 对象；
-  - `eml/real-bounce.eml`——CPython 标准库的真实 MIME 多段邮件；
+  - `eml/real-bounce.eml`——多段 MIME 退信，见[样例来源](NOTICE)。
   - `txt/tom-sawyer.txt`——《汤姆·索亚历险记》全书（380KB 公版书）；
   - `csv/x86-instructions.csv`——x86 指令集描述表（3700+ 行）；
   - `markdown/goldmark-readme.md`、`adoc/lzip-changelog.adoc`、`html/go-homepage.html`
@@ -31,16 +29,15 @@
 
 ## 回归测试
 
+在仓库根目录执行以下命令，核对普通样例与 CAD 图纸。
+
 ```bash
-go test ./... -run TestExamplesGolden            # 严格逐字对比（CI/日常回归）
-go test ./... -run TestExamplesGolden -update    # 解析行为变化后重建样例与期望输出
+go test . -run '^TestExamples(Cad)?Golden$'
 ```
 
-- 样例源文件由 [`examples_test.go`](../examples_test.go) 中的构造器生成（二进制格式
-  pdf/docx/xlsx/pptx 由代码构造，保证可再生产），`-update` 会同时重建样例与期望输出。
-- 常规模式下测试读取磁盘上的 `sample.<ext>` 解析后与 `sample.expected.md` 逐字对比；
-  解析器输出发生任何变化都会在此暴露。
-- DOC、XLS、PPT、EPUB、CHM 使用固定二进制源文件，`-update` 只刷新对应的 `*.expected.md`，不会重建或覆盖源文件。
+[普通样例测试](../examples_test.go)逐字比较 Markdown。[CAD 测试](../cad_test.go)单独检查图框、文字和图片位置，允许预览图的编码结果变化。
+
+确认需要更新预期输出时，在上述命令末尾加 `-update`。这会覆盖预期 Markdown，重建有构造器的 `sample.*` 源文件，并补齐缺失的合成样例。固定样本的源文件保持不变。
 
 ### LibreOffice 差异测试
 
@@ -61,10 +58,6 @@ go test ./... -run TestExamplesGolden -update    # 解析行为变化后重建�
 
 ## 新增格式样例
 
-1. 在 `examples_test.go` 的 `examplesSources()` 中追加一行（目录名、源文件名、构造器），
-   代码构造的合成样例同时登记到 `syntheticExamplesFor`（真实样本不需要）；
-2. 实现对应的构造函数；
-3. 运行 `-update` 生成对照文件，检查 `sample.expected.md` 内容符合预期后一并提交。
+在 [examples_test.go](../examples_test.go) 的 `examplesSources()` 登记目录和文件名。合成样例还需提供 `build` 函数。运行更新命令后检查源文件与对应的 `*.expected.md`。
 
-图片格式（PNG/JPEG/BMP/WEBP）未收录：其 Markdown 输出依赖外部 OCR/视觉钩子，
-无法给出确定性期望输出，见主 [README](../README.md) 的钩子章节。
+图片资源、尺寸和 SVG 文本节点由 [image_test.go](../image_test.go) 和 [svg_test.go](../svg_test.go) 覆盖。

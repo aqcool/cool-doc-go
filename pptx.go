@@ -1,27 +1,3 @@
-// pptx.go 实现 PPTX（PowerPoint OOXML）到 Document 的 Go 本地解析后端，
-// 复刻 Docling mspowerpoint_backend.py 的核心行为（纯 Go：archive/zip + encoding/xml
-// 手写 token 流状态机，不依赖 python-pptx）：
-//   - 每 slide 建 slide-N 分组（CHAPTER 组的 Go 侧用 AddSectionGroup 表达）并登记
-//     页面尺寸（presentation.xml 的 sldSz EMU 原始值）；
-//   - 形状按视觉位置排序（top 分行 + 行内 left 升序，容差 45720 EMU=0.05"）；
-//   - title/ctrTitle 占位符 → title，其余有文本 shape → 逐段落 paragraph；
-//   - 段落 bullet（a:buChar/buAutoNum/buNone）判定列表项，连续列表段落共享一个
-//     list 分组，有序 marker 自增，lvl>0 的段落作为子列表挂上一列表项下；
-//   - a:tbl 表格转 TableData：gridSpan/rowSpan → ColSpan/RowSpan（start 闭 end 开），
-//     空文本 cell 丢弃但 num_rows/num_cols 按全尺寸声明，全空表不建；
-//   - prov bbox 为 EMU 原始值 [l,t,l+w,t+h]，CoordOrigin=BOTTOMLEFT（pptx 页面
-//     坐标系自底向上），无几何形状回退整页 (0,0,slideW,slideH)；
-//   - 文档元数据读 docProps/core.xml，PageCount 取 slide 数（P0 增强）。
-//
-// 有意简化（复刻边界，注释逐条记录）：
-//   - p:pic 图片提取为 picture 元素（r:embed 经 slide 关系表定位 ppt/media
-//     部件内嵌 data URI，超限/缺失时 URI 留空；P0 增强，超出 Docling 复刻
-//     边界——Go 各后端原统一不做图片资产提取）；
-//   - 图表 graphicFrame 保留 chart 关系引用，并委托共享 OOXML 图表解析器产出图片项；
-//   - 备注取 notesSlide 的 body 占位符文本并写入 NOTES content layer；
-//   - 幻灯片旧式及 Office 2021+ 现代 comments 部件转为 NOTES 文本；现代
-//     批注保留 authors、replyLst 与解决状态，按批注坐标关联最近正文项；
-//   - 空段落不产出元素（源码会产出空文本元素，知识库场景无需空块）。
 package cooldoc
 
 import (
@@ -130,10 +106,7 @@ type pptxTable struct {
 	rows [][]pptxCell
 }
 
-// ParsePPTX 解析 PPTX（OOXML zip）为 Document，复刻 Docling
-// mspowerpoint_backend.py 的 slide 遍历与形状处理行为（详见文件头注释）。
-// 非 pptx / 损坏 zip / 缺少 presentation.xml 返回 error；
-// slide 集合为空时返回元素为空的文档（不视为错误）。
+// ParsePPTX 按幻灯片顺序解析演示文稿，保留空白页、图表、备注和批注。
 func ParsePPTX(data []byte) (*Document, error) { return finishLayout(buildPPTX(data)) }
 
 func buildPPTX(data []byte) (*layoutBuilder, error) {
@@ -159,8 +132,9 @@ func (options ParseOptions) buildPPTX(data []byte) (*layoutBuilder, error) {
 	slideW, slideH, slideRefs := parsePptxPresentation(presentationXML)
 	// 关系表：rId → zip 内部件路径（Target 相对 ppt/ 目录解析）
 	relsXML, _ := readPptxZipFile(reader, pptxPresentationRelsPath)
-	relTargets := parseOOXMLRelationships(relsXML, "/slide", path.Dir(pptxPresentationPath))
-	commentAuthors := parsePptxCommentAuthors(reader, relsXML)
+	presentationRels := groupOOXMLRelationships(relsXML, path.Dir(pptxPresentationPath), "/slide", "/commentAuthors", "/authors")
+	commentAuthors := parsePptxCommentAuthors(reader, presentationRels)
+	styles := pptxStyleCache{layouts: make(map[string][]*pptxShape), masters: make(map[string]pptxMaster)}
 
 	doc := newLayout("pptx")
 	// 文档元数据（docProps/core.xml）+ 页数（slide 数，含关系缺失的引用）；
@@ -172,9 +146,9 @@ func (options ParseOptions) buildPPTX(data []byte) (*layoutBuilder, error) {
 	doc.Meta.PageCount = len(slideRefs)
 	doc.Pages = make([]Page, len(slideRefs))
 	for slideInd, refID := range slideRefs {
-		slidePath, ok := relTargets[refID]
+		slidePath, ok := presentationRels["/slide"][refID]
 		if !ok {
-			continue // 关系缺失：跳过该 slide（源码 python-pptx 会抛错，Go 侧宽松处理）
+			continue // 跳过缺少关系的幻灯片。
 		}
 		slideXML, ok := readPptxZipFile(reader, slidePath)
 		if !ok {
@@ -189,30 +163,26 @@ func (options ParseOptions) buildPPTX(data []byte) (*layoutBuilder, error) {
 		// slide 关系表：图片目标（p:pic 的 r:embed）经此定位 ppt/media 部件
 		dir, name := path.Split(slidePath)
 		slideRelsXML, _ := readPptxZipFile(reader, path.Join(dir, "_rels", name+".rels"))
-		imageTargets := parseOOXMLRelationships(slideRelsXML, "/image", path.Clean(dir))
-		chartTargets := parseOOXMLRelationships(slideRelsXML, "/chart", path.Clean(dir))
-		diagramTargets := parseOOXMLRelationships(slideRelsXML, "/diagramData", path.Clean(dir))
-		oleTargets := parseOOXMLRelationships(slideRelsXML, "/oleObject", path.Clean(dir))
-		applyPptxStyleFallback(reader, slidePath, slideRelsXML, shapes)
+		rels := groupOOXMLRelationships(slideRelsXML, path.Clean(dir),
+			"/image", "/chart", "/diagramData", "/oleObject", "/slideLayout", "/notesSlide", "/comments")
+		styles.apply(reader, rels["/slideLayout"], shapes)
 
 		for _, sh := range sortPptxShapes(shapes) {
 			if sh.officeObject != nil {
-				handlePptxOfficeObject(doc, sh, group, int64(slideInd), slideW, slideH, diagramTargets, oleTargets, reader)
+				handlePptxOfficeObject(doc, sh, group, int64(slideInd), slideW, slideH, rels["/diagramData"], rels["/oleObject"], reader)
 				continue
 			}
 			switch sh.kind {
 			case pptxShapeText:
 				handlePptxTextShape(doc, sh, group, int64(slideInd), slideW, slideH)
 			case pptxShapeFrame:
-				handlePptxTableShape(doc, sh, group, int64(slideInd), slideW, slideH, chartTargets, reader)
+				handlePptxTableShape(doc, sh, group, int64(slideInd), slideW, slideH, rels["/chart"], reader)
 			case pptxShapePicture:
-				handlePptxPicture(doc, sh, group, int64(slideInd), slideW, slideH, imageTargets, reader)
-			case pptxShapeSkip:
-				// 图表 graphicFrame 不产出（复刻边界，见文件头注释）
+				options.handlePptxPicture(doc, sh, group, int64(slideInd), slideW, slideH, rels["/image"], reader)
 			}
 		}
-		handlePptxNotes(doc, reader, slidePath, group, int64(slideInd))
-		handlePptxComments(doc, reader, slidePath, group, int64(slideInd), slideRelsXML, commentAuthors)
+		handlePptxNotes(doc, reader, rels["/notesSlide"], group, int64(slideInd))
+		handlePptxComments(doc, reader, rels["/comments"], group, int64(slideInd), commentAuthors)
 	}
 	return doc, nil
 }
@@ -257,42 +227,59 @@ func applyPptxGroupTransforms(shape *pptxShape, transforms []pptxGroupTransform)
 	}
 }
 
-// applyPptxStyleFallback 依次应用 slideLayout 与 slideMaster 的占位符属性。
-// 仅在幻灯片形状未显式声明时回退，避免覆盖作者在当前页上的设置。
-func applyPptxStyleFallback(reader *zip.Reader, slidePath string, slideRelsXML []byte, shapes []*pptxShape) {
-	slideDir := path.Dir(slidePath)
-	layoutTargets := parseOOXMLRelationships(slideRelsXML, "/slideLayout", slideDir)
-	for _, layoutPath := range layoutTargets {
-		layoutXML, ok := readPptxZipFile(reader, layoutPath)
+// 版式继承母版后只读。每份演示文稿独立缓存，幻灯片上的覆盖只写入本页形状。
+type pptxStyleCache struct {
+	layouts map[string][]*pptxShape
+	masters map[string]pptxMaster
+}
+
+type pptxMaster struct {
+	shapes []*pptxShape
+	styles map[string]map[int64]pptxBulletKind
+}
+
+func (cache *pptxStyleCache) apply(reader *zip.Reader, targets map[string]string, shapes []*pptxShape) {
+	for _, layoutPath := range targets {
+		layout, ok := cache.layouts[layoutPath]
 		if !ok {
-			continue
-		}
-		layoutShapes := parsePptxSlideShapes(layoutXML)
-		layoutDir, layoutName := path.Split(layoutPath)
-		layoutRelsXML, _ := readPptxZipFile(reader, path.Join(layoutDir, "_rels", layoutName+".rels"))
-		masterTargets := parseOOXMLRelationships(layoutRelsXML, "/slideMaster", path.Clean(layoutDir))
-		for _, masterPath := range masterTargets {
-			masterXML, found := readPptxZipFile(reader, masterPath)
+			data, found := readPptxZipFile(reader, layoutPath)
 			if !found {
 				continue
 			}
-			masterShapes := parsePptxSlideShapes(masterXML)
-			masterStyles := parsePptxMasterTextStyles(masterXML)
-			for _, layoutShape := range layoutShapes {
-				if fallback := findPptxPlaceholder(masterShapes, layoutShape); fallback != nil {
-					mergePptxShapeFallback(layoutShape, fallback)
-				}
-				mergePptxBulletFallback(layoutShape, masterStyles[pptxMasterStyleKind(layoutShape.phType)])
-			}
-			break
+			layout = parsePptxSlideShapes(data)
+			cache.inheritMaster(reader, layoutPath, layout)
+			cache.layouts[layoutPath] = layout
 		}
 		for _, shape := range shapes {
 			if !shape.isPlaceholder {
 				continue
 			}
-			if fallback := findPptxPlaceholder(layoutShapes, shape); fallback != nil {
+			if fallback := findPptxPlaceholder(layout, shape); fallback != nil {
 				mergePptxShapeFallback(shape, fallback)
 			}
+		}
+		break
+	}
+}
+
+func (cache *pptxStyleCache) inheritMaster(reader *zip.Reader, layoutPath string, layout []*pptxShape) {
+	dir, name := path.Split(layoutPath)
+	rels, _ := readPptxZipFile(reader, path.Join(dir, "_rels", name+".rels"))
+	for _, masterPath := range parseOOXMLRelationships(rels, "/slideMaster", path.Clean(dir)) {
+		master, ok := cache.masters[masterPath]
+		if !ok {
+			data, found := readPptxZipFile(reader, masterPath)
+			if !found {
+				continue
+			}
+			master = pptxMaster{shapes: parsePptxSlideShapes(data), styles: parsePptxMasterTextStyles(data)}
+			cache.masters[masterPath] = master
+		}
+		for _, shape := range layout {
+			if fallback := findPptxPlaceholder(master.shapes, shape); fallback != nil {
+				mergePptxShapeFallback(shape, fallback)
+			}
+			mergePptxBulletFallback(shape, master.styles[pptxMasterStyleKind(shape.phType)])
 		}
 		break
 	}
@@ -398,15 +385,15 @@ func parsePptxMasterTextStyles(xmlBytes []byte) map[string]map[int64]pptxBulletK
 	return styles
 }
 
-// handlePptxPicture 产出 p:pic 图片元素（P0 增强，见文件头注释）：pictureRID
+// handlePptxPicture 产出 p:pic 图片元素：pictureRID
 // 经 slide 关系表定位 ppt/media 部件并内嵌为 data URI（关系缺失、读取失败或
-// 超过 maxMediaDataURIBytes 时 URI 留空仍产出元素），prov 按形状几何生成。
-func handlePptxPicture(doc *layoutBuilder, sh *pptxShape, group nodeRef, slideInd int64, slideW, slideH float64, imageTargets map[string]string, reader *zip.Reader) {
+// 超过 MaxImageBytes 时 URI 留空仍产出元素），prov 按形状几何生成。
+func (options ParseOptions) handlePptxPicture(doc *layoutBuilder, sh *pptxShape, group nodeRef, slideInd int64, slideW, slideH float64, imageTargets map[string]string, reader *zip.Reader) {
 	imageRef := &ImageRef{Mimetype: "application/octet-stream", Dpi: defaultImageDPI, Size: &ImageSize{}}
 	if target, ok := imageTargets[sh.pictureRID]; ok {
 		imageRef.Mimetype = ooxmlMediaMime(filepath.Ext(target))
 		if raw, found := readPptxZipFile(reader, target); found {
-			imageRef.URI = mediaToDataURI(filepath.Ext(target), raw)
+			imageRef.URI = mediaDataURI(imageRef.Mimetype, raw, options.MaxImageBytes)
 			if config, _, err := image.DecodeConfig(bytes.NewReader(raw)); err == nil {
 				imageRef.Size = &ImageSize{Width: float64(config.Width), Height: float64(config.Height)}
 			}
@@ -447,12 +434,16 @@ func parsePptxPresentation(xmlBytes []byte) (float64, float64, []string) {
 	return width, height, slideRefs
 }
 
-// parseOOXMLRelationships 解析 OOXML 关系文件（*_rels/*.rels），docx/pptx
-// 共用（图片/备注/幻灯片关系均经此解析）：返回 relTypeSuffix（如 "/slide"、
-// "/image"）结尾的关系的 Id → 部件路径映射；Target 以 "/" 开头按包内绝对
-// 路径处理，否则相对 baseDir（关系文件所属部件的目录）解析。
 func parseOOXMLRelationships(xmlBytes []byte, relTypeSuffix, baseDir string) map[string]string {
-	targets := map[string]string{}
+	return groupOOXMLRelationships(xmlBytes, baseDir, relTypeSuffix)[relTypeSuffix]
+}
+
+// 一次扫描关系文件，按类型后缀和关系 ID 查找包内部件。
+func groupOOXMLRelationships(xmlBytes []byte, baseDir string, suffixes ...string) map[string]map[string]string {
+	targets := make(map[string]map[string]string, len(suffixes))
+	for _, suffix := range suffixes {
+		targets[suffix] = make(map[string]string)
+	}
 	if len(xmlBytes) == 0 {
 		return targets
 	}
@@ -469,7 +460,12 @@ func parseOOXMLRelationships(xmlBytes []byte, relTypeSuffix, baseDir string) map
 		relType := pptxAttr(elem.Attr, "Type")
 		id := pptxAttr(elem.Attr, "Id")
 		target := pptxAttr(elem.Attr, "Target")
-		if id == "" || target == "" || !strings.HasSuffix(relType, relTypeSuffix) {
+		slash := strings.LastIndexByte(relType, '/')
+		if id == "" || target == "" || slash < 0 {
+			continue
+		}
+		group := targets[relType[slash:]]
+		if group == nil {
 			continue
 		}
 		if strings.HasPrefix(target, "/") {
@@ -477,7 +473,7 @@ func parseOOXMLRelationships(xmlBytes []byte, relTypeSuffix, baseDir string) map
 		} else {
 			target = path.Clean(path.Join(baseDir, target))
 		}
-		targets[id] = target
+		group[id] = target
 	}
 	return targets
 }
@@ -587,7 +583,7 @@ func parsePptxSlideShapes(xmlBytes []byte) []*pptxShape {
 					curShape.officeObject = &officeObjectRecord{kind: "wordart", name: name, geometry: pptxAttr(tok.Attr, "prst")}
 				}
 			case "grpSp":
-				// 分组本身不建 Docling 节点，但保留变换供子形状换算到幻灯片坐标。
+				// 分组本身不单独生成布局块，但保留变换供子形状换算到幻灯片坐标。
 				finishPara()
 				groupStack = append(groupStack, pptxGroupTransform{})
 			case "grpSpPr":
@@ -835,7 +831,7 @@ func handlePptxTextShape(doc *layoutBuilder, sh *pptxShape, group nodeRef, slide
 	isTitle := sh.isPlaceholder && (sh.phType == "title" || sh.phType == "ctrTitle")
 	for _, para := range sh.paras {
 		if strings.TrimSpace(para.text) == "" {
-			continue // 空段落不产出（简化边界，见文件头注释）
+			continue // 空段落不产出
 		}
 		bullet := para.bullet
 		if bullet == pptxBulletNone {
@@ -966,17 +962,7 @@ func handlePptxTableShape(doc *layoutBuilder, sh *pptxShape, group nodeRef, slid
 // 经 slide 关系表定位 notesSlide 部件，取 body 占位符文本（对齐
 // notes_text_frame 语义），产出普通 text 元素挂 slide 分组；
 // prov bbox 全 0（源码行为），charspan=[0, 文本长度]。
-func handlePptxNotes(doc *layoutBuilder, reader *zip.Reader, slidePath string, group nodeRef, slideInd int64) {
-	// slide 关系文件：ppt/slides/_rels/slideN.xml.rels，Target 相对 slide 所在目录解析
-	dir, name := path.Split(slidePath)
-	relsXML, ok := readPptxZipFile(reader, path.Join(dir, "_rels", name+".rels"))
-	if !ok {
-		return
-	}
-	targets := parseOOXMLRelationships(relsXML, "/notesSlide", path.Clean(dir))
-	if len(targets) == 0 {
-		return
-	}
+func handlePptxNotes(doc *layoutBuilder, reader *zip.Reader, targets map[string]string, group nodeRef, slideInd int64) {
 	// 备注关系至多一条；存在多条时取任一即可
 	var notesXML []byte
 	var found bool
@@ -1021,8 +1007,7 @@ type pptxComment struct {
 
 // handlePptxComments 把幻灯片批注写入 NOTES 层，并把最近正文项的 comments
 // 字段指向该批注。找不到正文目标时仍保留批注文本，避免协作信息丢失。
-func handlePptxComments(doc *layoutBuilder, reader *zip.Reader, slidePath string, group nodeRef, slideInd int64, slideRelsXML []byte, authors map[string]officeCommentAuthor) {
-	targets := parseOOXMLRelationships(slideRelsXML, "/comments", path.Dir(slidePath))
+func handlePptxComments(doc *layoutBuilder, reader *zip.Reader, targets map[string]string, group nodeRef, slideInd int64, authors map[string]officeCommentAuthor) {
 	for _, commentsPath := range targets {
 		commentsXML, ok := readPptxZipFile(reader, commentsPath)
 		if !ok {
@@ -1064,10 +1049,10 @@ func handlePptxComments(doc *layoutBuilder, reader *zip.Reader, slidePath string
 
 // parsePptxCommentAuthors 从 presentation 关系读取旧式 commentAuthors 和
 // Office 2021+ authors 部件。
-func parsePptxCommentAuthors(reader *zip.Reader, presentationRelsXML []byte) map[string]officeCommentAuthor {
+func parsePptxCommentAuthors(reader *zip.Reader, rels map[string]map[string]string) map[string]officeCommentAuthor {
 	authors := map[string]officeCommentAuthor{}
 	for _, suffix := range []string{"/commentAuthors", "/authors"} {
-		for _, target := range parseOOXMLRelationships(presentationRelsXML, suffix, path.Dir(pptxPresentationPath)) {
+		for _, target := range rels[suffix] {
 			data, ok := readPptxZipFile(reader, target)
 			if !ok {
 				continue
@@ -1262,19 +1247,15 @@ func appendPptxModernComments(doc *layoutBuilder, comments []pptxComment, slideG
 		if comment.parentID != "" {
 			continue
 		}
-		group := groupNode{
-			Parent: &slideGroup, Children: []nodeRef{}, ContentLayer: LayerNotes,
-			Label: GroupLabelCommentSection, Name: "comment-slide" + strconv.FormatInt(slideInd+1, 10) + "-" + comment.id,
+		groups[comment.id] = doc.addGroup(groupNode{
+			ContentLayer: LayerNotes,
+			Label:        GroupLabelCommentSection, Name: "comment-slide" + strconv.FormatInt(slideInd+1, 10) + "-" + comment.id,
 			Comment: &officeCommentData{
 				ID: comment.id, Author: comment.author, Created: comment.created, Status: comment.status,
 				Resolved: comment.resolved, AssignedTo: comment.assignedTo, StartDate: comment.startDate,
 				DueDate: comment.dueDate, Completion: comment.completion, Title: comment.title,
 			},
-		}
-		doc.Groups = append(doc.Groups, group)
-		groupRef := nodeRef{Kind: refGroups, Idx: int64(len(doc.Groups) - 1)}
-		doc.appendChild(&slideGroup, groupRef)
-		groups[comment.id] = groupRef
+		}, &slideGroup)
 	}
 	for _, comment := range comments {
 		rootID := comment.id
@@ -1356,7 +1337,7 @@ func appendPptxCommentRef(doc *layoutBuilder, target nodeRef, comment commentRef
 }
 
 // parsePptxNotesText 提取 notesSlide 中 body 占位符形状的文本
-// （无 body 占位符时返回空串，对齐 notes_text_frame 为 None 的行为）。
+// （无 body 占位符时返回空串）。
 func parsePptxNotesText(xmlBytes []byte) string {
 	var notesText string
 	for _, sh := range parsePptxSlideShapes(xmlBytes) {
@@ -1368,7 +1349,7 @@ func parsePptxNotesText(xmlBytes []byte) string {
 	return notesText
 }
 
-// pptxShapeText 取形状全文本（段落间 \n 连接，对齐 python-pptx shape.text）。
+// pptxShapeText 用换行符连接形状中的各个段落。
 func pptxAllParaText(sh *pptxShape) string {
 	texts := make([]string, 0, len(sh.paras))
 	for _, p := range sh.paras {

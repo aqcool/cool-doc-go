@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// DocItemLabel 用于 PDF 视觉钩子和解析阶段的分类。
+// DocItemLabel 用于解析阶段的分类。
 type DocItemLabel string
 
 // DocItemLabel 常用取值。
@@ -24,8 +24,7 @@ const (
 	LabelCheckboxUnselected DocItemLabel = "checkbox_unselected"
 	LabelTable              DocItemLabel = "table"
 	LabelPicture            DocItemLabel = "picture"
-	// 版式家具与目录细分类（PDF 后端用于
-	// 页眉/页脚跨页指纹与目录点线区域的行级标注）。
+	// 页眉、页脚和目录。
 	LabelPageHeader    DocItemLabel = "page_header"
 	LabelPageFooter    DocItemLabel = "page_footer"
 	LabelDocumentIndex DocItemLabel = "document_index"
@@ -188,7 +187,7 @@ const (
 	TableOrientation270 TableOrientation = "rot_270"
 )
 
-// TableData 描述解析阶段和 PDF 视觉钩子使用的稀疏单元格。
+// TableData 描述解析阶段使用的稀疏单元格。
 type TableData struct {
 	TableCells  []TableCell      `json:"table_cells"`
 	NumRows     int64            `json:"num_rows"`
@@ -278,13 +277,13 @@ type pictureNode struct {
 }
 
 // sourceMeta 文档级元数据：各解析器尽力填充（OOXML docProps/core.xml、
-// PDF 页数、EML 邮件头等），只供解析器使用。
+// EML 邮件头等），只供解析器使用。
 type sourceMeta struct {
 	Title     string // 文档标题（dc:title / 邮件 Subject）
 	Author    string // 作者（dc:creator / 邮件 From 显示名）
 	Subject   string // 主题（dc:subject / 邮件 Subject）
 	Language  string // 语言（dc:language）
-	PageCount int    // 页数（PDF 页数 / pptx slide 数 / xlsx 可见 sheet 数）
+	PageCount int    // 页数（pptx slide 数 / xlsx 可见 sheet 数）
 	CreatedAt string // 创建时间（dcterms:created / 邮件 Date，RFC3339 UTC）
 }
 
@@ -325,19 +324,38 @@ func (d *layoutBuilder) AddPage(pageNo int64, width, height float64) {
 
 // AddText 追加文本元素并挂到 parent（nil 则挂 body），返回元素自身引用。
 func (d *layoutBuilder) AddText(label DocItemLabel, text string, prov []sourcePosition, parent *nodeRef) nodeRef {
-	item := textNode{
-		Parent:       d.parentOrBody(parent),
-		Children:     []nodeRef{},
-		ContentLayer: LayerBody,
-		Label:        label,
-		Prov:         nonNilProvenance(prov),
-		Orig:         text,
-		Text:         text,
-	}
-	d.Texts = append(d.Texts, item)
-	ref := nodeRef{Kind: refTexts, Idx: int64(len(d.Texts) - 1)}
+	parent = d.parentOrBody(parent)
+	ref := d.storeText(textNode{
+		Parent: parent, ContentLayer: LayerBody, Label: label,
+		Prov: prov, Text: text,
+	})
 	d.appendChild(parent, ref)
 	return ref
+}
+
+// 表格内文字和图表说明由所属节点引用，不单独挂到正文。
+func (d *layoutBuilder) storeText(item textNode) nodeRef {
+	ref := nodeRef{Kind: refTexts, Idx: int64(len(d.Texts))}
+	item.Orig = item.Text
+	d.Texts = append(d.Texts, item)
+	return ref
+}
+
+func (d *layoutBuilder) addCaption(parent nodeRef, text string, prov []sourcePosition) {
+	if text == "" {
+		return
+	}
+	item := textNode{Parent: &parent, Label: LabelCaption, Text: text, Prov: prov}
+	switch parent.Kind {
+	case refPictures:
+		p := &d.Pictures[parent.Idx]
+		item.ContentLayer = p.ContentLayer
+		p.Captions = append(p.Captions, d.storeText(item))
+	case refTables:
+		t := &d.Tables[parent.Idx]
+		item.ContentLayer = t.ContentLayer
+		t.Captions = append(t.Captions, d.storeText(item))
+	}
 }
 
 // AddTitle 追加文档主标题（label=title）。
@@ -376,101 +394,60 @@ func (d *layoutBuilder) AddCheckbox(checked bool, text string, prov []sourcePosi
 
 // AddListGroup 追加列表分组（label=list），返回分组引用。
 func (d *layoutBuilder) AddListGroup(name string, parent *nodeRef) nodeRef {
-	item := groupNode{
-		Parent:       d.parentOrBody(parent),
-		Children:     []nodeRef{},
-		ContentLayer: LayerBody,
-		Label:        GroupLabelList,
-		Name:         name,
-	}
-	d.Groups = append(d.Groups, item)
-	ref := nodeRef{Kind: refGroups, Idx: int64(len(d.Groups) - 1)}
-	d.appendChild(parent, ref)
+	return d.addGroup(groupNode{Label: GroupLabelList, Name: name, ContentLayer: LayerBody}, parent)
+}
+
+func (d *layoutBuilder) AddSectionGroup(name string, parent *nodeRef) nodeRef {
+	return d.addGroup(groupNode{Label: GroupLabelSection, Name: name, ContentLayer: LayerBody}, parent)
+}
+
+func (d *layoutBuilder) addGroup(group groupNode, parent *nodeRef) nodeRef {
+	group.Parent = d.parentOrBody(parent)
+	ref := nodeRef{Kind: refGroups, Idx: int64(len(d.Groups))}
+	d.Groups = append(d.Groups, group)
+	d.appendChild(group.Parent, ref)
 	return ref
 }
 
 // AddListItem 向列表分组追加列表项（label=list_item）。
 func (d *layoutBuilder) AddListItem(group nodeRef, text string, enumerated bool, marker string, prov []sourcePosition) nodeRef {
-	enumeratedFlag := enumerated
 	ref := d.AddText(LabelListItem, text, prov, &group)
-	d.Texts[ref.Idx].Enumerated = &enumeratedFlag
+	d.Texts[ref.Idx].Enumerated = &enumerated
 	d.Texts[ref.Idx].Marker = marker
 	return ref
 }
 
 func (d *layoutBuilder) addRowTable(t *Table, prov []sourcePosition, parent *nodeRef) nodeRef {
-	ref := nodeRef{Kind: refTables, Idx: int64(len(d.Tables))}
-	d.Tables = append(d.Tables, tableNode{Parent: d.parentOrBody(parent), ContentLayer: LayerBody, Label: LabelTable, Prov: prov, Table: t})
-	d.appendChild(parent, ref)
-	return ref
+	return d.addTable(tableNode{Table: t, Prov: prov}, parent)
 }
 
-// AddTable 追加表格元素（cells 的行列偏移须 start 闭 end 开）。
+// AddTable 追加稀疏表格，单元格的行列范围左闭右开。
 func (d *layoutBuilder) AddTable(cells []TableCell, numRows, numCols int64, prov []sourcePosition, parent *nodeRef) nodeRef {
-	if cells == nil {
-		cells = []TableCell{}
-	}
-	item := tableNode{
-		Parent:       d.parentOrBody(parent),
-		Children:     []nodeRef{},
-		ContentLayer: LayerBody,
-		Label:        LabelTable,
-		Prov:         nonNilProvenance(prov),
-		Captions:     []nodeRef{},
+	data := &TableData{TableCells: cells, NumRows: numRows, NumCols: numCols}
+	return d.addTable(tableNode{Data: data, Prov: prov}, parent)
+}
 
-		Footnotes: []nodeRef{},
-		Data:      &TableData{TableCells: cells, NumRows: numRows, NumCols: numCols},
-	}
-	d.Tables = append(d.Tables, item)
-	ref := nodeRef{Kind: refTables, Idx: int64(len(d.Tables) - 1)}
-	d.appendChild(parent, ref)
+func (d *layoutBuilder) addTable(table tableNode, parent *nodeRef) nodeRef {
+	table.Parent = d.parentOrBody(parent)
+	table.ContentLayer = LayerBody
+	table.Label = LabelTable
+	ref := nodeRef{Kind: refTables, Idx: int64(len(d.Tables))}
+	d.Tables = append(d.Tables, table)
+	d.appendChild(table.Parent, ref)
 	return ref
 }
 
 // AddPicture 追加图片元素。
 func (d *layoutBuilder) AddPicture(img *ImageRef, prov []sourcePosition, parent *nodeRef) nodeRef {
-	item := pictureNode{
-		Parent:       d.parentOrBody(parent),
-		Children:     []nodeRef{},
-		ContentLayer: LayerBody,
-		Label:        LabelPicture,
-		Prov:         nonNilProvenance(prov),
-		Captions:     []nodeRef{},
-
-		Footnotes: []nodeRef{},
-		Image:     img,
-	}
-	d.Pictures = append(d.Pictures, item)
-	ref := nodeRef{Kind: refPictures, Idx: int64(len(d.Pictures) - 1)}
+	ref := nodeRef{Kind: refPictures, Idx: int64(len(d.Pictures))}
+	parent = d.parentOrBody(parent)
+	d.Pictures = append(d.Pictures, pictureNode{
+		Parent: parent, ContentLayer: LayerBody, Label: LabelPicture,
+		Prov: prov, Image: img,
+	})
 	d.appendChild(parent, ref)
 	return ref
 }
-
-// nonNilProvenance 保证空列表稳定输出为 [] 而不是 null。
-func nonNilProvenance(prov []sourcePosition) []sourcePosition {
-	if prov == nil {
-		return []sourcePosition{}
-	}
-	return prov
-}
-
-// AddSectionGroup 追加隐式 section 分组（标题层级树中用于跳级补位，
-// 对齐 msword_backend 的 SECTION group 与 html_backend 的跳级行为）。
-func (d *layoutBuilder) AddSectionGroup(name string, parent *nodeRef) nodeRef {
-	item := groupNode{
-		Parent:       d.parentOrBody(parent),
-		Children:     []nodeRef{},
-		ContentLayer: LayerBody,
-		Label:        GroupLabelSection,
-		Name:         name,
-	}
-	d.Groups = append(d.Groups, item)
-	ref := nodeRef{Kind: refGroups, Idx: int64(len(d.Groups) - 1)}
-	d.appendChild(parent, ref)
-	return ref
-}
-
-// addGroupNode 内部通用分组追加（AddListGroup/AddSectionGroup 共用）。
 
 // parentOrBody parent 为空时回退到 body 引用。
 func (d *layoutBuilder) parentOrBody(parent *nodeRef) *nodeRef {
@@ -482,16 +459,12 @@ func (d *layoutBuilder) parentOrBody(parent *nodeRef) *nodeRef {
 	return &p
 }
 
-// appendChild 把子引用挂到 parent 节点的 children（nil 则挂 body）。
-func (d *layoutBuilder) appendChild(parent *nodeRef, child nodeRef) {
-	target := d.parentOrBody(parent)
+func (d *layoutBuilder) appendChild(target *nodeRef, child nodeRef) {
 	switch target.Kind {
 	case refBody:
 		d.Body.Children = append(d.Body.Children, child)
 	case refFurniture:
-		if d.Furniture != nil {
-			d.Furniture.Children = append(d.Furniture.Children, child)
-		}
+		d.Furniture.Children = append(d.Furniture.Children, child)
 	case refGroups:
 		if target.Idx >= 0 && target.Idx < int64(len(d.Groups)) {
 			d.Groups[target.Idx].Children = append(d.Groups[target.Idx].Children, child)

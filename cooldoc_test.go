@@ -73,7 +73,7 @@ func TestParseMarkdownTableLooseFallback(t *testing.T) {
 	if len(rows) != 2 || rows[0][0] != "姓名" || rows[1][0] != "张三" {
 		t.Fatalf("rows = %v", rows)
 	}
-	if isTableSeparatorLine("|---|---|") != true {
+	if !isTableSeparatorLine("|---|---|") {
 		t.Fatal("separator line not detected")
 	}
 }

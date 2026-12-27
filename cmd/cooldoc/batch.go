@@ -22,7 +22,7 @@ func runBatch(args []string, stdout, stderr io.Writer) int {
 	fs.Int64Var(&opts.MaxArchiveBytes, "max-archive-bytes", 0, "每个压缩包累计展开字节上限，0 为 256 MiB")
 	format := fs.String("format", "json", "json 或 md，每个结果占一行")
 	out := fs.String("out", "", "输出到新文件，默认 stdout")
-	flags, files := splitArgs(args, nil)
+	flags, files := splitArgs(args)
 	if err := fs.Parse(flags); err != nil {
 		return 2
 	}

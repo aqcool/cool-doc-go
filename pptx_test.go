@@ -629,3 +629,31 @@ func TestParsePPTX_Errors(t *testing.T) {
 		t.Fatalf("empty document should simplify to empty list: %+v", items)
 	}
 }
+
+func TestPPTXSharedLayoutOverrides(t *testing.T) {
+	slide := `<p:sld ` + pptxTestXMLNS + `><p:cSld><p:spTree><p:sp>
+		<p:nvSpPr><p:nvPr><p:ph idx="5"/></p:nvPr></p:nvSpPr>
+		<p:txBody><a:p><a:pPr/><a:r><a:t>项目</a:t></a:r></a:p></p:txBody>
+	</p:sp></p:spTree></p:cSld></p:sld>`
+	layout := `<Relationships><Relationship Id="l" Type="` + officeRelNS + `/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>`
+	data := appendZipEntries(t, buildAdvancedTestPPTX(t), map[string]string{
+		pptxPresentationPath:               `<p:presentation ` + pptxTestXMLNS + `><p:sldIdLst><p:sldId id="256" r:id="a"/><p:sldId id="257" r:id="b"/></p:sldIdLst><p:sldSz cx="1000" cy="800"/></p:presentation>`,
+		pptxPresentationRelsPath:           `<Relationships><Relationship Id="a" Type="` + officeRelNS + `/slide" Target="slides/slide1.xml"/><Relationship Id="b" Type="` + officeRelNS + `/slide" Target="/ppt/slides/slide2.xml"/></Relationships>`,
+		"ppt/slides/slide1.xml":            strings.Replace(slide, "<a:pPr/>", "<a:pPr><a:buNone/></a:pPr>", 1),
+		"ppt/slides/slide2.xml":            slide,
+		"ppt/slides/_rels/slide1.xml.rels": layout,
+		"ppt/slides/_rels/slide2.xml.rels": layout,
+	})
+	doc, err := buildPPTX(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Texts) != 2 || doc.Texts[0].Label != LabelParagraph || doc.Texts[1].Label != LabelListItem {
+		t.Fatalf("局部项目符号覆盖影响了共享版式: %+v", doc.Texts)
+	}
+	for i, text := range doc.Texts {
+		if len(text.Prov) != 1 || text.Prov[0].PageNo != int64(i+1) || text.Prov[0].BBox == nil || text.Prov[0].BBox.L != 20 {
+			t.Fatalf("第 %d 页未继承版式坐标: %+v", i+1, text.Prov)
+		}
+	}
+}

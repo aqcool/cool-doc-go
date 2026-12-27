@@ -1,7 +1,7 @@
 // media_test.go 验证 P0 能力补齐的 OOXML 媒体与元数据部分：
-// mediaToDataURI（data URI 封装与 8MB 上限）、parseOOXMLCoreProps（core.xml
+// mediaDataURI（data URI 封装与单图上限）、parseOOXMLCoreProps（core.xml
 // 解析）、docx/pptx 图片提取（rId → media 部件内嵌 data URI + caption）与
-// docx/pptx/xlsx/pdf 的 sourceMeta 填充。zip 样例沿用 docx_test.go 的手工构造法。
+// docx/pptx/xlsx 的 sourceMeta 填充。zip 样例沿用 docx_test.go 的手工构造法。
 package cooldoc
 
 import (
@@ -29,7 +29,7 @@ const testCorePropsXML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?
 
 // mustZipEntriesForTest 把任意条目打包为 zip（二进制内容以 string 携带），
 // 条目名排序保证产物稳定。
-func mustZipEntriesForTest(t *testing.T, entries map[string]string) []byte {
+func mustZipEntriesForTest(t testing.TB, entries map[string]string) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	zw := newZipWriterForTest(t, &buf)
@@ -85,10 +85,10 @@ func appendZipEntries(t *testing.T, base []byte, entries map[string]string) []by
 }
 
 // TestMediaToDataURI 验证 data URI 封装：前缀/MIME 正确、base64 可逆；
-// 空字节与超过 8MB 上限的图片返回空串（URI 留空保护）。
+// 空字节与超过 8 MiB 上限的图片返回空串（URI 留空保护）。
 func TestMediaToDataURI(t *testing.T) {
 	raw := []byte{0x89, 0x50, 0x4E, 0x47}
-	uri := mediaToDataURI(".png", raw)
+	uri := mediaDataURI(ooxmlMediaMime(".png"), raw, 0)
 	if !strings.HasPrefix(uri, "data:image/png;base64,") {
 		t.Fatalf("unexpected prefix: %q", uri)
 	}
@@ -97,18 +97,18 @@ func TestMediaToDataURI(t *testing.T) {
 		t.Fatalf("base64 roundtrip failed: %v %q", err, decoded)
 	}
 	// 大小写与无点扩展名同样接受
-	if got := mediaToDataURI("JPG", []byte{1}); !strings.HasPrefix(got, "data:image/jpeg;base64,") {
+	if got := mediaDataURI(ooxmlMediaMime("JPG"), []byte{1}, 0); !strings.HasPrefix(got, "data:image/jpeg;base64,") {
 		t.Fatalf("jpeg mime wrong: %q", got)
 	}
 	// 未知扩展名回退 octet-stream
-	if got := mediaToDataURI(".xyz", []byte{1}); !strings.HasPrefix(got, "data:application/octet-stream;base64,") {
+	if got := mediaDataURI(ooxmlMediaMime(".xyz"), []byte{1}, 0); !strings.HasPrefix(got, "data:application/octet-stream;base64,") {
 		t.Fatalf("unknown ext mime wrong: %q", got)
 	}
-	if mediaToDataURI(".png", nil) != "" {
+	if mediaDataURI(ooxmlMediaMime(".png"), nil, 0) != "" {
 		t.Fatal("empty bytes should yield empty URI")
 	}
-	big := bytes.Repeat([]byte{0xFF}, maxMediaDataURIBytes+1)
-	if uri := mediaToDataURI(".png", big); uri != "" {
+	big := bytes.Repeat([]byte{0xFF}, defaultMaxImageBytes+1)
+	if uri := mediaDataURI(ooxmlMediaMime(".png"), big, 0); uri != "" {
 		t.Fatalf("oversized image should skip URI, got len=%d", len(uri))
 	}
 }
@@ -198,10 +198,10 @@ func TestParseDocxExtractsPicture(t *testing.T) {
 	}
 }
 
-// TestParseDocxOversizeImageSkipsURI 验证单图超过 8MB 上限时跳过 URI 填充
+// TestParseDocxOversizeImageSkipsURI 验证单图超过 8 MiB 上限时跳过 URI 填充
 // （picture 元素仍产出，URI 留空）。
 func TestParseDocxOversizeImageSkipsURI(t *testing.T) {
-	bigPNG := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0xFF}, maxMediaDataURIBytes+1)...)
+	bigPNG := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0xFF}, defaultMaxImageBytes+1)...)
 	body := `<w:p><w:drawing><a:blip r:embed="rId1"/></w:drawing></w:p>`
 	data := mustZipEntriesForTest(t, map[string]string{
 		"word/document.xml": docxImageDocumentXMLRoot(body),
@@ -221,6 +221,13 @@ func TestParseDocxOversizeImageSkipsURI(t *testing.T) {
 	}
 	if doc.Pictures[0].Image == nil || doc.Pictures[0].Image.URI != "" {
 		t.Fatalf("oversized image URI should stay empty: %+v", doc.Pictures[0].Image)
+	}
+	raised, err := ParseByExtWithOptions("image.docx", data, ParseOptions{MaxImageBytes: int64(len(bigPNG))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raised.Blocks) != 1 || !strings.HasPrefix(raised.Blocks[0].URI, "data:image/png;base64,") {
+		t.Fatal("image missing after raising MaxImageBytes")
 	}
 }
 
@@ -286,10 +293,29 @@ func buildTestPPTXWithImage(t *testing.T, coreXML string) []byte {
 	return mustZipEntriesForTest(t, entries)
 }
 
+func checkImageLimit(t *testing.T, name string, data []byte) {
+	t.Helper()
+	doc, err := ParseByExtWithOptions(name, data, ParseOptions{MaxImageBytes: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range doc.Blocks {
+		if b.Type == BlockImage {
+			if b.URI != "" {
+				t.Fatal("oversized image embedded")
+			}
+			return
+		}
+	}
+	t.Fatal("missing image block")
+}
+
 // TestParsePPTXExtractsPicture 验证 pptx 图片提取：p:pic 的 r:embed 经 slide
 // 关系表定位 ppt/media 部件内嵌 data URI，prov 按形状几何生成。
 func TestParsePPTXExtractsPicture(t *testing.T) {
-	doc, err := buildPPTX(buildTestPPTXWithImage(t, ""))
+	data := buildTestPPTXWithImage(t, "")
+	checkImageLimit(t, "slide.pptx", data)
+	doc, err := buildPPTX(data)
 	if err != nil {
 		t.Fatalf("parse pptx: %v", err)
 	}
@@ -346,23 +372,5 @@ func TestParseXLSXDocMeta(t *testing.T) {
 	}
 	if doc2.Meta == nil || doc2.Meta.Title != "" || doc2.Meta.PageCount != 2 {
 		t.Fatalf("xlsx meta without core.xml wrong: %+v", doc2.Meta)
-	}
-}
-
-// TestParsePDFDocMeta 验证 PDF 元数据尽力填充：仅可靠取到 PageCount。
-func TestParsePDFDocMeta(t *testing.T) {
-	data := buildTestPDF(t, []testPDFPage{
-		{content: "BT /F1 10 Tf 72 700 Td (First page.) Tj ET\n"},
-		{content: "BT /F1 10 Tf 72 700 Td (Second page.) Tj ET\n"},
-	})
-	doc, err := buildPDF(data)
-	if err != nil {
-		t.Fatalf("ParsePDF: %v", err)
-	}
-	if doc.Meta == nil || doc.Meta.PageCount != 2 {
-		t.Fatalf("pdf meta wrong: %+v", doc.Meta)
-	}
-	if doc.Meta.Title != "" || doc.Meta.Author != "" || doc.Meta.CreatedAt != "" {
-		t.Fatalf("pdf should not fill unavailable meta fields: %+v", doc.Meta)
 	}
 }

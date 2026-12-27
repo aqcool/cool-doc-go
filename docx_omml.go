@@ -1,6 +1,7 @@
 // docx_omml.go 实现 Office Math Markup Language 到 LaTeX 的纯 Go 转换。
 // 转换器优先覆盖技术文档常见结构；未知标签递归保留可见子内容，确保公式
 // 不因扩展属性或新版 Office 节点而丢失。
+
 package cooldoc
 
 import (

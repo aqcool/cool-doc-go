@@ -8,10 +8,7 @@ import (
 
 // Warning records a non-fatal problem encountered during extraction.
 //
-// A warning states what happened. It never recommends what to do next:
-// the go-fast libraries do no OCR and call no external service, so a code
-// says "this part has images and no text", not "this part needs OCR".
-// The caller decides what follows from the fact.
+// The caller decides how to handle the reported condition.
 type Warning struct {
 	// Code is a stable machine-readable identifier. The codes shared by
 	// all extractors are the Warn* constants; an extractor may add its own

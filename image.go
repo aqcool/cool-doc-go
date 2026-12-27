@@ -1,4 +1,3 @@
-// 图片解析保留原始字节的 data URI 和像素尺寸。
 package cooldoc
 
 import (
@@ -17,10 +16,7 @@ import (
 const defaultImageDPI int64 = 72
 
 // ParseImage 解析图片尺寸和资源。
-func ParseImage(data []byte) (*Document, error) { return ParseImageWithOptions(data, PDFOptions{}) }
-
-// ParseImageWithOptions 在图片后追加可选的 OCR 结果。
-func ParseImageWithOptions(data []byte, opt PDFOptions) (*Document, error) {
+func ParseImage(data []byte) (*Document, error) {
 	ext := detectImageExt(data)
 	if ext == "" {
 		return nil, fmt.Errorf("cooldoc: 不支持的图片格式（仅支持 PNG/JPEG/BMP/WEBP）")
@@ -32,35 +28,13 @@ func ParseImageWithOptions(data []byte, opt PDFOptions) (*Document, error) {
 	if config.Width <= 0 || config.Height <= 0 {
 		return nil, fmt.Errorf("cooldoc: 图片尺寸无效: %dx%d", config.Width, config.Height)
 	}
-	mimeType := ooxmlMediaMime(ext)
-	if opt.MIMEType == "" {
-		opt.MIMEType = mimeType
-	}
 	doc := NewDocument()
 	doc.Pages = []Page{{Width: float64(config.Width), Height: float64(config.Height)}}
 	doc.add(Block{Type: BlockImage, URI: imageToDataURI(ext, data), Regions: []Region{{Page: 1, Box: &[4]float32{0, 0, 1, 1}}}})
-	if !hasOCRHook(opt) {
-		return doc, nil
-	}
-	ocrText, ok := runOCR(opt, OCRRequest{PageNo: 1, Data: data})
-	if !ok {
-		return doc, nil
-	}
-	doc.appendImageOCR(ocrText)
 	return doc, nil
 }
 
-func (doc *Document) appendImageOCR(ocrText string) {
-	if sub, err := ParseMarkdown([]byte(ocrText)); err == nil {
-		for i := range sub.Blocks {
-			sub.Blocks[i].Regions = []Region{{Page: 1}}
-		}
-		doc.appendSection(sub)
-	}
-}
-
-// imageToDataURI 把图片字节编码为 data URI（输入字节本已在内存，
-// 不做 maxMediaDataURIBytes 上限保护；空字节返回空串）。
+// 独立图片是文档本身，只受输入文件大小限制。
 func imageToDataURI(ext string, data []byte) string {
 	if len(data) == 0 {
 		return ""

@@ -1,10 +1,9 @@
 // svg_test.go 验证 SVG 输入解析：文本提取顺序、危险内容消毒、尺寸解析、
-// 纯图形 SVG 的 OCR 回退与 ParseByExt 注册。
+// 纯图形 SVG 的预览与 ParseByExt 注册。
 package cooldoc
 
 import (
 	"encoding/base64"
-	"errors"
 	"strings"
 	"testing"
 )
@@ -147,54 +146,13 @@ func TestParseSVGSizeFallback(t *testing.T) {
 	}
 }
 
-// TestParseSVGPureGraphicOCRHook 验证纯图形 SVG 触发 OCR 回退（MIME 为
-// image/svg+xml、页号 1），识别文本经 Markdown 结构化并入；有内嵌文本时
-// 不触发钩子。
-func TestParseSVGPureGraphicOCRHook(t *testing.T) {
-	calls := 0
-	doc, err := ParseSVGWithOptions([]byte(sampleSVGPureGraphic), PDFOptions{
-		Filename: "chart.svg",
-		OCRHook: func(req OCRRequest) (string, error) {
-			calls++
-			if req.PageNo != 1 || req.MIMEType != "image/svg+xml" || req.Filename != "chart.svg" {
-				t.Fatalf("OCR request wrong: %+v", req)
-			}
-			return "# 图表说明\n\n红色圆形示意图。", nil
-		},
-	})
+func TestParseSVGPureGraphic(t *testing.T) {
+	doc, err := ParseSVG([]byte(sampleSVGPureGraphic))
 	if err != nil {
-		t.Fatalf("ParseSVGWithOptions: %v", err)
+		t.Fatal(err)
 	}
-	if calls != 1 {
-		t.Fatalf("hook calls = %d, want 1", calls)
-	}
-	if !strings.Contains(doc.Text(), "红色圆形示意图。") {
-		t.Fatalf("OCR text not merged: %q", doc.Text())
-	}
-
-	// 带文本 SVG 不触发钩子：文本已由规则提取，无需模型介入
-	calls = 0
-	doc, err = ParseSVGWithOptions([]byte(sampleSVGText), PDFOptions{
-		OCRHook: func(OCRRequest) (string, error) { calls++; return "不应调用", nil },
-	})
-	if err != nil {
-		t.Fatalf("ParseSVGWithOptions: %v", err)
-	}
-	if calls != 0 {
-		t.Fatalf("hook should not run when text extracted, calls = %d", calls)
-	}
-}
-
-// TestParseSVGHookFailureKeepsPicture 验证识别失败时保留图片项不报错。
-func TestParseSVGHookFailureKeepsPicture(t *testing.T) {
-	doc, err := ParseSVGWithOptions([]byte(sampleSVGPureGraphic), PDFOptions{
-		PageOCRHook: func(int64, []byte) (string, error) { return "", errors.New("down") },
-	})
-	if err != nil {
-		t.Fatalf("hook failure should not error: %v", err)
-	}
-	if len(doc.Blocks) != 1 || doc.Blocks[0].Type != BlockImage {
-		t.Fatalf("picture only: %+v", doc.Blocks)
+	if len(doc.Blocks) != 1 || doc.Blocks[0].Type != BlockImage || !strings.HasPrefix(doc.Blocks[0].URI, "data:image/svg+xml;base64,") || doc.Text() != "" {
+		t.Fatal("纯图形 SVG 应仅返回图片")
 	}
 }
 

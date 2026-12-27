@@ -1,4 +1,3 @@
-// 本文件把电子书与帮助文件转换为统一的 Document。
 package cooldoc
 
 import (
@@ -149,7 +148,8 @@ func chmTOCPaths(data []byte) []string {
 	if _, err = buf.ReadFrom(root); err != nil {
 		return nil
 	}
-	lower := strings.ToLower(buf.String())
+	source := buf.String()
+	lower := strings.ToLower(source)
 	var result []string
 	for pos := 0; pos < len(lower); {
 		start := strings.Index(lower[pos:], "<param")
@@ -162,7 +162,7 @@ func chmTOCPaths(data []byte) []string {
 			break
 		}
 		end += start
-		tag := buf.String()[start:end]
+		tag := source[start:end]
 		if strings.Contains(strings.ToLower(tag), "local") {
 			for _, quote := range []byte{'"', '\''} {
 				key := "value=" + string(quote)

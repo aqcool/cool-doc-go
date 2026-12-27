@@ -6,10 +6,16 @@ import (
 	"strings"
 )
 
-func (d *Document) ToHTML() string                           { return ExportHTML(d) }
-func (d *Document) ToHTMLWithOptions(o ExportOptions) string { return ExportHTMLWithOptions(d, o) }
-func ExportHTML(d *Document) string                          { return ExportHTMLWithOptions(d, ExportOptions{}) }
+// ToHTML 将正文导出为完整的 HTML 文档。
+func (d *Document) ToHTML() string { return ExportHTML(d) }
 
+// ToHTMLWithOptions 将指定内容层导出为 HTML。
+func (d *Document) ToHTMLWithOptions(o ExportOptions) string { return ExportHTMLWithOptions(d, o) }
+
+// ExportHTML 将正文导出为完整的 HTML 文档。
+func ExportHTML(d *Document) string { return ExportHTMLWithOptions(d, ExportOptions{}) }
+
+// ExportHTMLWithOptions 将指定内容层导出为 HTML。
 func ExportHTMLWithOptions(d *Document, o ExportOptions) string {
 	var out strings.Builder
 	title := ""
@@ -38,7 +44,7 @@ func ExportHTMLWithOptions(d *Document, o ExportOptions) string {
 	}
 	for _, b := range d.Blocks {
 		s := d.style(b)
-		if !o.allows(s.layer) || b.Type == BlockCaption && b.TargetID != "" {
+		if !o.allows(s.layer) || b.isLinkedCaption() {
 			continue
 		}
 		if b.Type != BlockList {

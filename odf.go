@@ -19,17 +19,18 @@ import (
 const odOffice = "urn:oasis:names:tc:opendocument:xmlns:office:1.0"
 
 type odReader struct {
-	inObject           bool
-	doc                *Document
-	pkg                *xmlPackage
-	room               *core.TextBudget
-	page, cells, media int
+	inObject             bool
+	doc                  *Document
+	pkg                  *xmlPackage
+	room                 *core.TextBudget
+	page, cells          int
+	media, maxImageBytes int64
 }
 
 func ParseODF(data []byte) (*Document, error) { return parseDefault("odf", data) }
 
 func (options ParseOptions) parseODF(data []byte, want string) (*Document, error) {
-	d := &odReader{doc: NewDocument(), media: 64 << 20}
+	d := &odReader{doc: NewDocument(), media: 64 << 20, maxImageBytes: imageByteLimit(options.MaxImageBytes)}
 	_, d.room = core.WithTextBudgetFor(context.Background(), core.Limits{MaxTextBytes: 64 << 20}, int64(len(data)))
 	defer d.room.Close()
 	if bytes.HasPrefix(data, []byte("PK")) {
@@ -240,11 +241,13 @@ func (d *odReader) inlineObjects(e *xmlElement) error {
 }
 
 func (d *odReader) image(e *xmlElement) error {
+	limit := min(d.maxImageBytes, d.media)
 	var data []byte
 	var err error
 	if child := e.child("binary-data"); child != nil {
 		s := strings.Join(strings.Fields(child.content()), "")
-		if len(s) > 12<<20 {
+		// DecodedLen 包含末尾填充，最多多算两个字节。
+		if int64(base64.StdEncoding.DecodedLen(len(s))) > limit+2 {
 			return fmt.Errorf("cooldoc: 内嵌图片过大")
 		}
 		data, err = base64.StdEncoding.DecodeString(s)
@@ -257,7 +260,7 @@ func (d *odReader) image(e *xmlElement) error {
 		if d.pkg.files[name] == nil {
 			return nil
 		}
-		data, err = d.pkg.read(name, maxMediaDataURIBytes)
+		data, err = d.pkg.read(name, limit)
 	}
 	if err != nil {
 		return err
@@ -265,17 +268,17 @@ func (d *odReader) image(e *xmlElement) error {
 	if len(data) == 0 {
 		return nil
 	}
-	d.media -= len(data)
-	if len(data) > maxMediaDataURIBytes || d.media < 0 {
+	if int64(len(data)) > limit {
 		return fmt.Errorf("cooldoc: OpenDocument 图片超限")
 	}
+	d.media -= int64(len(data))
 	mime := http.DetectContentType(data)
 	if len(data) >= 44 && string(data[40:44]) == " EMF" {
 		mime = "image/emf"
 	} else if mime == "application/octet-stream" || strings.HasPrefix(mime, "text/") {
 		mime = ooxmlMediaMime(path.Ext(e.attr("href")))
 	}
-	d.add(Block{Type: BlockImage, URI: mediaDataURI(mime, data)})
+	d.add(Block{Type: BlockImage, URI: mediaDataURI(mime, data, limit)})
 	return nil
 }
 

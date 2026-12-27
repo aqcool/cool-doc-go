@@ -1,4 +1,3 @@
-// office_object.go 统一保存 OOXML 复杂对象的语义、关系来源和可选预览。
 package cooldoc
 
 import (
@@ -71,17 +70,7 @@ func addOfficeObjectPicture(doc *layoutBuilder, record officeObjectRecord, prov 
 		}}},
 		ObjectTarget: record.target,
 	}
-	caption := officeObjectCaption(record)
-	if caption == "" {
-		return ref
-	}
-	captionRef := nodeRef{Kind: refTexts, Idx: int64(len(doc.Texts))}
-	doc.Texts = append(doc.Texts, textNode{
-		Parent: &ref, Children: []nodeRef{},
-		ContentLayer: layer, Label: LabelCaption, Prov: []sourcePosition{},
-		Orig: caption, Text: caption,
-	})
-	picture.Captions = append(picture.Captions, captionRef)
+	doc.addCaption(ref, officeObjectCaption(record), nil)
 	return ref
 }
 

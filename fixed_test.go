@@ -91,7 +91,13 @@ func TestFixedImages(t *testing.T) {
 	parts["visio/pages/_rels/page2.xml.rels"] = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="pic" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/p.png"/></Relationships>`
 	parts["visio/media/p.png"] = string(minimalPNG)
 	parts["[Content_Types].xml"] = `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="png" ContentType="image/png"/><Override PartName="/visio/document.xml" ContentType="application/vnd.ms-visio.drawing.main+xml"/></Types>`
-	d = parseFormat(t, "image.vsdx", mustZipEntriesForTest(t, parts))
+	vsdx := mustZipEntriesForTest(t, parts)
+	for name, data := range map[string][]byte{"image.xps": pkg.Bytes(), "image.vsdx": vsdx} {
+		if _, err := ParseByExtWithOptions(name, data, ParseOptions{MaxImageBytes: int64(len(minimalPNG) - 1)}); err == nil {
+			t.Errorf("%s ignored MaxImageBytes", name)
+		}
+	}
+	d = parseFormat(t, "image.vsdx", vsdx)
 	for _, b := range d.Blocks {
 		if b.Type == BlockImage && strings.HasPrefix(b.URI, "data:image/png;base64,") {
 			return

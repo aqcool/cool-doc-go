@@ -33,8 +33,7 @@ type examplesSource struct {
 	build    func(t *testing.T) []byte
 }
 
-// examplesSources 返回全部受支持格式的样例构造清单。图片格式不收录：
-// 其 Markdown 输出依赖外部 OCR/视觉钩子，无法给出确定性期望输出。
+// 图片格式的结构与资源由 image_test.go 和 svg_test.go 单独验证。
 func examplesSources() []examplesSource {
 	return []examplesSource{
 		{dir: "txt", filename: "sample.txt", build: buildExampleTXT},
@@ -43,7 +42,6 @@ func examplesSources() []examplesSource {
 		{dir: "html", filename: "sample.html", build: buildExampleHTML},
 		{dir: "adoc", filename: "sample.adoc", build: buildExampleAsciiDoc},
 		{dir: "eml", filename: "sample.eml", build: buildExampleEML},
-		{dir: "pdf", filename: "sample.pdf", build: buildExamplePDF},
 		{dir: "docx", filename: "sample.docx", build: buildExampleDocx},
 		{dir: "docx", filename: "rich.docx", build: buildRichExampleDocx},
 		{dir: "xlsx", filename: "sample.xlsx", build: buildExampleXLSX},
@@ -268,23 +266,6 @@ Content-Type: text/html; charset=utf-8
 <html><body><p>本周巡检已完成，所有网关运行正常。</p></body></html>
 --boundary-42--
 `)
-}
-
-// buildExamplePDF 用最小 PDF 1.4 语法构造两页文本型样例：封面标题与
-// 参数表格行。受手工构造器限制（标准 Helvetica 字体、无嵌入中文字体），
-// 样例使用英文内容；真实中文 PDF 的字体编码恢复由库的 CMap/Unicode 链路
-// 处理，见 README 能力说明。
-func buildExamplePDF(t *testing.T) []byte {
-	t.Helper()
-	return buildTestPDF(t, []testPDFPage{
-		{content: "BT /F1 18 Tf 72 720 Td (Gateway Product Specification) Tj ET\n" +
-			"BT /F1 11 Tf 72 680 Td (This specification covers deployment and acceptance of the edge gateway series.) Tj ET\n" +
-			"BT /F1 11 Tf 72 660 Td (Supported protocols: Modbus, MQTT and OPC UA.) Tj ET"},
-		{content: "BT /F1 14 Tf 72 720 Td (Network Parameters) Tj ET\n" +
-			"BT /F1 11 Tf 72 690 Td (Model            Protocol        Max Points) Tj ET\n" +
-			"BT /F1 11 Tf 72 670 Td (GW-100           Modbus          512) Tj ET\n" +
-			"BT /F1 11 Tf 72 650 Td (GW-200           MQTT            2048) Tj ET"},
-	})
 }
 
 // buildExampleDocx 构造 DOCX 样例：标题层级、正文段落与数据表格。
