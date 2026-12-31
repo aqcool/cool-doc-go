@@ -19,6 +19,7 @@ import (
 
 	"github.com/xuri/excelize/v2"
 
+	"github.com/aqcool/cool-doc-go/internal/msbin/core/xmlscan"
 	"github.com/aqcool/cool-doc-go/internal/ooxml"
 )
 
@@ -54,37 +55,42 @@ func (s *xlsxSheet) scanSheet(r io.Reader) xlsxSheetInfo {
 	info := xlsxSheetInfo{
 		extra: map[cellKey]string{}, shared: map[cellKey]string{}, references: map[string]bool{},
 	}
-	dec := xml.NewDecoder(r)
+	dec := xmlscan.New(r, nil)
+	defer dec.Release()
+	attr := func(name string) string {
+		value, _ := dec.AttrAny(name)
+		return string(value)
+	}
 	var axis string
 	mergeEnd := make(map[int]int)
 	// Excelize 按列读取时每列扫描一次 XML，只考虑少数远列、行号紧凑的表。
 	columns := []int{}
 	var row, lastCol, rowCount int
 	for {
-		tok, err := dec.Token()
-		if err != nil {
+		tok := dec.Next()
+		if tok == xmlscan.EOF {
 			// 部件不完整时仍尝试由 Excelize 提取合并区域和图片。
-			if err != io.EOF {
+			if dec.Err() != nil || dec.Stats.Cuts() != 0 {
 				info.fallbackMerges, info.hasPictures = true, true
 			} else if len(columns) > 0 && slices.Max(columns) >= 512*len(columns) && row <= 4*rowCount {
 				info.columns = columns
 			}
 			return info
 		}
-		if end, ok := tok.(xml.EndElement); ok && end.Name.Local == "c" {
+		if tok == xmlscan.End && string(dec.Local()) == "c" {
 			axis = ""
 		}
-		start, ok := tok.(xml.StartElement)
-		if !ok {
+		if tok != xmlscan.Start {
 			continue
 		}
-		if id := xmlAttrNS(start.Attr, officeRelNS, "id"); id != "" {
-			info.references[id] = true
+		id, _ := dec.AttrURI(officeRelNS, "id")
+		if len(id) > 0 {
+			info.references[string(id)] = true
 		}
-		switch start.Name.Local {
+		switch string(dec.Local()) {
 		case "row":
 			if columns != nil {
-				n, err := strconv.Atoi(xmlAttrVal(start.Attr, "r"))
+				n, err := strconv.Atoi(attr("r"))
 				if err != nil || n <= row || n > excelize.TotalRows {
 					columns = nil
 				}
@@ -92,8 +98,8 @@ func (s *xlsxSheet) scanSheet(r io.Reader) xlsxSheetInfo {
 				rowCount++
 			}
 		case "c":
-			axis = xmlAttrVal(start.Attr, "r")
-			if xmlAttrVal(start.Attr, "vm") != "" {
+			axis = attr("r")
+			if attr("vm") != "" {
 				info.hasPictures = true
 			}
 			if columns == nil {
@@ -115,8 +121,9 @@ func (s *xlsxSheet) scanSheet(r io.Reader) xlsxSheetInfo {
 			if axis == "" {
 				continue
 			}
-			var formula string
-			if err := dec.DecodeElement(&formula, &start); err != nil {
+			shared, si := attr("t") == "shared", attr("si")
+			formula := string(dec.AppendText(nil))
+			if dec.Err() != nil {
 				info.fallbackMerges, info.hasPictures = true, true
 				return info
 			}
@@ -127,7 +134,6 @@ func (s *xlsxSheet) scanSheet(r io.Reader) xlsxSheetInfo {
 			if strings.Contains(formula, "DISPIMG") {
 				info.hasPictures = true
 			}
-			shared := xmlAttrVal(start.Attr, "t") == "shared"
 			key := cellKey{row - 1, col - 1}
 			if shared {
 				info.shared[key] = axis
@@ -135,8 +141,8 @@ func (s *xlsxSheet) scanSheet(r io.Reader) xlsxSheetInfo {
 			formula = strings.TrimSpace(formula)
 			if formula == "" {
 				formula = xlsxSharedFormulaPlaceholder
-				if id := xmlAttrVal(start.Attr, "si"); shared && id != "" {
-					formula += "[" + id + "]"
+				if shared && si != "" {
+					formula += "[" + si + "]"
 				}
 			}
 			info.extra[key] = "=" + strings.TrimPrefix(formula, "=")
@@ -144,7 +150,7 @@ func (s *xlsxSheet) scanSheet(r io.Reader) xlsxSheetInfo {
 			if info.fallbackMerges {
 				continue
 			}
-			ref := xmlAttrVal(start.Attr, "ref")
+			ref := attr("ref")
 			r, c, endR, endC, ok := parseXLSXCellRange(ref)
 			if !ok || endR <= r || endC <= c || strings.ContainsAny(ref, "! \t\r\n") {
 				info.fallbackMerges = true
@@ -163,8 +169,8 @@ func (s *xlsxSheet) scanSheet(r io.Reader) xlsxSheetInfo {
 			info.hasPictures = true
 		case "oleObject":
 			info.objects = append(info.objects, officeObjectRecord{
-				kind: "ole", relationship: xmlAttrNS(start.Attr, officeRelNS, "id"),
-				program: xmlAttrVal(start.Attr, "progId"), name: xmlAttrVal(start.Attr, "shapeId"),
+				kind: "ole", relationship: string(id),
+				program: attr("progId"), name: attr("shapeId"),
 			})
 		}
 	}
@@ -240,7 +246,11 @@ func (options ParseOptions) buildXLSX(data []byte) (*layoutBuilder, error) {
 	names := f.GetSheetList()
 	for i, name := range names {
 		layer := LayerBody
-		if visible, err := f.GetSheetVisible(name); err == nil && !visible {
+		visible, err := f.GetSheetVisible(name)
+		if err != nil {
+			return nil, fmt.Errorf("cooldoc: 工作表 %q 可见性: %w", name, err)
+		}
+		if !visible {
 			layer = LayerInvisible
 		}
 		sheet := xlsxSheet{
@@ -320,6 +330,7 @@ func (s *xlsxSheet) parse(remaining *int64) error {
 	sortXLSXGroupChildren(s.doc, s.group)
 	s.doc.AddPage(s.pageNo, float64(s.width), float64(s.height))
 	s.doc.Pages[s.pageNo-1].Name = s.name
+	s.doc.Pages[s.pageNo-1].Hidden = s.layer == LayerInvisible
 	return nil
 }
 
@@ -408,8 +419,11 @@ func (s *xlsxSheet) addTables(rows [][]string, info *xlsxSheetInfo, remaining *i
 	}
 
 	// 无空洞的矩形本身就是一个连通区，直接使用 Excelize 的显示值。
-	if len(info.extra) == 0 && denseSheet(rows, merges) {
+	if len(info.extra) == 0 && !info.fallbackMerges && denseSheet(rows, merges) {
 		height, width := len(rows), len(rows[0])
+		if int64(height) > *remaining/int64(width) {
+			return errXLSXCells
+		}
 		*remaining -= int64(height) * int64(width)
 		t := &Table{Rows: rows, HeaderRows: 1}
 		for _, m := range merges {
@@ -449,7 +463,9 @@ func (s *xlsxSheet) addTables(rows [][]string, info *xlsxSheetInfo, remaining *i
 			}
 		}
 	}
-	for _, start := range slices.SortedFunc(maps.Keys(occupied), compareCells) {
+	keys := slices.AppendSeq(make([]cellKey, 0, len(occupied)), maps.Keys(occupied))
+	slices.SortFunc(keys, compareCells)
+	for _, start := range keys {
 		if !occupied[start] {
 			continue
 		}
@@ -470,17 +486,31 @@ func denseSheet(rows [][]string, merges []sheetMerge) bool {
 	if len(rows) == 0 || len(rows[0]) == 0 {
 		return false
 	}
+	// scanSheet 已排除重叠合并区，合并范围内的空格也算已占用。
+	empty := 0
 	for _, row := range rows {
-		if len(row) != len(rows[0]) || slices.Contains(row, "") {
+		if len(row) != len(rows[0]) {
 			return false
+		}
+		for _, value := range row {
+			if value == "" {
+				empty++
+			}
 		}
 	}
 	for _, m := range merges {
 		if m.anchorRow+m.rowSpan > len(rows) || m.anchorCol+m.colSpan > len(rows[0]) {
 			return false
 		}
+		for _, row := range rows[m.anchorRow : m.anchorRow+m.rowSpan] {
+			for _, value := range row[m.anchorCol : m.anchorCol+m.colSpan] {
+				if value == "" {
+					empty--
+				}
+			}
+		}
 	}
-	return true
+	return empty == 0
 }
 
 func compareCells(a, b cellKey) int {

@@ -166,6 +166,9 @@ func TestLibreOfficeTables(t *testing.T) {
 					t.Error("lost repeated values")
 				}
 			case "formats.xls":
+				if strings.Contains(doc.ToMarkdown(), "## 隐藏\n") || strings.Contains(doc.Text(), "隐藏内容") {
+					t.Error("hidden XLS sheet exported")
+				}
 				if !reflect.DeepEqual(tables[2].Table.Rows, [][]string{{"单独合并", ""}, {"", ""}, {"", ""}}) {
 					t.Errorf("trailing covered cells = %v", tables[2].Table.Rows)
 				}

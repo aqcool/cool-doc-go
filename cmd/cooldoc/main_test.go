@@ -52,6 +52,17 @@ func TestParseBinaryPPT(t *testing.T) {
 	}
 }
 
+func TestParseOutlineWithoutPages(t *testing.T) {
+	var out, stderr bytes.Buffer
+	if run([]string{"parse", "../../examples/docx/sample.docx", "--format", "outline"}, &out, &stderr) != 0 {
+		t.Fatal(stderr.String())
+	}
+	text := out.String()
+	if strings.Contains(text, "0 页") || strings.Contains(text, "(p") || !strings.Contains(text, "部署指南 > 环境要求") {
+		t.Fatal(text)
+	}
+}
+
 // TestParseOutlineXLSX 验证 outline 含分组名、表格行列与图片计数。
 func TestParseOutlineXLSX(t *testing.T) {
 	var out bytes.Buffer
@@ -60,7 +71,7 @@ func TestParseOutlineXLSX(t *testing.T) {
 		t.Fatalf("parse exit=%d", code)
 	}
 	text := out.String()
-	for _, want := range []string{"Sheet1", "表格:", "图片 #1"} {
+	for _, want := range []string{"(p1 Sheet1)", "表格:", "图片 #1", "(p1)"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("outline missing %q:\n%s", want, text)
 		}

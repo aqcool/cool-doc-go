@@ -30,6 +30,7 @@ type BBox struct {
 type Item struct {
 	Type          ItemType `json:"type"`
 	PageIdx       int64    `json:"page_idx,omitempty"` // 从 0 开始的页码
+	HasPage       bool     `json:"-"`                  // 区分首页和无页码的布局块
 	Text          string   `json:"text,omitempty"`
 	TextLevel     int64    `json:"text_level,omitempty"` // 正文为 0，标题从 1 开始
 	Label         string   `json:"label,omitempty"`      // 用于过滤页眉、页脚、目录等内容
@@ -113,7 +114,7 @@ func contentItems(doc *Document, source string, tableMaxRows int) []Item {
 	}
 	for _, b := range doc.Blocks {
 		s := doc.style(b)
-		if b.isLinkedCaption() {
+		if s.layer == LayerInvisible || b.isLinkedCaption() {
 			continue
 		}
 		if s.layer == LayerFurniture && b.Type != BlockHeader && b.Type != BlockFooter {
@@ -122,6 +123,7 @@ func contentItems(doc *Document, source string, tableMaxRows int) []Item {
 		it := Item{Type: ItemTypeText, Text: b.Text}
 		if len(b.Regions) > 0 {
 			r := b.Regions[0]
+			it.HasPage = r.Page > 0
 			it.PageIdx = int64(r.Page - 1)
 			if name, _ := path.enterPage(doc, r.Page); name != "" {
 				it.SectionPath = []string{name}

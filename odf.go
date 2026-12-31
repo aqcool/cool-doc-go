@@ -66,8 +66,17 @@ func (options ParseOptions) parseODF(data []byte, want string) (*Document, error
 			}
 		case "spreadsheet", "presentation", "drawing":
 			sheet := e.name == "spreadsheet"
+			hidden := make(map[string]bool)
 			if sheet {
 				d.doc.hints = &renderHints{sheets: true}
+				if styles := root.child("automatic-styles"); styles != nil {
+					for _, style := range styles.children {
+						if props := style.child("table-properties"); props != nil {
+							display := props.attr("display")
+							hidden[style.attr("name")] = display == "false" || display == "0"
+						}
+					}
+				}
 			}
 			for _, p := range e.children {
 				if (sheet && p.name != "table") || (!sheet && p.name != "page") {
@@ -77,7 +86,7 @@ func (options ParseOptions) parseODF(data []byte, want string) (*Document, error
 				if d.page > 4096 {
 					return nil, fmt.Errorf("cooldoc: OpenDocument 页数超限")
 				}
-				d.doc.Pages = append(d.doc.Pages, Page{Name: p.attr("name")})
+				d.doc.Pages = append(d.doc.Pages, Page{Name: p.attr("name"), Hidden: hidden[p.attr("style-name")]})
 				if sheet {
 					if err := d.table(p, true, BlockTable); err != nil {
 						return nil, err

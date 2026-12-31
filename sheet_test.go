@@ -2,6 +2,7 @@ package cooldoc
 
 import (
 	"bytes"
+	"encoding/json"
 	"reflect"
 	"strconv"
 	"strings"
@@ -325,7 +326,7 @@ func TestParseXLSXHiddenSheetUsesInvisibleLayer(t *testing.T) {
 	if _, err := f.NewSheet("隐藏"); err != nil {
 		t.Fatalf("new sheet: %v", err)
 	}
-	if err := f.SetCellValue("可见", "A1", "v"); err != nil {
+	if err := f.SetCellValue("可见", "A1", "public"); err != nil {
 		t.Fatalf("set cell: %v", err)
 	}
 	if err := f.SetCellValue("隐藏", "A1", "hidden"); err != nil {
@@ -352,7 +353,7 @@ func TestParseXLSXHiddenSheetUsesInvisibleLayer(t *testing.T) {
 	if len(doc.Tables) != 2 {
 		t.Fatalf("expected 2 tables, got %d", len(doc.Tables))
 	}
-	if txt := doc.Tables[0].Table.Rows[0][0]; txt != "v" {
+	if txt := doc.Tables[0].Table.Rows[0][0]; txt != "public" {
 		t.Fatalf("visible sheet cell: %q", txt)
 	}
 	if txt := doc.Tables[1].Table.Rows[0][0]; txt != "hidden" || doc.Tables[1].ContentLayer != LayerInvisible {
@@ -360,6 +361,29 @@ func TestParseXLSXHiddenSheetUsesInvisibleLayer(t *testing.T) {
 	}
 	if len(doc.Pages) < 2 || doc.Meta == nil || doc.Meta.PageCount != 2 {
 		t.Fatalf("hidden sheet page missing: pages=%+v meta=%+v", doc.Pages, doc.Meta)
+	}
+	parsed := doc.document()
+	raw, err := json.Marshal(parsed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := ParseDocument(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []*Document{parsed, restored} {
+		for _, text := range []string{d.ToMarkdown(), d.ToHTML(), d.Text()} {
+			if !strings.Contains(text, "public") || strings.Contains(text, "hidden") || strings.Contains(text, "隐藏") {
+				t.Errorf("unexpected visible content: %s", text)
+			}
+		}
+		chunks := ChunkDocument(d, ContentChunkOptions{})
+		if len(chunks) != 1 || !strings.Contains(chunks[0].Content, "public") {
+			t.Errorf("unexpected chunks: %+v", chunks)
+		}
+		if md := d.ToMarkdownWithOptions(ExportOptions{Layers: []ContentLayer{LayerInvisible}}); !strings.Contains(md, "hidden") {
+			t.Errorf("explicit hidden export lost data: %s", md)
+		}
 	}
 }
 
@@ -719,6 +743,7 @@ func TestXLSXCellBudget(t *testing.T) {
 		{"sparse", mustBuildMergedXLSX(t, "L", map[string]string{"A1": "1", "B1": "1", "C1": "1", "A2": "2", "A3": "3"}, nil), 9},
 		{"separate", mustBuildMergedXLSX(t, "间隔", map[string]string{"A1": "1", "Z20": "2"}, nil), 2},
 		{"merge", mustBuildMergedXLSX(t, "合并", map[string]string{"A1": "1"}, [][2]string{{"A1", "C3"}}), 9},
+		{"denseMerge", mustBuildMergedXLSX(t, "合并", map[string]string{"A1": "1", "C1": "3"}, [][2]string{{"A1", "B1"}}), 3},
 		{"workbook", mustBuildTestXLSX(t, map[string][][]string{"甲": {{"1", "1"}}, "乙": {{"2", "2"}}}), 4},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

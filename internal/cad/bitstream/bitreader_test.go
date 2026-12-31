@@ -6,6 +6,19 @@ import (
 	"testing"
 )
 
+func TestTruncatedUnalignedRead(t *testing.T) {
+	r := NewBitStream([]byte{1, 2})
+	allocs := testing.AllocsPerRun(10, func() {
+		r.SetBitPos(3)
+		if _, err := r.ReadRCS(65535); err != ErrUnexpectedEOF || r.TellBits() != 19 {
+			t.Fatalf("截断数据: %v, 位置 %d", err, r.TellBits())
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("截断读取分配了 %v 次", allocs)
+	}
+}
+
 func TestReadRDOffsets(t *testing.T) {
 	data := []byte{13, 25, 63, 255, 8, 6, 7, 128, 99}
 	for offset := range uint64(8) {

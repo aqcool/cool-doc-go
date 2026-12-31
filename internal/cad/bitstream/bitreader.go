@@ -192,10 +192,14 @@ func (r *BitStream) ReadRC() (uint8, error) {
 // （零拷贝，只读语义——对象数据段缓冲区被全部记录共享，禁止原地修改），
 // 非对齐时逐字节拼合。
 func (r *BitStream) collectRaw(n int) ([]byte, error) {
-	if r.Sub == 0 {
-		if r.Pos+n > len(r.Src) {
-			return nil, ErrUnexpectedEOF
+	if n < 0 || r.Pos < 0 || n > len(r.Src)-r.Pos {
+		// 非对齐读取失败时，保持逐字节 ReadRC 的游标位置。
+		if r.Sub != 0 && r.Pos >= 0 && r.Pos < len(r.Src) {
+			r.Pos = len(r.Src)
 		}
+		return nil, ErrUnexpectedEOF
+	}
+	if r.Sub == 0 {
 		out := r.Src[r.Pos : r.Pos+n]
 		r.Pos += n
 		return out, nil

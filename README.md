@@ -104,7 +104,7 @@ cooldoc parse examples/xls/merged.xls --sheet 库存 --format md
 
 图片资源写入 `uri`，说明和脚注通过 `target_id` 关联布局块，分块结果可按块 ID 和位置回查。复杂格式在内存中处理分组和坐标，导出和分块直接消费布局块。
 
-**JSON 可能包含隐藏工作表和备注。** 可见性、列表符号和代码语言只用于本地渲染，读回 JSON 后按现有字段渲染。分享前请过滤敏感内容。
+**Document JSON 保留隐藏工作表和备注，分享前请过滤敏感内容。** 隐藏工作表标记为 `"hidden": true`。默认 Markdown、HTML、检索条目、分块和大纲会跳过这些工作表，读回 JSON 后同样生效。旧 JSON 没有隐藏标记，请从原文件重新解析。列表符号和代码语言只用于本地渲染。
 
 ## 图片与图纸
 
@@ -178,7 +178,7 @@ cooldoc batch examples/docx/sample.docx examples/ppt/sample.ppt -j 2 --format md
 
 单图超过 `MaxImageBytes` 时，CAD、DOCX、XLSX 和 PPTX 保留图片块并将 `uri` 留空。SVG 跳过预览，保留文字。旧版 Office、RTF、Visio、OpenDocument、XPS/OXPS 和 Notebook 返回错误。独立位图文件使用 `MaxFileBytes`。单图、文档累计额度和解压限制分别生效。
 
-这些设置不限制进程峰值内存。CAD 画布每像素占 4 字节，提高像素上限或并行数会增加内存需求。
+这些设置不限制进程峰值内存。CAD 只为绘制过的区域分配 RGB 像素块，逐行生成索引色 PNG。提高像素上限或并行数会增加内存需求。
 
 XLSX 及其变体的各连通区域分别按行数乘列数计算，计入区域内的空格位和合并占位。超限时返回错误，不截断文档。处理更大的工作簿时可显式提高上限。
 

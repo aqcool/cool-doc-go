@@ -6,7 +6,6 @@
 package cad
 
 import (
-	"image"
 	"image/color"
 	"math"
 
@@ -16,15 +15,48 @@ import (
 	"github.com/aqcool/cool-doc-go/internal/cad/entity"
 )
 
+// 图纸通常有大片空白，首次落笔才分配对应的 RGB 块。
+const tileSize = 32
+
+type rgb struct{ r, g, b byte }
+type tile [tileSize][tileSize]rgb
+
+var whiteTile = func() (t tile) {
+	for y := range t {
+		for x := range t[y] {
+			t[y][x] = rgb{255, 255, 255}
+		}
+	}
+	return t
+}()
+
 // canvas 像素画布与世界→像素变换。
 type canvas struct {
-	img           *image.RGBA
-	width, height float64
+	width, height int
+	cols          int
+	tiles         []*tile
 	scale         float64
 	minX, maxY    float64
 	lineWidth     float64 // 默认线宽（像素，随渲染宽度自适应，见 adaptiveLineWidth）
 	font          *opentype.Font
 	tr            *textRenderer // 文本渲染器（首次画文本懒初始化，单协程使用）
+}
+
+func newCanvas(width, height int) *canvas {
+	cols := (width + tileSize - 1) / tileSize
+	rows := (height + tileSize - 1) / tileSize
+	return &canvas{width: width, height: height, cols: cols, tiles: make([]*tile, cols*rows)}
+}
+
+func (c *canvas) pixel(x, y int) *rgb {
+	i := y/tileSize*c.cols + x/tileSize
+	t := c.tiles[i]
+	if t == nil {
+		t = new(tile)
+		*t = whiteTile
+		c.tiles[i] = t
+	}
+	return &t[y%tileSize][x%tileSize]
 }
 
 // adaptiveLineWidth 默认线宽随渲染宽度自适应：2048 宽保持历史口径 0.75px
@@ -129,12 +161,12 @@ func (c *canvas) drawPixelLine(x1, y1, x2, y2 float64, col color.RGBA) {
 	if brush <= 0 {
 		brush = 0.75 // 兜底（测试直接构造 canvas 未设线宽时保持历史口径）
 	}
-	w := float64(c.img.Bounds().Dx())
-	h := float64(c.img.Bounds().Dy())
+	w := float64(c.width)
+	h := float64(c.height)
 	// 圆盘笔刷判定：Hypot(d)≤brush ⟺ dX²+dY²≤brush²（brush>0），平方比较
 	// 免每像素开方（笔刷判定是逐像素热循环，pprof archHypot ~5%）
 	limit2 := brush * brush
-	bDx, bDy := c.img.Bounds().Dx(), c.img.Bounds().Dy()
+	bDx, bDy := c.width, c.height
 	// 参数化裁剪到画布外扩 1 像素的范围，离群长线段不逐像素推进
 	t0, t1 := 0.0, 1.0
 	dx, dy := x2-x1, y2-y1
@@ -193,7 +225,7 @@ func (c *canvas) drawPixelLine(x1, y1, x2, y2 float64, col color.RGBA) {
 				}
 				dxPix := float64(px) + 0.5 - cx
 				if dxPix*dxPix+dy2 <= limit2 {
-					c.img.SetRGBA(px, py, col)
+					*c.pixel(px, py) = rgb{col.R, col.G, col.B}
 				}
 			}
 		}
@@ -218,22 +250,6 @@ func (c *canvas) drawLabel(lb drawing.Label, col color.RGBA) {
 	edges := [4][2]int{{0, 1}, {1, 2}, {2, 3}, {3, 0}}
 	for _, e := range edges {
 		c.drawPixelLine(pix[e[0]][0], pix[e[0]][1], pix[e[1]][0], pix[e[1]][1], col)
-	}
-}
-
-// drawRect 填充矩形区域：按行 copy 预填字节行（背景整幅填充在大画布上
-// 可达数百万像素，逐像素 SetRGBA 是渲染热点之一；Pix 布局 RGBA 与
-// SetRGBA 逐字节一致）。
-func drawRect(img *image.RGBA, r image.Rectangle, col color.RGBA) {
-	w := r.Dx()
-	row := make([]byte, w*4)
-	for x := 0; x < w; x++ {
-		row[4*x], row[4*x+1], row[4*x+2], row[4*x+3] = col.R, col.G, col.B, col.A
-	}
-	off := img.PixOffset(r.Min.X, r.Min.Y)
-	for y := r.Min.Y; y < r.Max.Y; y++ {
-		copy(img.Pix[off:off+w*4], row)
-		off += img.Stride
 	}
 }
 

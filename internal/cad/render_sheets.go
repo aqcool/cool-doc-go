@@ -4,8 +4,6 @@ package cad
 
 import (
 	"fmt"
-	"image"
-	"image/color"
 	"math"
 	"regexp"
 	"sort"
@@ -68,8 +66,7 @@ const (
 	// 框内内容达标的占比低于该值时整块排除（设备块只有个别实例碰巧
 	// 落在标注密集区，真图框每张都装内容）。
 	sheetContentPassRate = 0.8
-	// SheetMaxAutoWidth 自适应宽度上限：防微缩标注把宽度推到内存失控
-	//（16384×~6500 RGBA 约 420MB/张，已覆盖 A0 图幅全部正文字清晰）。
+	// SheetMaxAutoWidth 限制微缩标注触发的自适应放大。
 	SheetMaxAutoWidth = 16384
 	// sheetTextMinPx 文字清晰像素高下限：sheetWidthFor 自适应宽度与
 	// 渲染前清晰度预估共用的达标口径（主体文字/全部文字 ≥8px 可读）。
@@ -1506,7 +1503,7 @@ func (sp *sheetPipeline) sheetWidthFor(vp drawing.Box2, sheet Sheet) int {
 
 // 先确定最终尺寸，放大超限时沿用上一档，避免分配中间画布。
 func (sp *sheetPipeline) pageSize(vp drawing.Box2, startWidth int, maxPixels int64) (width, height int) {
-	// RGBA 每像素 4 字节，缓冲区长度必须能用 int 表示。
+	// 按每像素 4 字节保守限制画布尺寸，避免整数溢出。
 	maxPixels = min(maxPixels, int64(math.MaxInt/4))
 	for w := startWidth; w <= sheetHardMaxWidth; w *= 2 {
 		scale := float64(w) / (vp.MaxX - vp.MinX)
@@ -1529,16 +1526,16 @@ func (sp *sheetPipeline) renderPage(sheet Sheet, font *opentype.Font, maxPixels 
 		return Page{}, fmt.Errorf("图框 %q 超出画布像素上限 MaxCADPagePixels (%d)", sheet.Name, maxPixels)
 	}
 	scale := float64(width) / (vp.MaxX - vp.MinX)
-	img := image.NewRGBA(image.Rect(0, 0, width, height))
-	drawRect(img, img.Rect, color.RGBA{255, 255, 255, 255})
-	cv := canvas{img: img, width: float64(width), height: float64(height), lineWidth: adaptiveLineWidth(float64(width)), font: font}
+	cv := newCanvas(width, height)
+	cv.lineWidth = adaptiveLineWidth(float64(width))
+	cv.font = font
 	cv.setTransform(vp, scale)
 	for i := range sp.prims {
 		if primInBox(&sp.prims[i], vp) {
 			cv.drawPrimitive(sp.prims[i], sp.doc, true)
 		}
 	}
-	data, err := encodePNG(img)
+	data, err := encodePNG(cv)
 	if err != nil {
 		return Page{}, err
 	}

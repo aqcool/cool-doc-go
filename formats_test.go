@@ -81,6 +81,9 @@ func TestFormatLibreOffice(t *testing.T) {
 	if len(ods.Pages) != 2 || !strings.Contains(ods.ToMarkdown(), "| 编码 | 单价 | 单价 |") || strings.Count(ods.ToMarkdown(), "| 000007 | 0.00 | 12.50 | 12.5% |") != 2 {
 		t.Fatal(ods.ToMarkdown())
 	}
+	if strings.Contains(ods.ToMarkdown(), "## 隐藏\n") || strings.Contains(ods.Text(), "隐藏内容") {
+		t.Error("hidden ODS sheet exported")
+	}
 	odp := read("table.odp")
 	if len(odp.Pages) != 2 || countBlocks(odp, BlockNote) == 0 || odp.Blocks[len(odp.Blocks)-1].page() != 2 {
 		t.Fatal(odp)

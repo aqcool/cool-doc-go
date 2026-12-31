@@ -16,8 +16,12 @@ import (
 func Outline(doc *cooldoc.Document) string {
 	items := ToItems(doc)
 	var b strings.Builder
-	fmt.Fprintf(&b, "文档: %d 页 | %d 文本块 | %d 表格 | %d 图片\n",
-		len(doc.Pages), countType(items, cooldoc.ItemTypeText), countType(items, cooldoc.ItemTypeTable), countType(items, cooldoc.ItemTypeImage))
+	b.WriteString("文档: ")
+	if len(doc.Pages) > 0 {
+		fmt.Fprintf(&b, "%d 页 | ", len(doc.Pages))
+	}
+	fmt.Fprintf(&b, "%d 文本块 | %d 表格 | %d 图片\n",
+		countType(items, cooldoc.ItemTypeText), countType(items, cooldoc.ItemTypeTable), countType(items, cooldoc.ItemTypeImage))
 
 	if sheets := collectGroups(items); len(sheets) > 1 {
 		fmt.Fprintf(&b, "分组(%d): %s\n", len(sheets), strings.Join(sheets, " / "))
@@ -30,7 +34,7 @@ func Outline(doc *cooldoc.Document) string {
 			continue
 		}
 		indent := strings.Repeat("  ", clampLevel(item.TextLevel))
-		fmt.Fprintf(&b, "%s- %s (p%d)\n", indent, oneLine(item.Text), item.PageIdx+1)
+		fmt.Fprintf(&b, "%s- %s%s\n", indent, oneLine(item.Text), location(item, ""))
 		headings++
 	}
 	if headings == 0 {
@@ -45,7 +49,7 @@ func Outline(doc *cooldoc.Document) string {
 		}
 		tables++
 		rows, cols := estimateTableSize(item.TableBody)
-		fmt.Fprintf(&b, "  #%d %d行x%d列 (p%d %s)\n", tables, rows, cols, item.PageIdx+1, sectionTail(item.SectionPath))
+		fmt.Fprintf(&b, "  #%d %d行x%d列%s\n", tables, rows, cols, location(item, sectionTail(item.SectionPath)))
 	}
 	if tables == 0 {
 		b.WriteString("  (无表格)\n")
@@ -61,9 +65,19 @@ func Outline(doc *cooldoc.Document) string {
 		if caption == "" || strings.HasPrefix(caption, "data:") {
 			caption = "(无说明)"
 		}
-		fmt.Fprintf(&b, "图片 #%d: %s (p%d)\n", images, caption, item.PageIdx+1)
+		fmt.Fprintf(&b, "图片 #%d: %s%s\n", images, caption, location(item, ""))
 	}
 	return b.String()
+}
+
+func location(item cooldoc.Item, section string) string {
+	if item.HasPage {
+		section = strings.TrimSpace(fmt.Sprintf("p%d %s", item.PageIdx+1, section))
+	}
+	if section == "" {
+		return ""
+	}
+	return " (" + section + ")"
 }
 
 // renderItemsMarkdown 把过滤后的 content_list 渲染为简化 Markdown：标题按

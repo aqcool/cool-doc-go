@@ -470,7 +470,7 @@ func (tr *textRenderer) warpMask(mask *image.Gray, cx, cy, ax, ay, bx, by float6
 			maxY = ys[i]
 		}
 	}
-	bounds := tr.cv.img.Bounds()
+	bounds := image.Rect(0, 0, tr.cv.width, tr.cv.height)
 	px0, py0 := int(math.Floor(minX))-1, int(math.Floor(minY))-1
 	px1, py1 := int(math.Ceil(maxX))+1, int(math.Ceil(maxY))+1
 	if px0 < bounds.Min.X {
@@ -521,24 +521,19 @@ func (tr *textRenderer) warpMask(mask *image.Gray, cx, cy, ax, ay, bx, by float6
 			c11 := float64(pix[y1*strideMask+x1])
 			cov := ((c00*(1-fx2)+c10*fx2)*(1-fy2) + (c01*(1-fx2)+c11*fx2)*fy2) / 255
 			if cov > 0 {
-				blendCoverage(tr.cv.img, px, py, col, cov)
+				blendCoverage(tr.cv.pixel(px, py), col, cov)
 			}
 		}
 	}
 }
 
-// blendCoverage source-over 预乘混合：col 视为不透明前景，按覆盖率 cov 与
-// 目标既有像素合成（image.RGBA Pix 为预乘布局，字形边缘平滑过渡）。
-func blendCoverage(img *image.RGBA, x, y int, col color.RGBA, cov float64) {
-	if cov > 1 {
-		cov = 1
-	}
-	i := img.PixOffset(x, y)
+// 白底画布始终不透明，按字形覆盖率混合 RGB。
+func blendCoverage(dst *rgb, col color.RGBA, cov float64) {
+	cov = min(cov, 1)
 	keep := 1 - cov
-	img.Pix[i+0] = byte(float64(col.R)*cov + float64(img.Pix[i+0])*keep + 0.5)
-	img.Pix[i+1] = byte(float64(col.G)*cov + float64(img.Pix[i+1])*keep + 0.5)
-	img.Pix[i+2] = byte(float64(col.B)*cov + float64(img.Pix[i+2])*keep + 0.5)
-	img.Pix[i+3] = byte(255*cov + float64(img.Pix[i+3])*keep + 0.5)
+	dst.r = byte(float64(col.R)*cov + float64(dst.r)*keep + 0.5)
+	dst.g = byte(float64(col.G)*cov + float64(dst.g)*keep + 0.5)
+	dst.b = byte(float64(col.B)*cov + float64(dst.b)*keep + 0.5)
 }
 
 // drawMText 绘制 MTEXT：rect_width 贪心换行 → attachment 1-9 计算块内

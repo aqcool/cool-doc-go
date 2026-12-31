@@ -104,7 +104,7 @@ The CLI and Go parsers share the [Document type](document.go). Pass the resultin
 
 Images use `uri`. Captions and footnotes link to block IDs. Chunk metadata carries block IDs and regions. Complex parsers resolve groups and positions in memory. Exports consume the resulting blocks directly.
 
-**JSON can include hidden sheets and notes.** Visibility, list markers and code languages are local rendering hints. After JSON read-back, rendering uses the fields available in the document. Filter sensitive content before sharing.
+**Document JSON retains hidden sheets and notes. Filter sensitive content before sharing.** Hidden sheets carry `"hidden": true`. Default Markdown and HTML exports, content lists, chunks and outlines skip these sheets, including after JSON read-back. Older JSON lacks this flag, so reparse the original workbook. List markers and code languages are local rendering hints.
 
 ## Images and CAD drawings
 
@@ -178,7 +178,7 @@ Each JSONL record has a `source` such as `archive.zip!/dir/plan.vsdx` and one of
 
 When an image exceeds `MaxImageBytes`, CAD, DOCX, XLSX and PPTX keep its block with an empty `uri`. SVG skips the preview and preserves text. Legacy Office, RTF, Visio, OpenDocument, XPS/OXPS and Notebook return an error. Standalone raster images use `MaxFileBytes`. Per-image, aggregate document and decompression limits apply independently.
 
-These settings do not cap peak process memory. CAD canvases use four bytes per pixel. Increasing the pixel limit or concurrency can increase memory use.
+These settings do not cap peak process memory. CAD allocates RGB tiles only where it draws and encodes indexed PNGs one row at a time. Increasing the pixel limit or concurrency can increase memory use.
 
 For XLSX and its variants, each region counts as height × width, including blank and merged cells. Separate regions are counted independently. Exceeding the limit returns an error without truncating the document. Set a higher value explicitly for larger workbooks.
 

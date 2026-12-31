@@ -42,6 +42,7 @@ func (options ParseOptions) parseMSBin(data []byte, format string) (*Document, e
 		var page Page
 		if part.Kind == core.PartSlide || part.Kind == core.PartPage || part.Kind == core.PartSheet {
 			page = Page{Name: part.Name, Width: part.Width, Height: part.Height}
+			page.Hidden = part.Kind == core.PartSheet && part.Display&core.DisplayHidden != 0
 			doc.Pages = append(doc.Pages, page)
 		}
 		start := len(doc.Blocks)

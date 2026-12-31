@@ -12,6 +12,7 @@ type Document struct {
 // Page 表示一页原文、一张幻灯片或一张工作表。页码为数组下标加一。
 type Page struct {
 	Name     string  `json:"name,omitempty" desc:"页面或工作表名称"`
+	Hidden   bool    `json:"hidden,omitempty" desc:"隐藏工作表"`
 	Width    float64 `json:"width,omitempty" desc:"页面宽度"`
 	Height   float64 `json:"height,omitempty" desc:"页面高度"`
 	Rotation int     `json:"rotation,omitempty" desc:"页面旋转角度（度）"`

@@ -43,6 +43,9 @@ func (d *Document) style(b Block) blockStyle {
 	if d.hints != nil {
 		s = d.hints.styles[b.ID]
 	}
+	if page := b.page(); page > 0 && page <= len(d.Pages) && d.Pages[page-1].Hidden {
+		s.layer = LayerInvisible
+	}
 	if s.layer == "" {
 		switch b.Type {
 		case BlockHeader, BlockFooter, BlockPageNumber:
@@ -141,8 +144,9 @@ func ExportMarkdownWithOptions(doc *Document, o ExportOptions) string {
 			return
 		}
 		for page < min(n, len(doc.Pages)) {
-			if name := doc.Pages[page].Name; name != "" {
-				fmt.Fprintf(&out, "\n## %s\n\n", name)
+			sheet := doc.Pages[page]
+			if sheet.Name != "" && (!sheet.Hidden || o.allows(LayerInvisible)) {
+				fmt.Fprintf(&out, "\n## %s\n\n", sheet.Name)
 			}
 			page++
 		}
