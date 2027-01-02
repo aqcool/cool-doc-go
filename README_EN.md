@@ -87,7 +87,7 @@ When reading from stdin, pass a filename with `--name`. For `md` and `content-li
 
 ## Document layout
 
-The CLI and Go parsers share the [Document type](document.go). Pass the resulting JSON to `ParseDocument` or `ParseByExt("file.json", data)`. Applications supply source names and hashes separately.
+The CLI and Go parsers share the [Document type](internal/layout/document.go). Pass the resulting JSON to `ParseDocument` or `ParseByExt("file.json", data)`. Applications supply source names and hashes separately.
 
 ~~~json
 {
@@ -181,6 +181,12 @@ When an image exceeds `MaxImageBytes`, CAD, DOCX, XLSX and PPTX keep its block w
 These settings do not cap peak process memory. CAD allocates RGB tiles only where it draws and encodes indexed PNGs one row at a time. Increasing the pixel limit or concurrency can increase memory use.
 
 For XLSX and its variants, each region counts as height × width, including blank and merged cells. Separate regions are counted independently. Exceeding the limit returns an error without truncating the document. Set a higher value explicitly for larger workbooks.
+
+## Source layout
+
+The root package exposes the Go API and handles batch parsing. The command lives in `cmd/cooldoc`, with output formatting in `cli`.
+Format parsers live under [internal](internal/). Word, Excel and PowerPoint share [office](internal/office/).
+The [layout](internal/layout/) package handles document layout, export and chunking. Unit tests sit alongside the code they cover. Cross-format tests live in [integration](internal/integration/).
 
 ## Tests
 

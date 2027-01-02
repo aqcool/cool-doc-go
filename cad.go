@@ -4,14 +4,21 @@ package cooldoc
 import (
 	"bytes"
 	"cmp"
+	"compress/gzip"
+	_ "embed"
 	"fmt"
 	"math"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+
+	"golang.org/x/image/font/opentype"
 
 	"github.com/aqcool/cool-doc-go/internal/cad"
 	"github.com/aqcool/cool-doc-go/internal/cad/drawing"
+	"github.com/aqcool/cool-doc-go/internal/layout"
+	"github.com/aqcool/cool-doc-go/internal/media"
 )
 
 // cadFormat 标识 CAD 字节流的容器家族（DWG 二进制 / DXF 文本或二进制）。
@@ -31,18 +38,18 @@ type CADOptions struct {
 }
 
 // ParseCAD 根据文件内容判断 DWG 或 DXF 格式，并按图框分页。
-func ParseCAD(data []byte) (*Document, error) { return finishLayout(buildCAD(data)) }
+func ParseCAD(data []byte) (*Document, error) { return fromLayout(layout.Finish(buildCAD(data))) }
 
-func buildCAD(data []byte) (*layoutBuilder, error) {
+func buildCAD(data []byte) (*layout.Builder, error) {
 	return buildCADWithOptions(data, CADOptions{})
 }
 
 // ParseCADWithOptions 解析 CAD 图纸，每页保留图名、渲染图和图框内文本。
 func ParseCADWithOptions(data []byte, opt CADOptions) (*Document, error) {
-	return finishLayout(buildCADWithOptions(data, opt))
+	return fromLayout(layout.Finish(buildCADWithOptions(data, opt)))
 }
 
-func buildCADWithOptions(data []byte, opt CADOptions) (*layoutBuilder, error) {
+func buildCADWithOptions(data []byte, opt CADOptions) (*layout.Builder, error) {
 	if min(opt.MaxCADPagePixels, opt.MaxImageBytes) < 0 {
 		return nil, fmt.Errorf("cooldoc: CAD 大小限制不能为负数")
 	}
@@ -60,7 +67,7 @@ func buildCADWithOptions(data []byte, opt CADOptions) (*layoutBuilder, error) {
 		return nil, fmt.Errorf("cooldoc: CAD %s 解析失败: %w", format, err)
 	}
 
-	doc := newLayout(cadDocumentName(opt.Filename))
+	doc := layout.NewBuilder(cadDocumentName(opt.Filename))
 
 	pages, outside, err := cad.Render(cdoc, loadCADFont(), cmp.Or(opt.MaxCADPagePixels, 400_000_000))
 	if err != nil {
@@ -78,22 +85,22 @@ func buildCADWithOptions(data []byte, opt CADOptions) (*layoutBuilder, error) {
 		doc.Pages[i].Name = res.Name
 		box := res.Box
 		group := doc.AddSectionGroup(res.Name, nil)
-		prov := []sourcePosition{{
+		prov := []layout.SourcePosition{{
 			PageNo: pageNo,
 			BBox:   &SourceBox{L: 0, T: 0, R: float64(res.Width), B: height, CoordOrigin: CoordOriginTopLeft},
 		}}
 		doc.AddHeading(1, res.Name, prov, &group)
 		doc.AddPicture(&ImageRef{
 			Mimetype: "image/png",
-			Dpi:      defaultImageDPI,
+			Dpi:      media.DefaultImageDPI,
 			Size:     &ImageSize{Width: float64(res.Width), Height: height},
-			URI:      mediaDataURI("image/png", res.PNG, opt.MaxImageBytes),
+			URI:      media.DataURI("image/png", res.PNG, opt.MaxImageBytes),
 		}, prov, &group)
 		for _, st := range res.Texts {
 			doc.AddText(LabelText, st.Text, cadSheetTextProv(pageNo, st, box, float64(res.Width), height), &group)
 		}
 	}
-	doc.Meta = &sourceMeta{PageCount: len(pages)}
+	doc.Meta = &layout.SourceMeta{PageCount: len(pages)}
 	return doc, nil
 }
 
@@ -115,12 +122,12 @@ func cadDocumentName(filename string) string {
 // 参考；Y 轴翻转到 左上角 原点，插入点为基线左端。文本
 // 宽度按 CJK 全角/半角字宽估算（真实字形宽依赖渲染字体链，无法精确
 // 复原）。图框盒退化（零宽高/非有限值）时退化为仅页号。
-func cadSheetTextProv(pageNo int64, st cad.SheetText, box [4]float64, pageW, pageH float64) []sourcePosition {
+func cadSheetTextProv(pageNo int64, st cad.SheetText, box [4]float64, pageW, pageH float64) []layout.SourcePosition {
 	worldW := box[2] - box[0]
 	worldH := box[3] - box[1]
 	if worldW <= 0 || worldH <= 0 || math.IsNaN(worldW) || math.IsInf(worldW, 0) ||
 		math.IsNaN(st.X) || math.IsInf(st.X, 0) || math.IsNaN(st.Y) || math.IsInf(st.Y, 0) {
-		return []sourcePosition{{PageNo: pageNo}}
+		return []layout.SourcePosition{{PageNo: pageNo}}
 	}
 	scaleX := pageW / worldW
 	scaleY := pageH / worldH
@@ -132,7 +139,7 @@ func cadSheetTextProv(pageNo int64, st cad.SheetText, box [4]float64, pageW, pag
 	px := (st.X - box[0]) * scaleX
 	py := (box[3] - st.Y) * scaleY
 	textW := cadTextWidthEstimate(st.Text) * textH * scaleY
-	return []sourcePosition{{
+	return []layout.SourcePosition{{
 		PageNo: pageNo,
 		BBox: &SourceBox{
 			L:           px,
@@ -219,3 +226,22 @@ func looksLikeASCIIDXF(data []byte) bool {
 	}
 	return false
 }
+
+//go:embed assets/cad/cad.ttf.gz
+var cadFont []byte
+
+// 共享只读字体。不同画布各自创建字形缓存和绘制上下文。
+var loadCADFont = sync.OnceValue(func() *opentype.Font {
+	reader, err := gzip.NewReader(bytes.NewReader(cadFont))
+	if err != nil {
+		return nil
+	}
+	defer reader.Close()
+	var data bytes.Buffer
+	data.Grow(10 << 20)
+	if _, err := data.ReadFrom(reader); err != nil {
+		return nil
+	}
+	font, _ := opentype.Parse(data.Bytes())
+	return font
+})

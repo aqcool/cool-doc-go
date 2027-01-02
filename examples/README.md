@@ -60,4 +60,4 @@ go test . -run '^TestExamples(Cad)?Golden$'
 
 在 [examples_test.go](../examples_test.go) 的 `examplesSources()` 登记目录和文件名。合成样例还需提供 `build` 函数。运行更新命令后检查源文件与对应的 `*.expected.md`。
 
-图片资源、尺寸和 SVG 文本节点由 [image_test.go](../image_test.go) 和 [svg_test.go](../svg_test.go) 覆盖。
+图片资源、尺寸和 SVG 文本节点由 [image_test.go](../internal/media/image_test.go) 和 [svg_test.go](../internal/media/svg_test.go) 覆盖。

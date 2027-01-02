@@ -21,6 +21,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/aqcool/cool-doc-go/internal/layout"
 )
 
 // benchDocStats 单文档解析指标。
@@ -193,7 +195,7 @@ func TestBenchmarkSamples(t *testing.T) {
 
 // TestCollectBenchDocumentStats 验证公式、合并单元格和图片资产指标可重复计算。
 func TestCollectBenchDocumentStats(t *testing.T) {
-	doc := newLayout("bench")
+	doc := layout.NewBuilder("bench")
 	doc.AddPage(1, 100, 200)
 	doc.AddFormula(`x^{2}`, nil, nil)
 	doc.AddTable([]TableCell{{
@@ -204,13 +206,13 @@ func TestCollectBenchDocumentStats(t *testing.T) {
 	doc.AddPicture(&ImageRef{
 		Mimetype: "image/png", Dpi: 72, Size: &ImageSize{Width: 10, Height: 10},
 		URI: "data:image/png;base64,AQID",
-	}, []sourcePosition{{
+	}, []layout.SourcePosition{{
 		PageNo: 1,
 		BBox:   &SourceBox{L: 0, B: 0, R: 50, T: 100, CoordOrigin: CoordOriginBottomLeft},
 	}}, nil)
 
 	stats := benchDocStats{}
-	collectBenchDocumentStats(&stats, doc.document())
+	collectBenchDocumentStats(&stats, (*Document)(doc.Document()))
 	if !stats.OK || stats.Formulas != 1 || stats.FormulaChars != 5 {
 		t.Fatalf("formula stats = %+v", stats)
 	}

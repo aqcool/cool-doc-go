@@ -87,7 +87,7 @@ cooldoc parse examples/xls/merged.xls --sheet 库存 --format md
 
 ## 文档布局
 
-命令行和 Go 解析器共用 [Document 定义](document.go)。用 `ParseDocument` 或 `ParseByExt("file.json", data)` 读回。文件名、哈希等来源信息由调用方另存。
+命令行和 Go 解析器共用 [Document 定义](internal/layout/document.go)。用 `ParseDocument` 或 `ParseByExt("file.json", data)` 读回。文件名、哈希等来源信息由调用方另存。
 
 ~~~json
 {
@@ -181,6 +181,12 @@ cooldoc batch examples/docx/sample.docx examples/ppt/sample.ppt -j 2 --format md
 这些设置不限制进程峰值内存。CAD 只为绘制过的区域分配 RGB 像素块，逐行生成索引色 PNG。提高像素上限或并行数会增加内存需求。
 
 XLSX 及其变体的各连通区域分别按行数乘列数计算，计入区域内的空格位和合并占位。超限时返回错误，不截断文档。处理更大的工作簿时可显式提高上限。
+
+## 源码目录
+
+根目录保留 Go 公共 API 和批量解析入口。`cmd/cooldoc` 是命令行入口，`cli` 负责输出展示。
+各格式的解析器在 [internal](internal/) 下，Word、Excel 和 PowerPoint 共用 [office](internal/office/)。
+[layout](internal/layout/) 负责文档布局、导出和分块。单元测试跟随实现，跨格式测试放在 [integration](internal/integration/)。
 
 ## 测试
 

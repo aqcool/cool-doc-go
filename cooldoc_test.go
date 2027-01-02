@@ -3,10 +3,13 @@ package cooldoc
 import (
 	"strings"
 	"testing"
+
+	"github.com/aqcool/cool-doc-go/internal/markup"
+	"github.com/aqcool/cool-doc-go/internal/testutil"
 )
 
 func TestSanitizeText(t *testing.T) {
-	got := sanitizeText("a\x00b\x01c\nd\te")
+	got := markup.SanitizeText("a\x00b\x01c\nd\te")
 	if got != "abc\nd\te" {
 		t.Fatalf("sanitize = %q", got)
 	}
@@ -41,7 +44,7 @@ func TestParseText(t *testing.T) {
 	if len(items) != 1 || items[0].Text != "hello world" {
 		t.Fatalf("unexpected items: %+v", items)
 	}
-	// ParseText 产出经过 sanitizeText：控制字符被清理、首尾空白被裁剪
+	// ParseText 产出经过 markup.SanitizeText：控制字符被清理、首尾空白被裁剪
 	if text := pdoc.Text(); strings.TrimSpace(text) != "hello world" {
 		t.Fatalf("text = %q", text)
 	}
@@ -61,19 +64,29 @@ func TestParseTextBOM(t *testing.T) {
 	}
 }
 
-func TestEscapeMarkdownTableCell(t *testing.T) {
-	if got := escapeMarkdownTableCell("a|b\nc"); got != `a\|b c` {
-		t.Fatalf("escape = %q", got)
+// TestParseByExtToMarkdown 验证一步导出：Markdown 输入按原文还原、docx 输入
+// 经解析还原、未知扩展名返回错误。
+func TestParseByExtToMarkdown(t *testing.T) {
+	out, err := ParseByExtToMarkdown("样例.md", []byte("# 标题一\n\n正文内容\n"))
+	if err != nil {
+		t.Fatalf("md: %v", err)
 	}
-}
+	if !strings.Contains(out, "# 标题一") || !strings.Contains(out, "正文内容") {
+		t.Fatalf("md out: %s", out)
+	}
 
-func TestParseMarkdownTableLooseFallback(t *testing.T) {
-	// 缺分隔行时回退宽松解析（goldmark 无法识别该格式）
-	rows := ParseMarkdownTable("| 姓名 | 年龄 |\n| 张三 | 20 |")
-	if len(rows) != 2 || rows[0][0] != "姓名" || rows[1][0] != "张三" {
-		t.Fatalf("rows = %v", rows)
+	docxData := testutil.Docx(t, testutil.DocxXML(
+		`<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>部署指南</w:t></w:r></w:p>`+
+			`<w:p><w:r><w:t>准备 Docker 环境。</w:t></w:r></w:p>`))
+	out, err = ParseByExtToMarkdown("部署.docx", docxData)
+	if err != nil {
+		t.Fatalf("docx: %v", err)
 	}
-	if !isTableSeparatorLine("|---|---|") {
-		t.Fatal("separator line not detected")
+	if !strings.Contains(out, "# 部署指南") || !strings.Contains(out, "准备 Docker 环境。") {
+		t.Fatalf("docx out: %s", out)
+	}
+
+	if _, err := ParseByExtToMarkdown("unknown.xyz", []byte("x")); err == nil {
+		t.Fatal("unknown ext should return error")
 	}
 }

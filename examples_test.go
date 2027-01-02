@@ -12,7 +12,6 @@
 package cooldoc
 
 import (
-	"bytes"
 	"flag"
 	"fmt"
 	"os"
@@ -20,7 +19,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/xuri/excelize/v2"
+	"github.com/aqcool/cool-doc-go/internal/layout"
+	"github.com/aqcool/cool-doc-go/internal/testutil"
 )
 
 // updateExamples 由 -update 打开：重建样例源文件与期望输出。
@@ -44,7 +44,7 @@ func examplesSources() []examplesSource {
 		{dir: "eml", filename: "sample.eml", build: buildExampleEML},
 		{dir: "docx", filename: "sample.docx", build: buildExampleDocx},
 		{dir: "docx", filename: "rich.docx", build: buildRichExampleDocx},
-		{dir: "xlsx", filename: "sample.xlsx", build: buildExampleXLSX},
+		{dir: "xlsx", filename: "sample.xlsx", build: testutil.InventoryXLSX},
 		{dir: "xlsx", filename: "rich-chart.xlsx", build: buildRichExampleXLSX},
 		{dir: "pptx", filename: "sample.pptx", build: buildExamplePPTXGolden},
 		{dir: "pptx", filename: "rich.pptx", build: buildRichExamplePPTX},
@@ -123,7 +123,7 @@ func TestExamplesGolden(t *testing.T) {
 				if parseErr != nil {
 					t.Fatalf("解析样例 %s: %v", name, parseErr)
 				}
-				checkDocument(t, name, doc)
+				testutil.CheckDocument(t, name, (*layout.Document)(doc))
 				markdown := doc.ToMarkdown()
 				expected, readErr := os.ReadFile(expectedPath)
 				if readErr != nil {
@@ -271,7 +271,7 @@ Content-Type: text/html; charset=utf-8
 // buildExampleDocx 构造 DOCX 样例：标题层级、正文段落与数据表格。
 func buildExampleDocx(t *testing.T) []byte {
 	t.Helper()
-	documentXML := buildStructuredDocxXML(
+	documentXML := testutil.DocxXML(
 		`<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>部署指南</w:t></w:r></w:p>` +
 			`<w:p><w:r><w:t>本指南描述边缘网关的标准部署流程与验收要求。</w:t></w:r></w:p>` +
 			`<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>环境要求</w:t></w:r></w:p>` +
@@ -279,36 +279,11 @@ func buildExampleDocx(t *testing.T) []byte {
 			`<w:tr><w:tc><w:p><w:r><w:t>接入服务</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>1883</w:t></w:r></w:p></w:tc></w:tr>` +
 			`<w:tr><w:tc><w:p><w:r><w:t>管理台</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>443</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`,
 	)
-	return mustZipDocxParts(t, documentXML, "", "")
-}
-
-// buildExampleXLSX 用 excelize 构造工作表样例：表头与库存数据行。
-func buildExampleXLSX(t *testing.T) []byte {
-	t.Helper()
-	book := excelize.NewFile()
-	defer func() { _ = book.Close() }()
-	if err := book.SetSheetName("Sheet1", "库存"); err != nil {
-		t.Fatalf("rename sheet: %v", err)
-	}
-	for cell, value := range map[string]any{
-		"A1": "物料编码", "B1": "物料名称", "C1": "库存数量",
-		"A2": "M-1001", "B2": "温湿度传感器", "C2": 120,
-		"A3": "M-1002", "B3": "边缘网关", "C3": 35,
-		"A4": "M-1003", "B4": "电流互感器", "C4": 480,
-	} {
-		if err := book.SetCellValue("库存", cell, value); err != nil {
-			t.Fatalf("set cell %s: %v", cell, err)
-		}
-	}
-	var buf bytes.Buffer
-	if _, err := book.WriteTo(&buf); err != nil {
-		t.Fatalf("write xlsx: %v", err)
-	}
-	return buf.Bytes()
+	return testutil.DocxParts(t, documentXML, "", "")
 }
 
 // buildExamplePPTXGolden 复用演示文稿测试构造器作为 PPTX 样例来源。
 func buildExamplePPTXGolden(t *testing.T) []byte {
 	t.Helper()
-	return buildTestPPTX(t)
+	return testutil.PPTX(t)
 }

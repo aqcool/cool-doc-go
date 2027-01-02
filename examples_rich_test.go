@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	"github.com/xuri/excelize/v2"
+
+	"github.com/aqcool/cool-doc-go/internal/testutil"
 )
 
 // buildRichExampleDocx 构造复杂 DOCX 样例:标题、正文、OMML 公式、
@@ -113,7 +115,7 @@ func buildRichExampleDocx(t *testing.T) []byte {
 // 样例;包结构完整,可直接用 Office/LibreOffice 打开。
 func buildRichExamplePPTX(t *testing.T) []byte {
 	t.Helper()
-	base := buildTestPPTX(t)
+	base := testutil.PPTX(t)
 	reader, err := zip.NewReader(bytes.NewReader(base), int64(len(base)))
 	if err != nil {
 		t.Fatalf("open base pptx: %v", err)

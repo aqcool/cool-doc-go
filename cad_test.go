@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/aqcool/cool-doc-go/internal/testutil"
 )
 
 // readCADFixture 读取仓库 testdata 下的 CAD 样例；样例随仓库分发，
@@ -269,7 +271,7 @@ func TestParseCADMultiSheet(t *testing.T) {
 	assertTextOnPage("SHEET-TWO DIAGRAM", 2)
 
 	// Markdown 导出（export 路径）含图名与图纸文本
-	md := doc.document().ToMarkdown()
+	md := doc.Document().ToMarkdown()
 	if !strings.Contains(md, "# FRAME") {
 		t.Fatalf("Markdown 应含图名标题: %.200s", md)
 	}
@@ -278,14 +280,14 @@ func TestParseCADMultiSheet(t *testing.T) {
 	}
 
 	// JSON 导出合法
-	raw, err := json.Marshal(doc.document())
+	raw, err := json.Marshal(doc.Document())
 	if err != nil {
 		t.Fatalf("JSON 序列化失败: %v", err)
 	}
 	if !json.Valid(raw) {
 		t.Fatal("JSON 导出非法")
 	}
-	checkLayoutRoundTrip(t, "cad-frame-two", doc)
+	testutil.CheckLayout(t, "cad-frame-two", doc)
 }
 
 // TestParseByExtCADRouting 验证 CAD 扩展名路由和错误处理。

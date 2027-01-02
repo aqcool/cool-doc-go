@@ -1,46 +1,13 @@
 package cooldoc
 
 import (
-	"bytes"
-	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/aqcool/cool-doc-go/internal/layout"
+	"github.com/aqcool/cool-doc-go/internal/testutil"
 )
-
-func countBlocks(doc *Document, kind BlockType) int {
-	n := 0
-	for _, b := range doc.Blocks {
-		if b.Type == kind {
-			n++
-		}
-	}
-	return n
-}
-
-func checkLayoutRoundTrip(t *testing.T, name string, s *layoutBuilder) {
-	t.Helper()
-	checkDocument(t, name, s.document())
-}
-func checkDocument(t *testing.T, name string, d *Document) {
-	t.Helper()
-	raw, err := json.Marshal(d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := ParseDocument(raw)
-	if err != nil {
-		t.Fatalf("%s: %v", name, err)
-	}
-	if !reflect.DeepEqual(got.Blocks, d.Blocks) || !reflect.DeepEqual(got.Pages, d.Pages) {
-		t.Fatalf("%s: round trip mismatch", name)
-	}
-	for _, key := range []string{"schema_name", "$ref", "table_cells", "grid", "self_ref"} {
-		if bytes.Contains(raw, []byte("\""+key+"\":")) {
-			t.Fatalf("unexpected field %q", key)
-		}
-	}
-}
 
 func TestDocumentReadBack(t *testing.T) {
 	const input = `{"pages":[{"name":"一"},{},{"rotation":90}],"blocks":[
@@ -52,12 +19,12 @@ func TestDocumentReadBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkDocument(t, "saved.json", doc)
+	testutil.CheckDocument(t, "saved.json", (*layout.Document)(doc))
 	if len(doc.Pages) != 3 || doc.Pages[1] != (Page{}) || doc.Pages[2].Rotation != 90 || len(doc.Blocks) != 3 {
 		t.Fatalf("layout: %+v", doc)
 	}
 	u := doc.Blocks[2]
-	if u.ContinuedFrom != "t" || u.Confidence == nil || *u.Confidence != 0 || doc.Blocks[0].Confidence != nil || u.page() != 3 {
+	if u.ContinuedFrom != "t" || u.Confidence == nil || *u.Confidence != 0 || doc.Blocks[0].Confidence != nil || layout.PageNumber(u) != 3 {
 		t.Fatalf("continuation: %+v", u)
 	}
 	if md := doc.ToMarkdown(); !strings.Contains(md, "库存\n\n| 编码 |  |\n| --- | --- |\n| 001 | 001 |") {
@@ -90,9 +57,9 @@ func TestDocumentHTMLSectionReferences(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := NewDocument()
-	doc.appendSection(part)
-	doc.appendSection(part)
-	checkDocument(t, "chapters", doc)
+	layout.AppendSection((*layout.Document)(doc), (*layout.Document)(part))
+	layout.AppendSection((*layout.Document)(doc), (*layout.Document)(part))
+	testutil.CheckDocument(t, "chapters", (*layout.Document)(doc))
 	if len(doc.Blocks) != 8 {
 		t.Fatalf("unexpected blocks: %+v", doc.Blocks)
 	}
@@ -109,17 +76,17 @@ func TestDocumentHTMLSectionReferences(t *testing.T) {
 }
 
 func TestDocumentCoordinatesAndCaptionPage(t *testing.T) {
-	s := newLayout("coords")
+	s := layout.NewBuilder("coords")
 	s.AddPage(2, 200, 100)
-	r := s.AddPicture(&ImageRef{URI: "asset.png"}, []sourcePosition{{PageNo: 2, BBox: &SourceBox{L: 20, T: 80, R: 180, B: 10, CoordOrigin: CoordOriginBottomLeft}}}, nil)
+	r := s.AddPicture(&ImageRef{URI: "asset.png"}, []layout.SourcePosition{{PageNo: 2, BBox: &SourceBox{L: 20, T: 80, R: 180, B: 10, CoordOrigin: CoordOriginBottomLeft}}}, nil)
 	c := s.AddText(LabelCaption, "示意图", nil, &r)
-	s.Pictures[r.Idx].Captions = []nodeRef{c}
-	doc := s.document()
-	checkDocument(t, "coords", doc)
+	s.Pictures[r.Idx].Captions = []layout.NodeRef{c}
+	doc := s.Document()
+	testutil.CheckDocument(t, "coords", doc)
 	if got := doc.Blocks[0].Regions; !reflect.DeepEqual(got, []Region{{Page: 2, Box: &[4]float32{.1, .2, .9, .9}}}) {
 		t.Fatalf("regions: %+v", got)
 	}
-	if cap := doc.Blocks[1]; cap.TargetID != doc.Blocks[0].ID || cap.page() != 2 || cap.Regions[0].Box != nil {
+	if cap := doc.Blocks[1]; cap.TargetID != doc.Blocks[0].ID || layout.PageNumber(cap) != 2 || cap.Regions[0].Box != nil {
 		t.Fatalf("caption: %+v", cap)
 	}
 }

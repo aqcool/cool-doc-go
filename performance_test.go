@@ -3,11 +3,14 @@ package cooldoc
 import (
 	"archive/zip"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/xuri/excelize/v2"
+
+	"github.com/aqcool/cool-doc-go/internal/testutil"
 )
 
 // 输入在计时前生成，便于单独比较解析、导出与分块的分配量。
@@ -153,10 +156,11 @@ func benchmarkSlides(b *testing.B, count int) []byte {
 		b.Fatal(err)
 	}
 	defer z.Close()
+	const officeRelNS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 	parts := map[string]string{}
 	for _, name := range []string{"ppt/slideLayouts/slideLayout7.xml", "ppt/slideLayouts/_rels/slideLayout7.xml.rels", "ppt/slideMasters/slideMaster1.xml"} {
-		data, ok := readPptxZipFile(&z.Reader, name)
-		if !ok {
+		data, err := fs.ReadFile(&z.Reader, name)
+		if err != nil {
 			b.Fatal(name)
 		}
 		parts[name] = string(data)
@@ -166,12 +170,12 @@ func benchmarkSlides(b *testing.B, count int) []byte {
 		fmt.Fprintf(&ids, `<p:sldId id="%d" r:id="rId%d"/>`, 255+i, i)
 		fmt.Fprintf(&rels, `<Relationship Id="rId%d" Type="%s/slide" Target="slides/slide%d.xml"/>`, i, officeRelNS, i)
 		name := fmt.Sprintf("slide%d.xml", i)
-		parts["ppt/slides/"+name] = `<p:sld ` + pptxTestXMLNS + `><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Title</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`
+		parts["ppt/slides/"+name] = `<p:sld ` + testutil.PPTXNamespaces + `><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Title</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`
 		parts["ppt/slides/_rels/"+name+".rels"] = `<Relationships><Relationship Id="rId1" Type="` + officeRelNS + `/slideLayout" Target="../slideLayouts/slideLayout7.xml"/></Relationships>`
 	}
-	parts[pptxPresentationPath] = `<p:presentation ` + pptxTestXMLNS + `><p:sldIdLst>` + ids.String() + `</p:sldIdLst></p:presentation>`
-	parts[pptxPresentationRelsPath] = "<Relationships>" + rels.String() + "</Relationships>"
-	return mustZipEntriesForTest(b, parts)
+	parts["ppt/presentation.xml"] = `<p:presentation ` + testutil.PPTXNamespaces + `><p:sldIdLst>` + ids.String() + `</p:sldIdLst></p:presentation>`
+	parts["ppt/_rels/presentation.xml.rels"] = "<Relationships>" + rels.String() + "</Relationships>"
+	return testutil.Zip(b, parts)
 }
 
 func BenchmarkParsers(b *testing.B) {
@@ -212,7 +216,7 @@ func BenchmarkParsers(b *testing.B) {
 	})
 	b.Run("DOCX4000", func(b *testing.B) {
 		body := strings.Repeat("<w:p><w:r><w:t>普通文本</w:t></w:r></w:p>", 4000)
-		data := mustZipEntriesForTest(b, map[string]string{"word/document.xml": buildStructuredDocxXML(body)})
+		data := testutil.Zip(b, map[string]string{"word/document.xml": testutil.DocxXML(body)})
 		b.ReportAllocs()
 		for b.Loop() {
 			doc, err := ParseDocx(data)

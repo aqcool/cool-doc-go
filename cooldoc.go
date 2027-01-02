@@ -10,6 +10,12 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"github.com/aqcool/cool-doc-go/internal/email"
+	"github.com/aqcool/cool-doc-go/internal/format"
+	"github.com/aqcool/cool-doc-go/internal/markup"
+	"github.com/aqcool/cool-doc-go/internal/media"
+	"github.com/aqcool/cool-doc-go/internal/office"
 )
 
 // ParseByExt 按扩展名解析文档。
@@ -59,11 +65,11 @@ func defaultFileBytes(kind string, data []byte) int64 {
 
 // ParseByExtWithOptions 使用给定的解析选项按扩展名读取文档。
 func ParseByExtWithOptions(name string, data []byte, options ParseOptions) (*Document, error) {
-	f := inputFormats[strings.ToLower(filepath.Ext(name))]
+	kind := format.Kind(filepath.Ext(name))
 	if strings.EqualFold(filepath.Base(name), "winmail.dat") {
-		f.kind = "tnef"
+		kind = "tnef"
 	}
-	return options.parse(f.kind, data, name)
+	return options.parse(kind, data, name)
 }
 
 func parseDefault(kind string, data []byte) (*Document, error) {
@@ -86,43 +92,43 @@ func (options ParseOptions) parse(kind string, data []byte, name string) (*Docum
 	case "md":
 		return ParseMarkdown(data)
 	case "docx":
-		return finishLayout(options.buildDocx(data))
+		return fromLayout(options.office().ParseDocx(data))
 	case "doc", "xls", "ppt", "rtf", "vsdx":
-		return options.parseMSBin(data, kind)
+		return fromLayout(options.office().ParseMSBin(data, kind))
 	case "xlsx":
-		return finishLayout(options.buildXLSX(data))
+		return fromLayout(options.office().ParseXLSX(data))
 	case "epub":
-		return options.parseEPUB(data)
+		return fromLayout(markup.ParseEPUB(data, options.MaxDecodedBytes, options.MaxPartBytes))
 	case "chm":
-		return options.parseCHM(data)
+		return fromLayout(markup.ParseCHM(data, options.MaxDecodedBytes, options.MaxPartBytes))
 	case "csv":
 		return ParseCSV(data)
 	case "pptx":
-		return finishLayout(options.buildPPTX(data))
+		return fromLayout(options.office().ParsePPTX(data))
 	case "html":
 		return ParseHTML(data)
 	case "adoc":
 		return ParseAsciiDoc(data)
 	case "msg":
-		return options.parseMSG(data)
+		return fromLayout(email.ParseMSG(data, options.MaxDecodedBytes, options.MaxPartBytes))
 	case "mbox":
-		return parseMBOX(data)
+		return fromLayout(email.ParseMBOX(data))
 	case "tnef":
-		return parseTNEF(data)
+		return fromLayout(email.ParseTNEF(data))
 	case "ics":
-		return parseVObject(data, "VCALENDAR")
+		return fromLayout(email.ParseVObject(data, "VCALENDAR"))
 	case "vcf":
-		return parseVObject(data, "VCARD")
+		return fromLayout(email.ParseVObject(data, "VCARD"))
 	case "ipynb":
-		return options.parseNotebook(data)
+		return fromLayout(markup.ParseNotebook(data, options.MaxImageBytes))
 	case "srt", "vtt":
-		return parseSubtitles(data)
+		return fromLayout(markup.ParseSubtitles(data))
 	case "eml":
 		return ParseEML(data)
 	case "png", "jpg", "bmp", "webp":
 		return ParseImage(data)
 	case "svg":
-		return options.parseSVG(data)
+		return fromLayout(media.ParseSVG(data, options.MaxImageBytes))
 	case "dwg", "dxf":
 		return ParseCADWithOptions(data, CADOptions{
 			Filename:         filepath.Base(name),
@@ -130,13 +136,13 @@ func (options ParseOptions) parse(kind string, data []byte, name string) (*Docum
 			MaxImageBytes:    options.MaxImageBytes,
 		})
 	case "glb":
-		return options.parseGLB(data)
+		return fromLayout(media.ParseGLB(data, options.MaxPartBytes))
 	case "odf", "odt", "ods", "odp", "odg":
-		return options.parseODF(data, map[string]string{"odt": "text", "ods": "spreadsheet", "odp": "presentation", "odg": "drawing"}[kind])
+		return fromLayout(options.office().ParseODF(data, map[string]string{"odt": "text", "ods": "spreadsheet", "odp": "presentation", "odg": "drawing"}[kind]))
 	case "xps":
-		return options.parseXPS(data)
+		return fromLayout(options.office().ParseXPS(data))
 	case "xml":
-		return parseXML(data)
+		return fromLayout(office.ParseXML(data))
 	case "tsv":
 		return ParseTSV(data)
 	default:
@@ -151,4 +157,12 @@ func ParseByExtToMarkdown(name string, data []byte) (string, error) {
 		return "", err
 	}
 	return doc.ToMarkdown(), nil
+}
+
+func (options ParseOptions) office() office.Options {
+	return office.Options{
+		MaxDecodedBytes: options.MaxDecodedBytes, MaxPartBytes: options.MaxPartBytes,
+		MaxImageBytes: options.MaxImageBytes, MaxXLSXCells: options.MaxXLSXCells,
+		OfficePassword: options.OfficePassword,
+	}
 }
